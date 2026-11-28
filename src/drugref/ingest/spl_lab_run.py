@@ -101,6 +101,31 @@ def own_moieties_by_wording(
     return {key: frozenset(moieties) for key, moieties in own.items()}
 
 
+def with_salt_siblings(
+    own: Mapping[str, frozenset[str]], display: Mapping[str, str],
+) -> dict[str, frozenset[str]]:
+    """`own`, each set widened by the moieties sharing a subject's FIRST WORD.
+
+    A diclofenac label names "diclofenac sodium"; gemcitabine hydrochloride's
+    table names "gemcitabine" (#304: 3 of 7 wrong co-medications were the subject
+    under another name). `display` is `moiety_uuid -> display_name`. Pure.
+
+    shortcut: the first word stands in for #67's salt<->base link (it also joins
+    "insulin glargine" to "insulin lispro", which only loses a co-medication);
+    replace with that link when #67 lands.
+    """
+    def stem(uuid):
+        name = display.get(uuid, "")
+        return name.split()[0].lower() if name.strip() else None
+
+    by_stem: dict[str, set[str]] = collections.defaultdict(set)
+    for uuid in display:
+        if (s := stem(uuid)) is not None:
+            by_stem[s].add(uuid)
+    return {key: moieties.union(*(by_stem.get(stem(u), ()) for u in moieties))
+            for key, moieties in own.items()}
+
+
 def occurrence_rows(
     wordings: Mapping[str, str], *, directions: Mapping[str, str], vocab, class_vocab,
     own: Mapping[str, frozenset[str]],
@@ -201,7 +226,9 @@ def ingest_spl_lab(
     say(f"reading {len(corpus.wordings):,} wordings")
     occurrences = occurrence_rows(
         corpus.wordings, directions=directions, vocab=vocab,
-        class_vocab=class_vocab, own=own_moieties_by_wording(corpus.labels, subjects),
+        class_vocab=class_vocab, own=with_salt_siblings(
+            own_moieties_by_wording(corpus.labels, subjects),
+            {uuid: name for name, uuid in registry.by_name.items()}),
         progress=((lambda done, total: say(f"  {done:,}/{total:,}"))
                   if progress else None))
     digest = archived_checksum(

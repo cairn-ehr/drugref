@@ -54,6 +54,10 @@ def test_each_term_is_found(text, term):
     "pseudohyperkalemia",
     # INR is upper-case only: "inr" inside a word must not match
     "increased dinrs",
+    # bleeding TIME is a platelet-function test, not bleeding (#304: 7 of the
+    # step-3 sample's 20 non-effects)
+    "prolongation of the template bleeding time",
+    "when bleeding times are determined",
 ])
 def test_known_false_positives_are_refused(text):
     assert _terms(text) == []
