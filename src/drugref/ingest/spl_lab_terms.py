@@ -62,8 +62,9 @@ TERM_PATTERNS: dict[str, re.Pattern[str]] = {
             rf"{_CREATININE}\W+{_GAP.format(n=6)}{_UP}\w*"
             rf"|{_UP}\w*\W+{_GAP.format(n=6)}{_CREATININE}",
         # "bleeding time(s)" is a platelet-function test, not bleeding (#304). The
-        # possessive `\w*+` stops "bleedin" from backtracking past the refusal.
-        "bleeding": r"\bbleed\w*+(?!\W+times?\b)|\bha?emorrhag\w*",
+        # possessive `\w*+` stops "bleedin" from backtracking past the refusal;
+        # `[\s-]+`, not `\W+`, so "bleeding. Time to onset" is still bleeding.
+        "bleeding": r"\bbleed\w*+(?![\s-]+times?\b)|\bha?emorrhag\w*",
         "inr_increased":
             rf"{_INR}\W+{_GAP.format(n=4)}(?:{_UP}|prolong)\w*"
             rf"|(?:{_UP}|prolong)\w*\W+{_GAP.format(n=3)}{_INR}",

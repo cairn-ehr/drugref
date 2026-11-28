@@ -7424,10 +7424,10 @@ comparison, the precision sample). Owner scoped the round: the ingest without qu
 - **`spl_evidence._copy` takes `table=`** for the lab writer; its own pairing is unchanged.
 - **`tools/lab_effect_sample.py` centres its window on the term** (`marked`): a table scope runs to 130k
   characters, and the first draw's scope-start cut lost the term on six table rows.
-- **Memory:** the run holds every wording's text (~7.7 GB peak). Fine on the dev machine; chunk the read if it
+- **Memory:** the run holds every wording's text (~8.1 GB peak after #304). Fine on the dev machine; chunk the read if it
   must run smaller.
 
-## Lab effects: reader tuning (#304, 2026-11-29) — no migration, SPL_LAB run 20 on `drugref_lab304`, suite 4001 → 4025
+## Lab effects: reader tuning (#304, 2026-11-29) — no migration, SPL_LAB run 20 on `drugref_lab304`, suite 4001 → 4050
 
 [Results record](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md). The six #304 items are in
 `spl_lab_terms` / `spl_lab_read`, plus `spl_lab_run.with_salt_siblings`. Each is pinned by a test sentence
@@ -7447,10 +7447,16 @@ shortened from a mis-read row of the step-3 sample.
   "bleedin" and the lookahead passes.
 - **`_CROSS_REF` / `_DEFINITION` run before the table rule**, because the CTC "Grades:" footnote sits inside a
   table. `_zero_row` reads the cells after the term's own cell up to `</tr>`. A row with no values is not zero.
-- **Only the contraindication and history rules can hide a reading** (`not_an_effect` leaves the read view).
-  They beat a causal verb, so the history gap must not contain one (`test_304_a_history_wording_...`).
-- **`with_salt_siblings` is a shortcut** (first word, case-folded, from `registry.by_name` inverted). Replace it
-  with the #67 link when that lands.
+- **Of the #304 rules, only the contraindication and history rules can hide a reading** (`not_an_effect` leaves
+  the read view; the older rule 8 precondition can too, #308). They beat a causal verb, so each is bounded: a
+  reason clause ("because", "since", ":") stops the contraindication reach, and the history rule needs the term
+  within two words of "history of" with no causal verb between (`test_304_a_precondition_rule_does_not_hide_...`).
+- **Clause, not sentence, for the animal and interference cues.** The splitter keeps ";" inside a sentence, so
+  `read_role` cuts the term's clause at ";" for `_ANIMAL` and `_INTERFERES`.
+- **`with_salt_siblings` is a shortcut** (first word, case-folded, from `registry.by_name` inverted; counter-ion
+  and chemical-prefix words in `_NOT_A_STEM` are never stems). Replace it with the #67 link when that lands.
+- **The run figures predate the PR #306 review fixes** (results record, note before §2); none is re-measured.
+- **A `not_read` does not record which rule declined it** (db/091's CHECK forces `role_rule` NULL), #307.
 
 ## The standing open-issue ledger
 
@@ -7870,7 +7876,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4025 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4050 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

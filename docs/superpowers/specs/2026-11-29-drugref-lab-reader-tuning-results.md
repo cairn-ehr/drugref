@@ -15,7 +15,7 @@ DailyMed 2026-08-21). Quote windows are still the next round.
 | 2. co-medication | new cues "concomitant / concurrent / combined use of", "co-administration of"; the **earliest** drug or class after the cue wins (it was drugs first); a drug inside a lab term ("serum potassium"), inside a matched class name, or directly before receptor / antagonist / inhibitor / blocker / agonist is skipped; **no co-medication is read from a table**; the subject's own drugs take in moieties sharing its first word (`with_salt_siblings`) | `spl_lab_read`, `spl_lab_run` |
 | 3. interference | `interferes.assay` also reads "false prolongation" and "reagent(s)" | `spl_lab_read` |
 | 4. preconditions | "contraindicated in …" and "history of …" before the term read `not_an_effect` **ahead of** a causal verb; a causal verb inside the history gap ("history of ulcers may develop bleeding") keeps the claim | `spl_lab_read` |
-| 5. monitoring | adds "observe(d) closely for", "alert for the signs", "baseline … measurements / determinations"; "well monitored" no longer fires | `spl_lab_read` |
+| 5. monitoring | adds "observe(d) closely for", "closely observ…", "alert for the signs", "baseline … measurements / determinations"; "well monitored" no longer fires | `spl_lab_read` |
 | 6. non-claims | `not_read` for a "(see …)" cross-reference title or a "defined as" / "Grades:" definition just before the term, an animal finding, "X may result from …", and a table row of zeros after the term | `spl_lab_read` |
 
 ### Builder's calls for the owner
@@ -26,11 +26,22 @@ DailyMed 2026-08-21). Quote windows are still the next round.
    (3 of those 5 tables do name a real partner). Reading a regimen from a table's caption is a separate rule, not
    attempted here.
 2. **First word as the salt link.** "diclofenac sodium" and "diclofenac" are separate registry moieties until #67
-   lands. The shortcut also joins "insulin glargine" to "insulin lispro". It can only lose a co-medication; it never
-   adds one.
+   lands. The shortcut also joins "insulin glargine" to "insulin lispro". It only drops a candidate, but the next
+   drug or class named after the cue may then be read instead. A counter-ion first word ("sodium", "potassium",
+   "methyl", …) is never a stem (PR #306 review).
 3. **The new non-claim rules read `not_read`, never `not_an_effect`.** A reading the reader declines stays in the
-   read view (design spec 2.5), so a wrong rule loses a role, not an effect. Only the contraindication and history
-   rules can remove a reading from the view.
+   read view (design spec 2.5), so a wrong rule loses a role, not an effect. Of the #304 rules, only the
+   contraindication and history rules can remove a reading from the view (the older rule 8 precondition can too).
+
+**PR #306 review fixes, after the run and the sample below.** The figures in §2 and §3 measure the reader BEFORE
+these; none is re-measured. A reason clause ("because …", "since … may produce", "…: fetal hemorrhage has been
+reported") stops the contraindication reach; the history rule needs the term within two words of "history of";
+"risk for" counts as "risk of"; the bleeding-time refusal and the class-head check no longer cross punctuation; the
+animal and assay-interference cues apply to the term's clause (up to ";"), not the sentence; the other-cause rule
+needs a modal or present form ("may result from", "results from"); "change from baseline" is not monitoring; a
+`<th>` row header is a cell for the zero-row check. Every change makes fewer readings leave the view or move from
+a role to `not_read`. Follow-ups: #307 (which decline rule gave a `not_read`), #308 (term patterns cross sentence
+ends; rule 8 hides "had <term>").
 
 ## 2. The run (2026-11-29)
 
@@ -65,7 +76,7 @@ regression check, not a measurement.
 
 Drawn by `tools/lab_effect_sample.py --n 100 --seed 304` (same strata and unit as step 3). The scorer was a separate
 reader, given the role definitions and the sentences, not the rules or the tuning. It was a different reader from
-step 3's, so the two rates differ by the scorer as well as the reader.
+step 3's, so the two rates differ by scorer as well as by the tuning.
 
 | question | step 3 (seed 294) | tuned (seed 304) | Wilson 95% lower bound |
 |---|---|---|---|
@@ -91,7 +102,7 @@ scored as effects (88–90), definition footnotes as non-effects (80, 99). Scori
 1. **Co-medication named before the term or as a heading** (9 of 10 co-medication errors): "Corticosteroids,
    ACTH: … hypokalemia", "Drugs that interfere with hemostasis (e.g., NSAIDs …)", "with ARBs, aldosterone blockers,
    heparin" lists that have no cue, and the class word "NSAIDs", which the class vocabulary lacks.
-2. **`not_read` on real effects** (6): a trial count, an SSRI class statement, SIADH as a mechanism, a
+2. **`not_read` on real effects** (6), including a trial count, an SSRI class statement, SIADH as a mechanism, a
    placebo-comparison rate, and "potentiates the anticoagulant", which is still no cue (step 3 noted it for
    metronidazole).
 3. **Table captions and footnotes read as `causes`** (3): a CTC grade threshold, a "fatal bleed" endpoint

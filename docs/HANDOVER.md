@@ -24,11 +24,11 @@ direction 100%, co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6
 skipped, combinations to no drug, the adverse-reactions rules, the precedence). Test set unchanged at 62/68.
 
 **⇒ NEXT:** **quote windows** under their own 25% budget trigger, never `drug_interactions` (owner-scoped).
-#304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the term); run
-another round only if the owner wants one before quotes. **Step 4:** Rust must snapshot class reach and refuse a
-class reaching no drug (Python-only today). **Open (spec §12):** may a ruling hide readings only when it cites the
-pair's question? **Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297,
-#292.
+#304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the term; the run
+predates the PR #306 review fixes, results note before §2; follow-ups #307, #308); run another round only if the
+owner wants one before quotes. **Step 4:** Rust must snapshot class reach and refuse a class reaching no drug
+(Python-only today). **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
+**Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
@@ -96,7 +96,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295, #297–#299,
-#301, #302, #304;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
+#301, #302, #304, #307, #308;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
 **#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203,
 #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing: **#155**,
 **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too) and blocks a grain; **#158** untouched.

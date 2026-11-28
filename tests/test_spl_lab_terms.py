@@ -30,6 +30,9 @@ def _terms(text):
     ("serum creatinine may rise", "serum_creatinine_increased"),
     ("risk of bleeding", "bleeding"),
     ("gastrointestinal hemorrhage", "bleeding"),
+    # the bleeding-time refusal must not cross punctuation (#304 review)
+    ("signs of bleeding. Time to onset was 3 days", "bleeding"),
+    ("serious bleeding, time to onset 2 days", "bleeding"),
     ("increased INR", "inr_increased"),
     ("prothrombin time was prolonged", "inr_increased"),
     ("neutropenia", "neutropenia"),

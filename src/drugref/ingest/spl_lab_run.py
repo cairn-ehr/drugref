@@ -101,22 +101,33 @@ def own_moieties_by_wording(
     return {key: frozenset(moieties) for key, moieties in own.items()}
 
 
+#: First words that name a counter-ion or a chemical prefix, not a base drug. In
+#: the #304 registry "sodium" alone heads 227 moieties, "potassium" 75.
+_NOT_A_STEM = frozenset({
+    "sodium", "disodium", "potassium", "dipotassium", "calcium", "magnesium", "zinc",
+    "ferric", "ferrous", "aluminum", "aluminium", "ammonium", "methyl", "ethyl"})
+
+
 def with_salt_siblings(
     own: Mapping[str, frozenset[str]], display: Mapping[str, str],
 ) -> dict[str, frozenset[str]]:
     """`own`, each set widened by the moieties sharing a subject's FIRST WORD.
 
     A diclofenac label names "diclofenac sodium"; gemcitabine hydrochloride's
-    table names "gemcitabine" (#304: 3 of 7 wrong co-medications were the subject
-    under another name). `display` is `moiety_uuid -> display_name`. Pure.
+    table names "gemcitabine" (#304: 3 of 7 wrong attachments were the subject
+    under another name). `display` is `moiety_uuid -> display_name`. Pure. A
+    counter-ion or chemical-prefix first word ("potassium chloride", "sodium
+    bicarbonate", "methyl ...") names no base drug, so it is never a stem.
 
-    shortcut: the first word stands in for #67's salt<->base link (it also joins
-    "insulin glargine" to "insulin lispro", which only loses a co-medication);
-    replace with that link when #67 lands.
+    shortcut: the first word stands in for #67's salt<->base link. It also joins
+    "insulin glargine" to "insulin lispro"; widening only drops a CANDIDATE, but
+    the next drug or class after the cue may then be read instead. Replace with
+    that link when #67 lands.
     """
     def stem(uuid):
         name = display.get(uuid, "")
-        return name.split()[0].lower() if name.strip() else None
+        word = name.split()[0].lower() if name.strip() else None
+        return None if word in _NOT_A_STEM else word
 
     by_stem: dict[str, set[str]] = collections.defaultdict(set)
     for uuid in display:
