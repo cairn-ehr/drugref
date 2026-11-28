@@ -1,0 +1,108 @@
+"""The lab-effect TERM reader (#294 step 3): which term a label names, and where.
+
+Pure, except the one DB-gated pin that the Python vocabulary and `lab_effect_term`
+(db/089) hold the same term set -- the "second home" pattern `spl_advice_level` uses.
+Each term is pinned by a true positive and by the false positive its pattern was
+written to refuse (the source evaluation's measured traps).
+"""
+import pytest
+
+from drugref.ingest import spl_lab_terms as t
+
+
+def _terms(text):
+    return [(text[s:e], term) for s, e, term in t.find_terms(text)]
+
+
+@pytest.mark.parametrize("text, term", [
+    ("may cause hyperkalemia in some patients", "hyperkalemia"),
+    ("Hyperkalaemia was reported", "hyperkalemia"),
+    ("serum potassium levels may increase", "serum_potassium_increased"),
+    ("elevations of serum potassium were seen", "serum_potassium_increased"),
+    ("hypokalemia may develop", "hypokalemia"),
+    ("decreased serum potassium", "serum_potassium_decreased"),
+    ("hyponatremia has been reported", "hyponatremia"),
+    ("SIADH may occur", "siadh"),
+    ("syndrome of inappropriate antidiuretic hormone secretion", "siadh"),
+    ("acute renal failure has been reported", "acute_kidney_injury"),
+    ("acute kidney injury", "acute_kidney_injury"),
+    ("increases in serum creatinine", "serum_creatinine_increased"),
+    ("serum creatinine may rise", "serum_creatinine_increased"),
+    ("risk of bleeding", "bleeding"),
+    ("gastrointestinal hemorrhage", "bleeding"),
+    ("increased INR", "inr_increased"),
+    ("prothrombin time was prolonged", "inr_increased"),
+    ("neutropenia", "neutropenia"),
+    ("agranulocytosis", "agranulocytosis"),
+    ("thrombocytopenia", "thrombocytopenia"),
+    ("platelet counts decreased", "platelet_count_decreased"),
+])
+def test_each_term_is_found(text, term):
+    assert term in [found for _, found in _terms(text)]
+
+
+@pytest.mark.parametrize("text", [
+    # a potassium SALT in a product name is not a measured analyte (survey trap)
+    "losartan potassium tablets may increase the risk",
+    # creatinine clearance is dosing text; creatinine kinase a misspelt muscle marker
+    "reduce the dose when creatinine clearance is increased",
+    # platelet aggregation is the antiplatelet mechanism, not a low count
+    "inhibition of platelet aggregation decreased",
+    # an INR mention with no direction is not an INR rise
+    "check the INR weekly",
+    # pseudohyperkalemia is an artefact, not hyperkalemia
+    "pseudohyperkalemia",
+    # INR is upper-case only: "inr" inside a word must not match
+    "increased dinrs",
+])
+def test_known_false_positives_are_refused(text):
+    assert _terms(text) == []
+
+
+def test_spans_are_in_document_order_and_index_the_text():
+    text = "Thrombocytopenia and later hyperkalemia."
+    found = t.find_terms(text)
+    assert [term for _, _, term in found] == ["thrombocytopenia", "hyperkalemia"]
+    assert all(text[s:e] for s, e, _ in found)
+    assert [s for s, _, _ in found] == sorted(s for s, _, _ in found)
+
+
+def test_every_term_has_a_prefilter():
+    assert set(t.TERM_KEYWORDS) == set(t.TERM_PATTERNS)
+
+
+@pytest.mark.parametrize("term", sorted(t.TERM_PATTERNS))
+def test_each_keyword_is_necessary(term):
+    """A prefilter keyword the pattern does not require would drop real mentions
+    silently. Strip every keyword out of a text that matches: it must stop matching."""
+    samples = {
+        "hyperkalemia": "Hyperkalemia",
+        "serum_potassium_increased": "serum potassium increased",
+        "hypokalemia": "hypokalaemic",
+        "serum_potassium_decreased": "low serum potassium",
+        "hyponatremia": "hyponatraemia",
+        "siadh": "SIADH or syndrome of inappropriate anti-diuretic hormone",
+        "acute_kidney_injury": "acute renal failure",
+        "serum_creatinine_increased": "serum creatinine may rise",
+        "bleeding": "bleeding haemorrhage",
+        "inr_increased": "increased INR, prolonged prothrombin time, raised "
+                         "international normalized ratio",
+        "neutropenia": "neutropenia",
+        "agranulocytosis": "agranulocytosis",
+        "thrombocytopenia": "thrombocytopenia",
+        "platelet_count_decreased": "platelet counts decreased"}
+    text = samples[term]
+    assert t.TERM_PATTERNS[term].search(text)
+    stripped = text.lower()
+    for keyword in t.TERM_KEYWORDS[term]:
+        stripped = stripped.replace(keyword, " ")
+    assert not t.TERM_PATTERNS[term].search(stripped)
+
+
+def test_the_python_vocabulary_is_the_tables(conn):
+    """The second home: a term the reader can produce and the table lacks would
+    abort the ingest at its first row (the FK); one the table has and the reader
+    never finds is a term no label can ever be read as."""
+    table = {term for (term,) in conn.execute(
+        "SELECT term_id FROM drugref.lab_effect_term")}
+    assert set(t.TERM_PATTERNS) == table

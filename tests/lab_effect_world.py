@@ -21,7 +21,7 @@ def label(conn, run, set_id, moiety, *, version="1") -> None:
         "INSERT INTO drugref.spl_lab_label_subject "
         "(ingest_run, source, set_id, version, moiety_uuid, resolution) "
         "VALUES (%s, 'SPL_LAB', %s, %s, %s, %s)",
-        (run, set_id, version, moiety, "moiety" if moiety else "unresolved"))
+        (run, set_id, version, moiety, "openfda_unii" if moiety else "unresolved"))
 
 
 def section(conn, run, set_id, section_name, text_key, *, version="1") -> None:

@@ -228,7 +228,7 @@ _TABLE_FOR_ROW = {
 
 
 def _copy(conn: psycopg.Connection, row_type: type, rows: Iterable, *,
-          ingest_run_id: int, source: str) -> int:
+          ingest_run_id: int, source: str, table: str | None = None) -> int:
     """`COPY` rows into one drugref table, stamping run and source on each.
 
     **THE COLUMN LIST IS THE ROW TYPE'S OWN FIELD ORDER**, read from the
@@ -246,8 +246,11 @@ def _copy(conn: psycopg.Connection, row_type: type, rows: Iterable, *,
     Identifiers are interpolated because an identifier cannot be a bind
     parameter; the table comes from a module constant and the columns from the
     type, never from input -- which is `db.clear_source_tables`'s stated rule.
+
+    `table` is for ANOTHER source's writer reusing this one (`spl_lab_evidence`,
+    #294): it passes its own module constant. None = this module's pairing.
     """
-    table = _TABLE_FOR_ROW[row_type.__name__]
+    table = table or _TABLE_FOR_ROW[row_type.__name__]
     columns = [field.name for field in fields(row_type)]
     # `attrgetter("a")` returns the VALUE; `attrgetter("a", "b")` returns a
     # tuple. With one column, `(run, source, *read(row))` would splat a string

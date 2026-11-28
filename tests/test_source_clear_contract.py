@@ -32,7 +32,7 @@ import pytest
 
 from drugref import (
     classes, composition, conditions, db, indications, interactions, local,
-    spl_evidence,
+    spl_evidence, spl_lab_evidence,
 )
 from drugref.ingest import (allergy_group_run, fda_cyp_run, mesh_synonym_run,
                             moiety_name_run, onchigh_run)
@@ -84,6 +84,13 @@ EXPECTED_TABLES = {
         spl_evidence.SPL_TABLES,
         ("spl_wording_quote", "spl_entity_occurrence", "spl_class_occurrence",
          "spl_label_subject", "spl_label", "spl_wording")),
+    # #294 step 3 (db/091): the lab ingest's OWN source, SPL_LAB, cleared children
+    # first: the occurrence and label section reference the wording, the subject and
+    # label section reference the label.
+    "spl_lab_evidence.LAB_TABLES": (
+        spl_lab_evidence.LAB_TABLES,
+        ("spl_lab_effect_occurrence", "spl_lab_label_section", "spl_lab_label_subject",
+         "spl_lab_label", "spl_lab_wording")),
     "interactions.MESH_CONTRAINDICATION_TABLES": (
         interactions.MESH_CONTRAINDICATION_TABLES,
         ("moiety_condition_contraindication", "moiety_contraindication",
@@ -240,8 +247,9 @@ def test_every_spl_foreign_key_points_LATER_in_the_clear_order(conn):
         if parent_table == "spl_advice_level":
             continue  # db/066's static vocabulary table: never cleared, so never ordered
         if child_table.startswith("spl_lab_"):
-            # db/091's SPL_LAB tables are ANOTHER SOURCE with no clear yet: #294 step 3
-            # registers their own clear order (and its own version of this check).
+            # db/091's SPL_LAB tables are ANOTHER SOURCE with their own clear order.
+            lab = {t: i for i, t in enumerate(spl_lab_evidence.LAB_TABLES)}
+            assert lab[child_table] < lab[parent_table], (child, parent)
             continue
         assert position[child_table] < position[parent_table], (child, parent)
 

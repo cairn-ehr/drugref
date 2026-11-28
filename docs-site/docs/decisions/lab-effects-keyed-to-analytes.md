@@ -1,8 +1,8 @@
 # Lab effects are keyed to drugref's own analytes
 
 **Status:** Active
-**Last reviewed:** 2026-11-27 (the model, #294 step 2)
-**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/092`
+**Last reviewed:** 2026-11-28 (the first label ingest, #294 step 3)
+**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/093`, `drugref ingest spl-lab`
 **Full derivation:** the [lab-effects design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-27-drugref-lab-effects-design.md)
 
 ## Context
@@ -52,10 +52,20 @@ Only a curator's "does not hold" for all four roles, with no co-medication, read
 "cannot be established" outranks a class-level "does not hold"; "a label was read and said nothing" and "no label
 was read" are both unavailable context, never reassurance.
 
+**7. Only prescription labels are read, and a combination product's label is attributed to no drug** (#294 step
+3, awaiting owner confirmation). OTC labels are skipped and counted: their "warnings" are consumer advice. A label
+whose ingredients resolve to more than one drug is kept but stated for none of them, because "may cause
+hyperkalemia" on a two-drug product cannot be pinned on one ingredient. In an adverse-reactions section a bare
+listed term reads "causes" only because the section heading (or its table) says the list is reported reactions;
+everywhere else an unread role stays `not_read`.
+
 ## Consequences
 
 - The read view is usable before any curator works, at the cost of over-inclusion: the source evaluation found
   245 substances mentioning low platelets in a boxed warning or warnings section. Curated salience is the later
   refinement.
 - Every class ruling records the drugs it reached when made, so a decision audit can say who it covered then.
+- Measured on the first ingest (2026-11-28): three in four prescription-or-unkeyed labels reach no drug, because
+  openFDA does not key them and the DailyMed prescription release does not carry them. The test set is reproduced
+  for 62 of its 68 rows.
 - A LOINC crosswalk, if ever wanted, ships beside drugref under LOINC's own licence, never inside its tables.
