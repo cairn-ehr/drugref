@@ -7383,6 +7383,48 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
 - **The `ingest_run_writer` list was last set by `db/071`, not `db/067`** (the spec said `db/067`); `db/091` copies
   `db/071`'s.
 
+## Lab effects: the first label ingest (#294 step 3, 2026-11-28) — `db/093`, SPL_LAB run 20 on `drugref_lab294`, suite 3888 → 4001
+
+[Results record](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md) (figures, the test-set
+comparison, the precision sample). Owner scoped the round: the ingest without quote windows.
+
+- **Modules.** `ingest/spl_lab_terms.py` (14 term patterns + a keyword prefilter), `ingest/spl_lab_read.py` (role,
+  direction, co-medication per term, sentence scope), `ingest/spl_lab.py` (corpus over the nine graded sections,
+  subject rule, `combination`), `spl_lab_evidence.py` (COPY writers, `LAB_TABLES` clear order),
+  `ingest/spl_lab_run.py` (orchestrator), `drugref ingest spl-lab` (in `cli_spl.py`: `cli.py` is at the cap),
+  replay adapter `spl_lab_run`, `tools/lab_effect_testset.py`, `tools/lab_effect_sample.py`.
+- **`db/093`:** `spl_lab_label_subject.resolution` CHECK (db/051's five routes + `combination`), the
+  resolved-iff-moiety CHECK, one subject row per label, and `spl_lab_label.effective_time` as **text** (db/091 had
+  `date`; the first real run aborted on openFDA's `"2009103009"`).
+- **Builder's calls awaiting the owner** (results record §2): OTC labels skipped; combination labels kept with no
+  moiety; the two adverse-reactions rules; precedence interferes > more_dangerous > monitoring > causes.
+- **Run:** 205,678 labels, 220,448 wordings, 508,900 readings, 7,765 statements over 1,656 drugs, 4,608 worklist
+  questions, 10 min 30 s, 7.7 GB peak. 75.5% of kept labels are `absent_from_dailymed` (#301's population).
+  Test set: 62/68 reproduced.
+- **Precision sample** (n = 100, one independent scorer, owner's clinical read still owed): effect 80%, role 80.4%,
+  direction 100%, co-medication 80% (Wilson lower bounds ~71%, direction 95.4%). The errors are tuning items,
+  filed as **#304** (bleeding time read as bleeding is the largest; co-medication lists and wrong attachments next).
+  Scored rows committed beside the results record.
+
+**Traps a later change can still break.**
+- **The section is NOT a reader input.** Readings are keyed per wording (`text_key`), and one wording can sit in
+  two sections; a section-aware rule would need the occurrence key to change. The adverse-reactions rules read the
+  wording's own heading / `<table` opening instead.
+- **`TERM_KEYWORDS` must stay necessary for its pattern.** A keyword the regex does not require silently drops
+  real mentions; `test_each_keyword_is_necessary` strips the keywords from a matching sample and requires the match
+  to vanish. Add a sample there with every new term.
+- **The direction has one home, `lab_effect_term`:** the orchestrator reads it and passes it to the pure reader.
+  Do not add a Python direction map.
+- **The co-medication is taken only AFTER a cue**, so the label's own drug as a sentence subject is never read as
+  its co-medication; and a wording's own subject drugs (`own_moieties_by_wording`, across every label carrying it)
+  are excluded too. "Potentiates the effect of warfarin" is no cue yet (metronidazole's INR statement carries none).
+- **Reading happens before `open_run`** (minutes); a crash there leaves no unfinished run row.
+- **`spl_evidence._copy` takes `table=`** for the lab writer; its own pairing is unchanged.
+- **`tools/lab_effect_sample.py` centres its window on the term** (`marked`): a table scope runs to 130k
+  characters, and the first draw's scope-start cut lost the term on six table rows.
+- **Memory:** the run holds every wording's text (~7.7 GB peak). Fine on the dev machine; chunk the read if it
+  must run smaller.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -7609,6 +7651,8 @@ status, never the mathematics). +15 tests, 3737 → 3752.
 of 4 (§ "Drug effects on laboratory values"); its review filed
 **[#301](https://github.com/cairn-ehr/drugref/issues/301)** (175,458 labels with no `openfda` block are skipped:
 resolve them through DailyMed before quoting the survey's denominators). +16 tests, 3752 → 3768.
+**Lab effects, the first ingest (2026-11-28)** — #294 step 3 (§ "Lab effects: the first label ingest"); `db/093`.
++113 tests, 3888 → 4001.
 **Filed by the class-profiles round (2026-11-07)** —
 **[#202](https://github.com/cairn-ehr/drugref/issues/202)** a single-class read of `class_property` computes every
 class — **FIXED by `db/065`, CLOSED (PR #211)**, with **#209** (lodged by PR #208's pre-merge review; no SQL view for
@@ -7799,7 +7843,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 3888 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4001 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8399,6 +8443,18 @@ ran in CI and `ruff` was not even a project dependency.
     (`https://gsrs.ncats.nih.gov/assets/downloads/dump-public-*.gsrs`) is held in the SPA's lazily-loaded JS chunk, so it
     changes without a redirect. 173,080 records / 168,002 UNIIs, and **all 19,438 drugref moieties are present (100%)** —
     the only bridge in this project that loses nothing, because GSRS is where drugref's UNII keys come from.
+
+
+**Moved verbatim from HANDOVER (2026-11-28, #294 step 3):**
+
+- **`drugref_allergy` is the allergy round's** — `createdb -T drugref_profiles`, migrated to `db/069`, allergy groups ingested
+  (MeSH 2026); never patch it. Its test DB: `drugref_test_allergy`. `drugref_profiles` untouched at `db/065`.
+- **`drugref_classmentions` is the previous round's** — built from nothing at `db/066` (chain + `onchigh` + `fda-cyp` +
+  `drugcentral` + `ingest spl`). **SPL run 17 is the shipped measurement**; it also carries an aborted run 9 and
+  superseded runs 10-16. **Never patch it**; census: `uv run python -m tools.spl_class_census --dsn ... --openfda downloads/OPENFDA`.
+- **`drugref_profiles` is the class-profiles round's** — built from nothing at `db/061` (chain + `onchigh` +
+  `fda-cyp` + `drugcentral`, no SPL), migrated to `db/065`, `curated_property_ruling` empty. **Its builds and figures are in the
+  [results record](superpowers/specs/2026-11-07-drugref-class-profiles-results.md)**; re-measure #203 there (#202's figures: its §6 `db/065` addendum).
 
 ## Repo facts
 

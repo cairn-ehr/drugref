@@ -1,0 +1,155 @@
+"""The lab-effect orchestrator, end to end (#294 step 3). DB-gated.
+
+Reuses the DDI suite's real-shaped corpus (tests/test_spl_run.py: label identity
+from openFDA, prose-free DailyMed ingredient skeletons) with SYNTHESISED section
+text, so the readers, the DailyMed recovery and the subject rule run for real.
+Fixture labels 0 and 4-7 are real combination products (two or more active
+moieties); `_registry` withholds label 3's salt UNII so its subject resolves through
+DailyMed's active moiety instead.
+"""
+import json
+import zipfile
+
+import psycopg
+import pytest
+
+from drugref.ingest import spl_lab_run
+from tests.test_spl_run import (
+    LABELS, WARFARIN, _dailymed_part, _fixture_uniis, _seed_registry)
+
+WARNINGS = "Hyperkalemia may occur in patients receiving warfarin."
+ADVERSE = "6 ADVERSE REACTIONS Hematologic: thrombocytopenia."
+
+
+def _partition(path, extra=()):
+    records = [
+        {"set_id": label["set_id"], "version": label["version"],
+         "effective_time": label["effective_time"],
+         "openfda": {"unii": label["uniis"], "product_type": [label["product_type"]]},
+         "warnings": [WARNINGS], "adverse_reactions": [ADVERSE]}
+        for label in LABELS]
+    records += [
+        {"set_id": "otc-1", "version": "1",
+         "openfda": {"unii": [], "product_type": ["HUMAN OTC DRUG"]},
+         "warnings": ["Stop use if bleeding occurs."]},
+        {"set_id": "none-1", "version": "1", "description": ["no ranked section"]},
+        *extra]
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("x.json", json.dumps({"results": records}))
+
+
+@pytest.fixture
+def corpus(tmp_path):
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip")
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    return openfda, [part]
+
+
+@pytest.fixture
+def _clean(conn):
+    yield
+    conn.execute(
+        "TRUNCATE drugref.spl_lab_effect_occurrence, drugref.spl_lab_label_section, "
+        "drugref.spl_lab_label_subject, drugref.spl_lab_label, drugref.spl_lab_wording, "
+        "drugref.open_question, drugref.identity_claim, drugref.substance_moiety, "
+        "drugref.ingest_run CASCADE")
+    conn.commit()
+
+
+def _registry(conn):
+    """Every fixture UNII but O1FF4DIV0D (label 3's salt): its openFDA UNII then
+    resolves to nothing and DailyMed's active moiety (87LA6FU830) answers."""
+    _seed_registry(conn, uniis=_fixture_uniis() - {"O1FF4DIV0D"})
+
+
+def _ingest(conn, corpus):
+    openfda, parts = corpus
+    return spl_lab_run.ingest_spl_lab(conn, openfda_dir=openfda, dailymed_parts=parts,
+                                      release="fixture")
+
+
+@pytest.mark.usefixtures("_clean")
+def test_the_whole_path(conn, corpus):
+    _registry(conn)
+    summary = _ingest(conn, corpus)
+
+    assert summary.records_read == len(LABELS) + 2
+    assert summary.labels == len(LABELS)
+    assert summary.skipped == {"not_prescription": 1, "no_section": 1}
+    assert summary.wordings == 2                  # shared across all labels
+    assert summary.label_sections == 2 * len(LABELS)
+    assert summary.labels_by_resolution == {
+        "combination": 5, "openfda_unii": 2, "dailymed_active_moiety": 1}
+    assert summary.readings_by_role == {"causes": 2}
+
+    run, finished = conn.execute(
+        "SELECT ingest_run_id, finished_at IS NOT NULL FROM drugref.ingest_run "
+        "WHERE source = 'SPL_LAB'").fetchone()
+    assert finished
+    # The co-medication cue reads warfarin; the AE heading reads the bare list.
+    assert conn.execute(
+        "SELECT term_id, role_read, role_rule, co_medication_moiety_uuid "
+        "FROM drugref.spl_lab_effect_occurrence ORDER BY term_id").fetchall() == [
+        ("hyperkalemia", "causes", "causes.verb", WARFARIN),
+        ("thrombocytopenia", "causes", "causes.adverse_reactions_section", None)]
+    # The read view states it for each resolved, single-drug label's subject only.
+    drugs = {d for (d,) in conn.execute(
+        "SELECT DISTINCT subject_uuid FROM drugref.lab_effect "
+        "WHERE analyte_code = 'potassium' AND role = 'causes' "
+        "AND co_medication_kind = 'moiety'")}
+    resolved = 3
+    assert len(drugs) == resolved
+    # ... and the worklist asks about each.
+    assert conn.execute(
+        "SELECT count(*) FROM drugref.open_question "
+        "WHERE gap_kind = 'unconfirmed_label_lab_effect'").fetchone()[0] >= resolved
+
+
+@pytest.mark.usefixtures("_clean")
+def test_a_rerun_rebuilds_rather_than_accumulates(conn, corpus):
+    _seed_registry(conn)
+    _ingest(conn, corpus)
+    _ingest(conn, corpus)
+    runs = conn.execute("SELECT count(DISTINCT ingest_run) FROM "
+                        "drugref.spl_lab_effect_occurrence").fetchone()[0]
+    assert runs == 1
+    assert conn.execute("SELECT count(*) FROM drugref.spl_lab_effect_occurrence"
+                        ).fetchone()[0] == 2
+
+
+@pytest.mark.usefixtures("_clean")
+def test_no_partitions_is_refused_before_a_run_exists(conn, corpus, tmp_path):
+    _seed_registry(conn)
+    with pytest.raises(ValueError, match="no openFDA partitions"):
+        spl_lab_run.ingest_spl_lab(conn, openfda_dir=tmp_path / "empty",
+                                   dailymed_parts=corpus[1], release="x")
+    assert conn.execute("SELECT count(*) FROM drugref.ingest_run "
+                        "WHERE source = 'SPL_LAB'").fetchone()[0] == 0
+
+
+@pytest.mark.usefixtures("_clean")
+def test_an_empty_registry_is_refused(conn, corpus):
+    with pytest.raises(ValueError, match="registry is empty"):
+        _ingest(conn, corpus)
+
+
+def test_an_autocommit_connection_is_refused(_migrated, corpus):
+    with psycopg.connect(_migrated, autocommit=True) as auto:
+        with pytest.raises(ValueError, match="autocommit"):
+            _ingest(auto, corpus)
+
+
+def test_own_moieties_are_per_wording():
+    from drugref import spl_lab_evidence as ev
+    from drugref.ingest import spl_lab
+    labels = [spl_lab.LabLabel(set_id=s, version="1", effective_time=None, uniis=(),
+                               sections=(("warnings", k),))
+              for s, k in (("a", "k1"), ("b", "k1"), ("c", "k2"))]
+    subjects = [ev.SubjectRow(set_id=s, version="1", moiety_uuid=m, resolution=r)
+                for s, m, r in (("a", "m1", "openfda_unii"), ("b", "m2", "openfda_unii"),
+                                ("c", None, "combination"))]
+    assert spl_lab_run.own_moieties_by_wording(labels, subjects) == {
+        "k1": frozenset({"m1", "m2"})}

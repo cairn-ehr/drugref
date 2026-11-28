@@ -1,0 +1,117 @@
+# src/drugref/ingest/spl_lab_terms.py
+"""Find the lab-effect TERMS a label section names (#294 step 3).
+
+PURE: no database, no I/O, standard library `re` only.
+
+A term is one way a label names an effect on a laboratory value: a condition
+("hyperkalemia") or test wording ("serum potassium increased"). `lab_effect_term`
+(db/089) maps each `term_id` to drugref's analyte and a direction; this module
+holds the PHRASE PATTERNS that find them. The two must hold the same term set,
+and `test_the_python_vocabulary_is_the_tables` pins that (the "second home"
+pattern of `spl_advice_level`).
+
+**A TERM IS A MENTION, NOT A STATEMENT.** "Do not use in patients with
+hyperkalemia" names the term without saying the drug causes it. Deciding what a
+mention says is `spl_lab_read`'s job; this module only finds where it is.
+
+The patterns start from the source evaluation's survey (`tools/lab_effect_survey`)
+and keep its measured refusals: a potassium SALT in a product name is not the
+analyte, "creatinine clearance" is dosing text, "platelet aggregation" is the
+antiplatelet mechanism. Two changes from the survey: INR now needs a direction
+word (a bare "check the INR" is monitoring advice with no effect in it), and the
+pathway term "bleeding" is a term like any other (`via_pathway` in the table).
+"""
+import re
+
+#: Potassium as a MEASURED analyte: "serum/plasma/blood potassium" or "potassium
+#: level(s)/concentration(s)". A bare "potassium" would match the salt in a product
+#: name ("losartan potassium tablets") and count every potassium salt.
+_SERUM_K = (r"(?:(?:serum|plasma|blood)\W+potassium"
+            r"|potassium\W+(?:level|concentration)s?)")
+#: Serum creatinine, but never "creatinine clearance" (dosing) or "creatinine kinase".
+_CREATININE = r"creatinine(?!\W+(?:clearance|kinase))"
+#: INR named three ways. "INR" itself is upper-case only (inline flag), so it can
+#: never match inside a lower-case word.
+_INR = r"(?:(?-i:\bINR\b)|international\W+normali[sz]ed\W+ratio|prothrombin\W+time)"
+_UP = r"(?:increas|elevat|rais|ris[ei])"
+_DOWN = r"(?:decreas|low|reduc|deplet)"
+#: Up to N words between the analyte and its direction word.
+_GAP = r"(?:\w+\W+){{0,{n}}}"
+
+#: term_id -> pattern. Case-insensitive. ONE HOME for the phrases; the table is the
+#: other home for the term set (pinned by test).
+TERM_PATTERNS: dict[str, re.Pattern[str]] = {
+    term: re.compile(pattern, re.IGNORECASE)
+    for term, pattern in {
+        # \b first: "pseudohyperkalemia" is an artefact, not hyperkalemia.
+        "hyperkalemia": r"\bhyperkala?emi(?:a|c)",
+        "serum_potassium_increased":
+            rf"{_SERUM_K}\W+{_GAP.format(n=4)}{_UP}\w*"
+            rf"|{_UP}\w*\W+{_GAP.format(n=2)}{_SERUM_K}",
+        "hypokalemia": r"\bhypokala?emi(?:a|c)",
+        "serum_potassium_decreased":
+            rf"{_SERUM_K}\W+{_GAP.format(n=4)}{_DOWN}\w*"
+            rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}{_SERUM_K}",
+        "hyponatremia": r"\bhyponatra?emi(?:a|c)",
+        "siadh": r"(?-i:\bSIADH\b)"
+                 r"|syndrome\W+of\W+inappropriate\W+(?:secretion\W+of\W+)?"
+                 r"anti-?diuretic\W+hormone",
+        "acute_kidney_injury":
+            r"\bacute\W+(?:kidney\W+injury|renal\W+(?:failure|injury))",
+        "serum_creatinine_increased":
+            rf"{_CREATININE}\W+{_GAP.format(n=6)}{_UP}\w*"
+            rf"|{_UP}\w*\W+{_GAP.format(n=6)}{_CREATININE}",
+        "bleeding": r"\bbleed\w*|\bha?emorrhag\w*",
+        "inr_increased":
+            rf"{_INR}\W+{_GAP.format(n=4)}(?:{_UP}|prolong)\w*"
+            rf"|(?:{_UP}|prolong)\w*\W+{_GAP.format(n=3)}{_INR}",
+        "neutropenia": r"\bneutropeni\w*",
+        "agranulocytosis": r"\bagranulocyto\w*",
+        "thrombocytopenia": r"\bthrombocytopeni\w*",
+        # "platelet aggregation" is the antiplatelet mechanism, not a count.
+        "platelet_count_decreased":
+            rf"\bplatelets?(?!\W+aggregat)\W+{_GAP.format(n=3)}{_DOWN}\w*"
+            rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}platelet\W+counts?",
+    }.items()
+}
+
+
+#: term_id -> lower-case substrings, ONE OF WHICH EVERY MATCH OF THE TERM CONTAINS.
+#: A prefilter only: a wording holding none of them cannot match, so its regex is
+#: never run. Measured on partition 1: the regexes cost 63 of 83 s without it,
+#: because Python's `re` tries every position of 168M characters per term.
+#: A keyword that is NOT necessary would silently drop real mentions, so each is a
+#: literal the pattern itself requires (pinned by `test_each_keyword_is_necessary`).
+TERM_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "hyperkalemia": ("hyperkal",),
+    "serum_potassium_increased": ("potassium",),
+    "hypokalemia": ("hypokal",),
+    "serum_potassium_decreased": ("potassium",),
+    "hyponatremia": ("hyponatr",),
+    "siadh": ("siadh", "diuretic"),
+    "acute_kidney_injury": ("acute",),
+    "serum_creatinine_increased": ("creatinine",),
+    "bleeding": ("bleed", "emorrhag"),
+    "inr_increased": ("inr", "normali", "prothrombin"),
+    "neutropenia": ("neutropeni",),
+    "agranulocytosis": ("agranulocyt",),
+    "thrombocytopenia": ("thrombocytopeni",),
+    "platelet_count_decreased": ("platelet",),
+}
+
+
+def find_terms(text: str) -> list[tuple[int, int, str]]:
+    """Every `(char_start, char_end, term_id)` in `text`, in document order.
+
+    One term's matches never overlap each other (`finditer`), but two DIFFERENT
+    terms may cover overlapping text ("hyperkalemia" inside a sentence that also
+    reads as "serum potassium increased"): each is its own mention, and
+    `spl_lab_effect_occurrence`'s key includes `term_id` for exactly that.
+    Offsets index `text` as given -- the caller passes the NORMALISED wording.
+    """
+    lower = text.lower()
+    found = [(m.start(), m.end(), term)
+             for term, pattern in TERM_PATTERNS.items()
+             if any(k in lower for k in TERM_KEYWORDS[term])
+             for m in pattern.finditer(text)]
+    return sorted(found)

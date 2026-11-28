@@ -13,18 +13,21 @@
 
 ## ⇒ NEXT
 
-**Branch `claude/lab-effects-model-294`: #294 step 2 of 4 (the model); schema ends at `db/092`.** The suite total
-lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
+**Branch `claude/lab-effects-ingest-294`: #294 step 3 (first label ingest, no quotes); schema ends at `db/093`.**
+The suite total lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they
+disagree.
 
-**⇒ NEXT: #294 step 3, the first openFDA label ingest** (PROJECT-NOTES § "Lab effects: the model"; the
-[design](superpowers/specs/2026-11-27-drugref-lab-effects-design.md)). Fill the empty `SPL_LAB` tables (`db/091`):
-a pure term + role reader beside `spl_advice.py` (pin its terms to `lab_effect_term`), orchestrator `spl_lab_run`
-(+ its replay adapter and source-clear order: both exempted in tests until then), the test-set comparison, and a
-precision sample scoring **role and direction separately**. First check `spl_match` / `spl_advice_scope` on
-sections other than 34073-7. Also owed: the subject `resolution` vocabulary, quotes with their own 25% budget
-trigger (never `drug_interactions`), a combination-label rule. **Step 4:** Rust must snapshot class reach and refuse
-a class reaching no drug (Python-only today). **Owner ruled 2026-11-28 (spec §13)** on which readings a ruling hides;
-**open:** only when it cites the pair's question (§12)? **Next:** #302, #301, #299, #293, #295/#298, #297, #292.
+**⇒ OWNER, #294 step 3** ([results](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md)): (a) the
+clinical read of the scored sample (§5: effect 80%, role 80.4%, direction 100%, co-medication 80%; Wilson lower
+bounds ~71%); (b) confirm the builder's calls in §2: OTC labels skipped, combination labels attributed to no drug,
+the two adverse-reactions rules, precedence interferes > more_dangerous > monitoring > causes. Test set 62/68.
+
+**⇒ NEXT:** **#304** reader tuning (bleeding time, co-medication lists and wrong attachments, "false prolongation",
+preconditions, monitoring wording, non-claims), then re-run on a fresh clone and redraw (`tools/lab_effect_sample.py`
+`--seed` new). **Quote windows** under their own 25% budget trigger, never `drug_interactions` (owner-scoped to the
+next round). **Step 4:** Rust must snapshot class reach and refuse a class reaching no drug (Python-only today).
+**Open (spec §12):** may a ruling hide readings only when it cites the pair's question? **Then:** #302, #301 (now
+measured: 75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
@@ -92,7 +95,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295, #297–#299,
-#301, #302;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
+#301, #302, #304;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
 **#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203,
 #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing: **#155**,
 **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too) and blocks a grain; **#158** untouched.
@@ -103,6 +106,8 @@ Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
+- **`drugref_lab294`** (#294 step 3): `createdb -T drugref_hygiene214`, migrated to `db/093`, **SPL_LAB run 20 is
+  the shipped measurement** (no quotes). Never patch it; rebuild under a new name after #304.
 - **`drugref_excl248`** (#248/#249): `createdb -T drugref_hygiene214` at `db/078`, no ingest; never patch it.
 - **`drugref_hygiene214` is #214's SPL database**: `createdb -T drugref_ambig132`, `db/077`, **SPL run 19
   is the shipped measurement** (run 18: refused by the old class floor, unfinished, nothing written). Never patch
@@ -113,17 +118,11 @@ Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on
   `drugref_synonyms` (#231) branches from `drugref_names`. Details: PROJECT-NOTES § "How to run / test". Create a
   test DB with `createdb` first (pytest connects there and creates its session copy beside it). Other named
   databases lack db/072–077 until migrated; their pre-072 census rows then read NULL (not measured).
-- **`drugref_allergy` is the allergy round's** — `createdb -T drugref_profiles`, migrated to `db/069`, allergy groups ingested
-  (MeSH 2026); never patch it. Its test DB: `drugref_test_allergy`. `drugref_profiles` untouched at `db/065`.
-- **`drugref_classmentions` is the previous round's** — built from nothing at `db/066` (chain + `onchigh` + `fda-cyp` +
-  `drugcentral` + `ingest spl`). **SPL run 17 is the shipped measurement**; it also carries an aborted run 9 and
-  superseded runs 10-16. **Never patch it**; census: `uv run python -m tools.spl_class_census --dsn ... --openfda downloads/OPENFDA`.
-- **`drugref_profiles` is the class-profiles round's** — built from nothing at `db/061` (chain + `onchigh` +
-  `fda-cyp` + `drugcentral`, no SPL), migrated to `db/065`, `curated_property_ruling` empty. **Its builds and figures are in the
-  [results record](superpowers/specs/2026-11-07-drugref-class-profiles-results.md)**; re-measure #203 there (#202's figures: its §6 `db/065` addendum).
-- **The older verification databases** (`drugref176`, `drugref_notice174`, `drugref_dur159*`, `drugref_spl*`,
-  `drugref_dc049`/`drugref_dc101`) and their caveats moved verbatim to PROJECT-NOTES § "How to run / test". All
-  predate `db/054`; `drugref176` REFUSES to migrate. **Never patch one — rebuild under a new name.**
+- **The older verification databases** and their caveats are in PROJECT-NOTES § "How to run / test": the allergy,
+  class-mentions and class-profiles rounds' (`drugref_allergy` `db/069`, `drugref_classmentions` `db/066`,
+  `drugref_profiles` `db/065`), and `drugref176`, `drugref_notice174`, `drugref_dur159*`, `drugref_spl*`,
+  `drugref_dc049`/`drugref_dc101`, which predate `db/054` (`drugref176` REFUSES to migrate). **Never patch one —
+  rebuild under a new name.**
 - Corpora: `downloads/OPENFDA/` (14 partitions, 2026-08-22), `downloads/DAILYMED/` (6 Human Rx parts,
   2026-08-21, 17.6 GB). **`downloads/` is gitignored, so every SHA-256 is in the mining record §2** — verify
   against that table, not a manifest that vanishes with the bytes.

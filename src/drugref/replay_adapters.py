@@ -12,7 +12,7 @@ import pathlib
 from drugref.ingest import (allergy_group_run, chebi, drugcentral_run, fda_cyp_run,
                             gsrs_run, medrt_run, mesh_rel_run, mesh_run,
                             mesh_synonym_run, moiety_name_run, onchigh_run, pbs_run,
-                            run, spl_run)
+                            run, spl_lab_run, spl_run)
 
 # Each takes (conn, files in run-record order, upstream_release) and maps the files
 # to the orchestrator's arguments in the order it passed them to `archived_checksum`.
@@ -48,6 +48,14 @@ def _spl(conn, f, release):
                        release=release, unii_names=names)
 
 
+def _spl_lab(conn, f, release):
+    """The lab ingest reads the same four inputs as `_spl` (it checksums them with
+    `spl_run.checksummed_inputs`), so the same split maps them back."""
+    partitions, parts, names = split_spl_inputs(f)
+    spl_lab_run.ingest_spl_lab(conn, openfda_dir=f[0].parent, dailymed_parts=parts,
+                               release=release, unii_names=names)
+
+
 ADAPTERS = {
     "unii_run": _unii,
     "chebi": lambda c, f, r: chebi.enrich_from_chebi(
@@ -69,6 +77,7 @@ ADAPTERS = {
     "drugcentral_run": lambda c, f, r: drugcentral_run.ingest_drugcentral(
         c, dump_path=f[0], release=r),
     "spl_run": _spl,
+    "spl_lab_run": _spl_lab,
     "allergy_group_run": lambda c, f, r: allergy_group_run.ingest_allergy_groups(
         c, allow_list_path=f[0], desc_path=f[1], supp_path=f[2], upstream_release=r),
     "moiety_name_run": lambda c, f, r: moiety_name_run.ingest_moiety_names(
