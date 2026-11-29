@@ -10,8 +10,9 @@ use crate::{
     ack_signing::{
         DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT, GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS,
     },
+    lab_effect_signing::CURATED_LAB_EFFECT_V1_FIELDS,
     records::validated_target_key,
-    LabEffectRecord, ReviewDecisionRecord, ReviewKind, ValidationError,
+    ReviewKind, ValidationError,
 };
 
 const ED25519_PUBLIC_KEY_HEX_LENGTH: usize = 64;
@@ -57,43 +58,6 @@ pub const CURATED_CONDITION_V1_FIELDS: [&str; 14] = [
     "signer_key_fingerprint",
     "signed_at",
 ];
-
-/// Frozen field order for a version-one curated lab-effect signature; the Python
-/// reference is `CURATED_LAB_EFFECT_V1` in `src/drugref/signing_contexts.py`.
-pub const CURATED_LAB_EFFECT_V1_FIELDS: [&str; 22] = [
-    "subject_class_uuid",
-    "subject_moiety_uuid",
-    "analyte_code",
-    "direction",
-    "role",
-    "co_medication_moiety_uuid",
-    "co_medication_class_uuid",
-    "subject_kind",
-    "subject_uuid",
-    "co_medication_kind",
-    "co_medication_uuid",
-    "verdict",
-    "onset_min_days",
-    "onset_max_days",
-    "method",
-    "question_uuid",
-    "source",
-    "reviewed_by",
-    "reviewed_against",
-    "reviewed_at",
-    "signer_key_fingerprint",
-    "signed_at",
-];
-
-/// The record returned after a signature, whichever kind of ruling it covered.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(untagged)]
-pub enum SignedRevisionRecord {
-    /// An interaction or condition decision history.
-    Decision(ReviewDecisionRecord),
-    /// A lab-effect ruling history.
-    LabEffect(LabEffectRecord),
-}
 
 /// Raw public key sent from the native device for authenticated enrolment.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -435,39 +399,6 @@ mod tests {
     };
     use serde_json::Value;
 
-    /// The untagged enum keeps its variant through a wire round trip: a decision
-    /// history and a lab-effect record have disjoint required fields.
-    #[test]
-    fn a_signed_revision_record_round_trips_each_variant() {
-        use super::SignedRevisionRecord;
-        let decision = serde_json::json!({
-            "targetKey": "MOIETY:x/CLASS:y/CI_AXIS:CI_PE",
-            "currentRevisionId": null,
-            "history": []
-        });
-        let lab = serde_json::json!({
-            "targetKey": "LABEFFECT:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:potassium",
-            "moietyUuid": "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
-            "subjectName": "Drug",
-            "analyteCode": "potassium",
-            "analyteName": "Potassium",
-            "questionUuid": "e2c47a90-5b18-5d3f-8a61-9d0b3f6e7c14",
-            "nextReviewedAgainst": null,
-            "openReadings": [],
-            "evidence": [],
-            "evidenceTruncated": false,
-            "rulings": []
-        });
-        for (json, is_lab) in [(decision, false), (lab, true)] {
-            let record: SignedRevisionRecord = serde_json::from_value(json).expect("deserialize");
-            assert_eq!(matches!(record, SignedRevisionRecord::LabEffect(_)), is_lab);
-            let again: SignedRevisionRecord =
-                serde_json::from_str(&serde_json::to_string(&record).expect("serialize"))
-                    .expect("round trip");
-            assert_eq!(matches!(again, SignedRevisionRecord::LabEffect(_)), is_lab);
-        }
-    }
-
     /// Pin byte lengths, null distinction, embedded separators, and the final newline.
     #[test]
     fn canonical_payload_matches_the_published_format() {
@@ -489,27 +420,6 @@ mod tests {
             String::from_utf8(payload).expect("UTF-8 vector"),
             "drugref-sig-v1\ncurated_interaction/v1\n2\n9:mechanism:S:18:line one:\nline two\n10:management:N:0:\n"
         );
-    }
-
-    /// Keep the Rust field list identical to the Python reference vector.
-    #[test]
-    fn lab_effect_field_list_matches_the_published_vector() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/signing_vectors.json"))
-                .expect("signing vectors");
-        let case = fixture["cases"]
-            .as_array()
-            .expect("cases")
-            .iter()
-            .find(|case| case["context"] == "curated_lab_effect/v1")
-            .expect("lab-effect vector");
-        let names: Vec<&str> = case["fields"]
-            .as_array()
-            .expect("fields")
-            .iter()
-            .map(|pair| pair[0].as_str().expect("field name"))
-            .collect();
-        assert_eq!(names, super::CURATED_LAB_EFFECT_V1_FIELDS);
     }
 
     /// Refuse a challenge whose server-supplied field order has drifted.

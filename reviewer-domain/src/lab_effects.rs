@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{SignatureStatus, ValidationError};
+use crate::{decisions::normalised_optional, SignatureStatus, ValidationError};
 
 /// Prefix of a lab-effect target key: `LABEFFECT:<moiety uuid>:<analyte code>`.
 pub(crate) const LAB_EFFECT_KEY_PREFIX: &str = "LABEFFECT:";
@@ -147,14 +147,12 @@ pub struct CreateLabEffectRulingRequest {
 }
 
 impl CreateLabEffectRulingRequest {
-    /// Check the key shape and the constraints the database enforces; trim `method`.
+    /// Check the key shape and the constraints the database enforces; trim `method`
+    /// (blank = none) and bound it like the decisions' other clinical prose.
     pub fn validate(mut self) -> Result<Self, ValidationError> {
         self.target_key = self.target_key.trim().to_string();
         LabEffectTarget::parse_target_key(&self.target_key)?;
-        self.method = self
-            .method
-            .map(|m| m.trim().to_string())
-            .filter(|m| !m.is_empty());
+        self.method = normalised_optional("method", self.method)?;
         if self.method.is_some() && self.role != LabEffectRole::Interferes {
             return Err(ValidationError(
                 "method applies only to an interferes ruling".into(),
@@ -189,6 +187,8 @@ pub struct LabEffectReading {
     pub co_medication_name: Option<String>,
     /// Directions still unruled for this reading.
     pub open_directions: Vec<String>,
+    /// The strongest label section supporting it, e.g. `warnings_and_cautions`.
+    pub strongest_section: String,
     /// Rank of the best label section supporting it (lower is stronger).
     pub section_rank: i32,
     /// Number of labels supporting it.
@@ -378,6 +378,18 @@ mod tests {
         input.role = LabEffectRole::Interferes;
         input.method = Some("  ".into());
         assert_eq!(input.validate().expect("valid").method, None);
+    }
+
+    /// Method is prose: it shares the decisions' clinical-prose bound, counted in characters.
+    #[test]
+    fn method_longer_than_the_prose_bound_is_refused() {
+        let mut input = request();
+        input.role = LabEffectRole::Interferes;
+        input.method = Some("é".repeat(crate::decisions::CLINICAL_PROSE_MAX_LENGTH));
+        assert!(input.clone().validate().is_ok(), "exactly at the bound");
+        input.method = Some("é".repeat(crate::decisions::CLINICAL_PROSE_MAX_LENGTH + 1));
+        let error = input.validate().expect_err("over the bound");
+        assert!(error.0.contains("method"), "{}", error.0);
     }
 
     /// The shared key validator accepts the new kind and trims.

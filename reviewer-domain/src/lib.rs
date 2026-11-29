@@ -8,6 +8,7 @@ mod accounts;
 mod ack_signing;
 mod decisions;
 mod departures;
+mod lab_effect_signing;
 mod lab_effects;
 mod records;
 mod signing;
@@ -32,6 +33,7 @@ pub use departures::{
     closes_per_leaver, AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver,
     GradedPairDeparture, RuleGrain,
 };
+pub use lab_effect_signing::{SignedRevisionRecord, CURATED_LAB_EFFECT_V1_FIELDS};
 pub use lab_effects::{
     CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectEvidence,
     LabEffectReading, LabEffectRecord, LabEffectRecordQuery, LabEffectRole, LabEffectRuling,
@@ -45,9 +47,8 @@ pub use signing::{
     canonical_payload, validate_signing_passphrase, CanonicalField, DeviceSigningStatus,
     EnrolSigningKeyRequest, PendingReviewSignature, PendingSignatureReason,
     ReplaceSigningKeyRequest, ReviewSignatureChallenge, ReviewSignaturePreview,
-    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement, SigningKeyStatus,
-    SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
-    CURATED_INTERACTION_V1_FIELDS, CURATED_LAB_EFFECT_V1_FIELDS,
+    ReviewSignatureQuery, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
+    SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
 };
 pub use trust::{
     validate_signing_key_fingerprint, AdministerSigningKeyRequest, AdministrativeSigningKeyStatus,

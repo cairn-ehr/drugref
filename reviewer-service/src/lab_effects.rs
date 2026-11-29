@@ -61,6 +61,7 @@ struct ReadingRow {
     co_medication_uuid: Uuid,
     co_medication_name: Option<String>,
     open_directions: Vec<String>,
+    strongest_section: String,
     section_rank: i32,
     label_count: i64,
 }
@@ -166,7 +167,7 @@ pub(crate) async fn load_in(
     let readings: Vec<ReadingRow> = sqlx::query_as(
         "SELECT st.direction, st.role_read, st.co_medication_kind, st.co_medication_uuid, \
                 coalesce(m.display_name, c.class_name) AS co_medication_name, \
-                st.open_directions, st.section_rank, st.label_count \
+                st.open_directions, st.strongest_section, st.section_rank, st.label_count \
          FROM drugref.lab_effect_open_label_statement st \
          LEFT JOIN drugref.substance_moiety m \
                 ON st.co_medication_kind = 'moiety' AND m.moiety_uuid = st.co_medication_uuid \
@@ -235,6 +236,7 @@ pub(crate) async fn load_in(
                     co_medication: co_medication(&r.co_medication_kind, r.co_medication_uuid)?,
                     co_medication_name: r.co_medication_name,
                     open_directions: r.open_directions,
+                    strongest_section: r.strongest_section,
                     section_rank: r.section_rank,
                     label_count: r.label_count,
                 })
@@ -267,7 +269,9 @@ pub(crate) async fn load_in(
 }
 
 /// The upstream releases of the label runs behind the pair's readings, joined for the
-/// `reviewed_against` citation; `None` when no label reading is left.
+/// `reviewed_against` citation; `None` when no label reading is left. A `not_an_effect`
+/// occurrence is no reading, so it is excluded with the same predicate as the queue's
+/// `upstream_releases` and the gap view's `label_count`.
 async fn label_release(
     connection: &mut PgConnection,
     target: &LabEffectTarget,
@@ -275,7 +279,8 @@ async fn label_release(
     Ok(sqlx::query_scalar(
         "SELECT string_agg(DISTINCT r.upstream_release, ' / ' ORDER BY r.upstream_release) \
          FROM (SELECT DISTINCT ingest_run FROM drugref.lab_effect_label_evidence \
-               WHERE subject_moiety = $1 AND analyte_code = $2) e \
+               WHERE subject_moiety = $1 AND analyte_code = $2 \
+                 AND role_read <> 'not_an_effect') e \
          JOIN drugref.ingest_run r ON r.ingest_run_id = e.ingest_run",
     )
     .bind(target.moiety_uuid)
@@ -400,8 +405,9 @@ pub async fn create(
 }
 
 /// INSERT one `curated_lab_effect` row and return its id. Does no domain validation
-/// (the request's `validate()` does); a CHECK violation (SQLSTATE 23514) becomes a 400
-/// naming the constraint, and every other database error stays a 500.
+/// (the request's `validate()` does); a CHECK violation (SQLSTATE 23514) or a
+/// foreign-key violation (23503, e.g. an unknown co-medication) becomes a 400 naming the
+/// constraint, and every other database error stays a 500.
 pub(crate) async fn insert_ruling(
     transaction: &mut Transaction<'_, Postgres>,
     target: &LabEffectTarget,

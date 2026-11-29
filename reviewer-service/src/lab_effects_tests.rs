@@ -50,6 +50,11 @@ async fn live_lab_record_lists_readings_and_quotes() {
         Some(seed.release.as_str())
     );
     assert_eq!(record.analyte_code, "potassium");
+    // Every seeded reading sits in the label's `warnings` section.
+    assert!(record
+        .open_readings
+        .iter()
+        .all(|r| r.strongest_section == "warnings"));
     let causes = record
         .evidence
         .iter()
@@ -197,6 +202,8 @@ async fn live_lab_evidence_is_bounded() {
 }
 
 /// With no readings left a new key is refused, but an existing ruling can be revised.
+/// Leftover `not_an_effect` occurrences are no reading (the gap view's label_count rule),
+/// so they must not keep a `reviewed_against` release alive.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn live_lab_ruling_without_readings_is_refused() {
@@ -205,11 +212,21 @@ async fn live_lab_ruling_without_readings_is_refused() {
     let first = create(&pool, &request(&seed), "tester")
         .await
         .expect("first");
-    sqlx::query("DELETE FROM drugref.spl_lab_effect_occurrence WHERE ingest_run = $1")
-        .bind(seed.run_id)
-        .execute(&pool)
-        .await
-        .expect("clear readings");
+    sqlx::query(
+        "UPDATE drugref.spl_lab_effect_occurrence \
+         SET role_read = 'not_an_effect', role_rule = 'test.rule' WHERE ingest_run = $1",
+    )
+    .bind(seed.run_id)
+    .execute(&pool)
+    .await
+    .expect("leave only not_an_effect occurrences");
+    let left = load(&pool, &seed.target_key).await.expect("record");
+    assert!(left.open_readings.is_empty());
+    assert!(
+        !left.evidence.is_empty(),
+        "the not_an_effect occurrences stay"
+    );
+    assert_eq!(left.next_reviewed_against, None);
     let mut other = request(&seed);
     other.role = LabEffectRole::Monitoring;
     let error = create(&pool, &other, "tester")

@@ -13,6 +13,7 @@ WITH interaction_items AS (
            sm.display_name AS subject_name,
            sc.class_name AS object_name,
            NULL::text AS object_code,
+           NULL::text AS strongest_section,
            ARRAY[rr.relationship]::text[] AS relationships,
            array_agg(DISTINCT rr.source ORDER BY rr.source) AS candidate_sources,
            array_agg(DISTINCT r.upstream_release ORDER BY r.upstream_release) AS upstream_releases,
@@ -70,6 +71,7 @@ condition_items AS (
            g.display_name AS subject_name,
            g.condition_name AS object_name,
            NULL::text AS object_code,
+           NULL::text AS strongest_section,
            array_agg(DISTINCT p.relationship ORDER BY p.relationship) AS relationships,
            array_agg(DISTINCT p.source ORDER BY p.source) AS candidate_sources,
            array_agg(DISTINCT r.upstream_release ORDER BY r.upstream_release) AS upstream_releases,
@@ -91,6 +93,7 @@ lab_effect_items AS (
            sm.display_name AS subject_name,
            la.display_name AS object_name,
            g.analyte_code AS object_code,
+           sec.section AS strongest_section,
            (SELECT array_agg(DISTINCT st.role_read ORDER BY st.role_read)
             FROM drugref.lab_effect_open_label_statement st
             WHERE st.subject_moiety = g.moiety_uuid
@@ -106,6 +109,8 @@ lab_effect_items AS (
     FROM drugref.gap_unconfirmed_label_lab_effect g
     JOIN drugref.substance_moiety sm ON sm.moiety_uuid = g.moiety_uuid
     JOIN drugref.lab_analyte la ON la.analyte_code = g.analyte_code
+    -- section_rank is UNIQUE (db/089), so the strongest rank names one section.
+    JOIN drugref.lab_effect_section sec ON sec.section_rank = g.section_rank
 ),
 reviewed_pair_count AS MATERIALIZED (
     -- Preserve curated_ddi_pair's row count without expanding its pair-level UNION.
@@ -190,7 +195,7 @@ page_rows AS (
 SELECT m.generated_at, m.interaction_rules, m.condition_contradictions,
        m.lab_effects, m.reviewed_pairs, m.kinds, m.sources, m.filter_relationships, m.total_items,
        p.kind, p.subject_uuid, p.object_uuid, p.subject_name, p.object_name, p.object_code,
-       p.relationships, p.candidate_sources, p.upstream_releases, p.impact_count
+       p.strongest_section, p.relationships, p.candidate_sources, p.upstream_releases, p.impact_count
 FROM metadata m
 LEFT JOIN page_rows p ON true
 ORDER BY p.impact_count DESC NULLS LAST, lower(p.subject_name), lower(p.object_name),

@@ -30,6 +30,8 @@ struct QueueRow {
     subject_uuid: Option<Uuid>,
     object_uuid: Option<Uuid>,
     object_code: Option<String>,
+    /// Lab effects only: the strongest label section among the pair's open readings.
+    strongest_section: Option<String>,
     subject_name: Option<String>,
     object_name: Option<String>,
     relationships: Option<Vec<String>>,
@@ -166,7 +168,8 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
         )
         }
         ReviewKind::LabEffect => {
-            let code = required(object_code.clone(), "object code")?;
+            let code = required(object_code.as_deref(), "object code")?;
+            let section = required(row.strongest_section, "strongest section")?.replace('_', " ");
             (
                 format!("lab-effect-{subject_uuid}-{code}"),
                 format!("LABEFFECT:{subject_uuid}:{code}"),
@@ -174,7 +177,7 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
                     "Do {subject_name}'s labels state an effect on {object_name}, and in which role?"
                 ),
                 format!(
-                    "Machine-read from {impact_count} openFDA label(s); not confirmed."
+                    "Machine-read from {impact_count} openFDA label(s), strongest in {section}; not confirmed."
                 ),
             )
         }
@@ -382,6 +385,12 @@ mod tests {
         assert_eq!(item.object_code.as_deref(), Some("potassium"));
         assert_eq!(item.candidate_sources, ["SPL_LAB"]);
         assert_eq!(item.impact_count, 1);
+        // The strongest section is named in words, not as a bare rank.
+        assert!(
+            item.provenance.contains("strongest in warnings"),
+            "{}",
+            item.provenance
+        );
         for role in ["causes", "more_dangerous", "not_read"] {
             assert!(item.relationships.iter().any(|r| r == role), "{role}");
         }
