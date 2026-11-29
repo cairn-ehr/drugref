@@ -22,7 +22,7 @@ use reqwest::Method;
 use reviewer_domain::{
     validate_signing_key_fingerprint, validate_signing_passphrase, AdministerSigningKeyRequest,
     DeviceSigningStatus, EnrolSigningKeyRequest, PendingReviewSignature, ReplaceSigningKeyRequest,
-    ReviewDecisionRecord, ReviewSignatureChallenge, ReviewSignaturePreview, ReviewSignatureQuery,
+    ReviewSignatureChallenge, ReviewSignaturePreview, ReviewSignatureQuery, SignedRevisionRecord,
     SigningKeyAdministrationResult, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
     SigningKeyTrustStatus, SubmitReviewSignatureRequest,
 };
@@ -365,7 +365,7 @@ pub async fn complete_review_signature(
     passphrase: String,
     accounts: tauri::State<'_, AccountClient>,
     signing: tauri::State<'_, SigningClient>,
-) -> Result<ReviewDecisionRecord, String> {
+) -> Result<SignedRevisionRecord, String> {
     let passphrase = Zeroizing::new(passphrase);
     validate_signing_passphrase(&passphrase).map_err(|error| error.0)?;
     let reviewer = accounts.reviewer()?;
