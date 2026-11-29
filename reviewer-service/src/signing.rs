@@ -1037,7 +1037,9 @@ mod tests {
             .await
             .expect("pending queue")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
 
         let signing_seed: [u8; 32] = Sha256::digest(reviewer_uuid.as_bytes()).into();
         let signing_key = SigningKey::from_bytes(&signing_seed);
@@ -1135,7 +1137,9 @@ mod tests {
             .await
             .expect("refreshed pending queue")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
         let retirement_seed: [u8; 32] = Sha256::digest(object_uuid.as_bytes()).into();
         let retirement_key = SigningKey::from_bytes(&retirement_seed);
         let retirement_enrolment = enrol_key(
@@ -1178,7 +1182,9 @@ mod tests {
             .await
             .expect("rotation preserves queue state")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
 
         let compromise = crate::trust::administer(
             &pool,
@@ -1194,7 +1200,9 @@ mod tests {
             .await
             .expect("counter-sign queue")
             .into_iter()
-            .find(|item| item.revision_id == revision_id)
+            .find(|item| {
+                item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            })
             .expect("compromised signature is pending");
         assert_eq!(
             counter_sign.pending_reason,
@@ -1251,6 +1259,8 @@ mod tests {
             .await
             .expect("counter-sign queue resolved")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
     }
 }
