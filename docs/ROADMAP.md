@@ -1521,7 +1521,7 @@ release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot 
 marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on Python 3.14) fixed
 2026-11-17. Production must be built from nothing with the archive set.
 
-### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW + SIGNING OF DRUG-SUBJECT RULINGS (2026-11-29)
+### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
 moves, in which direction and in which **role** (causes / makes more dangerous / monitoring protocol / **interferes
 with the result**, the fourth added by owner ruling, consumer side ReportTriage#36). **Owner ruling 2026-11-27:**

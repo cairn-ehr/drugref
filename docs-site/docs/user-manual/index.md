@@ -32,13 +32,12 @@ relationship filters run on the service, with stable pagination and database-der
 filter values.
 
 Selecting an item opens its canonical review target, provenance, current clinical
-history and working record. The first queue categories cover:
+history and working record. The queue categories cover:
 
 - uncurated interaction rules, reviewed once at the rule grain so the decision can
-  govern the pairs it expands to; and
+  govern the pairs it expands to;
 - drug–condition contradictions, reviewed at the stable moiety-condition pair because
-  indication and contraindication may both be true in different contexts.
-
+  indication and contraindication may both be true in different contexts; and
 - lab-effect pairs: one item per drug and laboratory analyte, where a label reading has
   no curator ruling yet (see the next section).
 
@@ -61,18 +60,29 @@ A lab-effect item is one drug and one analyte (for example a drug and INR). The 
 shows the label readings still open for that pair, the quoted label text behind each
 (at most 200 quotes per pair), and the rulings already made, with their history.
 
-The reviewer makes one ruling at a time: which role the drug plays for the analyte
-(causes the change, makes it more dangerous, needs monitoring, or interferes with the
-test result), the direction, and any co-medication. Choose **Record ruling** to append it.
-A correction supersedes the earlier ruling and never edits it. Saving the same ruling
-twice changes nothing. If another reviewer changed the pair after the form was loaded,
-the save is refused and the form asks for a refresh.
+Choose **Rule on this reading** to open the form. Every field stays editable, because the
+machine's direction or role may be the error. The form asks for:
+
+- **Direction** (high, low or unspecified) and **Role** (required: causes, more
+  dangerous, monitoring, or interferes with the result).
+- **Co-medication**: none, or one of the drugs named by the pair's labels or rulings.
+- **Verdict** (required): **holds**, **does not hold** or **cannot establish**.
+- **Earliest and latest onset** in days (both optional).
+- **Assay method affected** (optional), shown only when the role is "interferes".
+
+Choose **Preview ruling** to see the exact row. The preview says whether it is the first
+ruling for that direction, role and co-medication or supersedes an earlier one, and it
+states: "This ruling is read by consumers as soon as you submit it; signing comes after."
+Choose **Record ruling** to append it, or **Keep editing** to go back. A correction
+supersedes the earlier ruling and never edits it. Saving the same ruling twice changes
+nothing. If another reviewer changed the pair after the form was loaded, the save is
+refused and the panel asks you to reload.
 
 - **A ruling takes effect when it is saved, not when it is signed.** Signing adds
   attribution; it never decides what a reader sees.
 - **"No reading" is not "no effect".** A pair with no label reading left says only that
-  nobody has read an effect. Record a ruling of no effect only when that is the clinical
-  judgement.
+  nobody has read an effect. To say a reading is wrong, rule **does not hold**; to say the
+  evidence is not enough, rule **cannot establish**.
 - **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
   **Pending signatures** like any other revision. The reviewer's display name is stored
   with the ruling, so renaming a reviewer means signing again.

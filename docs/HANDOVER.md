@@ -17,17 +17,18 @@
 and drug-subject rulings only, owner ruling 2026-11-29); schema ends at `db/094`, no migration.** The suite total
 lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
 
-**Step 4 ✅ for the worklist** (PROJECT-NOTES § "Lab effects: reviewer review and signing"): queue rows, a panel with
-readings, quoted evidence and ruling history, one ruling at a time into `curated_lab_effect`, signing under
-`curated_lab_effect/v1`. A ruling takes effect when SAVED, not signed (db/092). **Live Rust tests need `db/094`**:
+**Step 4 ✅ for the worklist** (PROJECT-NOTES § "Lab effects: reviewer review and signing"): queue rows, panel,
+one ruling at a time into `curated_lab_effect`, signing under `curated_lab_effect/v1`. A ruling takes effect
+when SAVED, not signed (db/092). **Live Rust tests need `db/094`**:
 `drugref_test` is at `db/078`; recipe in `reviewer-service/README.md`. **Not done:** class-subject rulings (Rust
 writes NO class ruling today, so no `curated_lab_effect_reach` snapshot; the round that adds one must add the
-snapshot AND the "class reaches no drug" refusal; `curation_lab_effect.py` is the spec) and unasked special
-rulings (biotin).
+snapshot AND the "class reaches no drug" refusal; `curation_lab_effect.py` is the spec) and biotin-type rulings.
 
-**⇒ OWNER, step 4's builder's calls** (listed in PROJECT-NOTES; e.g. `reviewed_by` stores the display name, so a
-rename means re-sign; evidence is capped at 200 per pair). **Open (spec §12):** may a ruling hide readings only when it
-cites the pair's question?
+**⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
+(no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
+name (rename means re-sign); a pair with no readings left refuses a new key, an existing ruling stays revisable;
+evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Open (spec §12):** may a ruling
+hide readings only when it cites the pair's question?
 
 **⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
 (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
@@ -37,8 +38,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 stays open for its residual patterns (tuned §3; follow-ups #307, #308): another round only if the
-owner wants one. **Step 4's remainder:** class-subject and special rulings (above).
-**Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
+owner wants one. **Step 4's remainder:** see above. **Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
