@@ -216,10 +216,40 @@ async fn live_lab_ruling_without_readings_is_refused() {
         .await
         .expect_err("no readings");
     assert_eq!(error.status(), StatusCode::CONFLICT);
+    assert!(error.message().contains("no label readings left"));
     let mut revise = request(&seed);
     revise.verdict = LabEffectVerdict::CannotEstablish;
     revise.expected_revision_id = Some(first.rulings[0].revision_id);
-    create(&pool, &revise, "tester")
+    let record = create(&pool, &revise, "tester")
         .await
         .expect("revision still allowed");
+    // The fallback path: the old live row's citation carries over.
+    let live = record
+        .rulings
+        .iter()
+        .find(|r| r.superseded_by.is_none())
+        .expect("live");
+    assert_eq!(live.reviewed_against, seed.release);
+}
+
+/// A co-medication naming no moiety is a 400 naming the foreign key, not a 500.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_unknown_co_medication_is_a_bad_request() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.co_medication = CoMedication::Moiety {
+        uuid: uuid::Uuid::new_v4(),
+    };
+    let target =
+        reviewer_domain::LabEffectTarget::parse_target_key(&seed.target_key).expect("target");
+    let mut tx = pool.begin().await.expect("tx");
+    let error = insert_ruling(&mut tx, &target, &input, seed.question_uuid, "t", "r")
+        .await
+        .expect_err("foreign key violation");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    assert!(error
+        .message()
+        .contains("curated_lab_effect_co_medication_moiety_uuid_fkey"));
 }

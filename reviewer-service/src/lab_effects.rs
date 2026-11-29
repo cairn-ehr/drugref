@@ -188,7 +188,7 @@ pub(crate) async fn load_in(
                 char_end - char_start AS span_length \
          FROM drugref.lab_effect_label_evidence \
          WHERE subject_moiety = $1 AND analyte_code = $2 \
-         ORDER BY section_rank, set_id, char_start LIMIT $3",
+         ORDER BY section_rank, set_id, char_start, version, section, term_id LIMIT $3",
     )
     .bind(target.moiety_uuid)
     .bind(&target.analyte_code)
@@ -378,7 +378,7 @@ pub async fn create(
     )
     .await?;
     if let Some(l) = live {
-        sqlx::query(
+        let result = sqlx::query(
             "UPDATE drugref.curated_lab_effect SET superseded_by = $1 \
              WHERE curated_lab_effect_id = $2 AND superseded_by IS NULL",
         )
@@ -386,6 +386,12 @@ pub async fn create(
         .bind(l.curated_lab_effect_id)
         .execute(&mut *transaction)
         .await?;
+        // Someone else (e.g. the Python CLI) superseded it first.
+        if result.rows_affected() != 1 {
+            return Err(AppError::conflict(
+                "ruling changed since this form was loaded; reload the record",
+            ));
+        }
     }
     // 5. The refreshed record, read before commit so it shows the new row.
     let record = load_in(&mut transaction, &input.target_key).await?;
@@ -433,10 +439,11 @@ pub(crate) async fn insert_ruling(
     .fetch_one(&mut **transaction)
     .await
     .map_err(|error| match &error {
-        sqlx::Error::Database(db) if db.code().as_deref() == Some("23514") => {
+        // 23514 = CHECK violation, 23503 = foreign-key violation (e.g. unknown co-medication).
+        sqlx::Error::Database(db) if matches!(db.code().as_deref(), Some("23514" | "23503")) => {
             AppError::bad_request(format!(
                 "{}: the ruling violates a database rule",
-                db.constraint().unwrap_or("check constraint")
+                db.constraint().unwrap_or("database constraint")
             ))
         }
         _ => AppError::from(error),

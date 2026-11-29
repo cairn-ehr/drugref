@@ -5,7 +5,7 @@ use reviewer_domain::{
     Pagination, ReviewKind, ReviewQueueFilters, ReviewQueueItem, ReviewQueuePage,
     ReviewQueueSummary, ValidatedReviewQueueQuery,
 };
-use sqlx::{FromRow, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::queue_sql::REVIEW_QUEUE_SQL;
@@ -43,6 +43,16 @@ pub async fn load(
     pool: &PgPool,
     query: &ValidatedReviewQueueQuery,
 ) -> Result<ReviewQueuePage, AppError> {
+    let mut connection = pool.acquire().await?;
+    load_in(&mut connection, query).await
+}
+
+/// Load one queue page on a caller-owned connection (so a test can read the page and
+/// the authoritative counts in one snapshot).
+pub(crate) async fn load_in(
+    connection: &mut PgConnection,
+    query: &ValidatedReviewQueueQuery,
+) -> Result<ReviewQueuePage, AppError> {
     let rows = sqlx::query_as::<_, QueueRow>(REVIEW_QUEUE_SQL)
         .bind(query.kind.map(ReviewKind::as_str))
         .bind(query.source.as_deref())
@@ -50,7 +60,7 @@ pub async fn load(
         .bind(query.search.as_deref())
         .bind(i64::from(query.page_size))
         .bind(query.offset())
-        .fetch_all(pool)
+        .fetch_all(connection)
         .await?;
     build_page(rows, query)
 }
@@ -266,7 +276,16 @@ mod tests {
         let query = ReviewQueueQuery::default()
             .validate()
             .expect("default queue query");
-        let page = load(&pool, &query).await.expect("live review queue");
+        // One REPEATABLE READ snapshot for the page and the counts, so tests seeding
+        // concurrently cannot move the counts between the two reads.
+        let mut snapshot = pool.begin().await.expect("snapshot");
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *snapshot)
+            .await
+            .expect("snapshot isolation");
+        let page = super::load_in(&mut snapshot, &query)
+            .await
+            .expect("live review queue");
 
         // The queue deliberately uses ci_rule_partner_reach instead of enumerating
         // ddi_candidate_pair. Keep its row population pinned to the authoritative
@@ -275,20 +294,22 @@ mod tests {
         let authoritative_interactions: i64 = sqlx::query_scalar(
             "SELECT count(*)::bigint FROM drugref.gap_uncurated_interaction_rule",
         )
-        .fetch_one(&pool)
+        .fetch_one(&mut *snapshot)
         .await
         .expect("authoritative interaction gap count");
         let authoritative_conditions: i64 = sqlx::query_scalar(
             "SELECT count(*)::bigint FROM drugref.gap_uncurated_condition_contradiction",
         )
-        .fetch_one(&pool)
+        .fetch_one(&mut *snapshot)
         .await
         .expect("authoritative condition gap count");
         let authoritative_reviewed_pairs: i64 =
             sqlx::query_scalar("SELECT count(*)::bigint FROM drugref.curated_ddi_pair")
-                .fetch_one(&pool)
+                .fetch_one(&mut *snapshot)
                 .await
                 .expect("authoritative reviewed pair count");
+
+        snapshot.rollback().await.expect("end snapshot");
 
         assert!(page.summary.interaction_rules > 0);
         assert!(page.summary.condition_contradictions > 0);
@@ -343,7 +364,15 @@ mod tests {
         }
         .validate()
         .expect("lab-effect query");
-        let page = load(&pool, &query).await.expect("lab-effect queue");
+        // One snapshot for the page and the authoritative count (see the test above).
+        let mut snapshot = pool.begin().await.expect("snapshot");
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *snapshot)
+            .await
+            .expect("snapshot isolation");
+        let page = super::load_in(&mut snapshot, &query)
+            .await
+            .expect("lab-effect queue");
 
         assert_eq!(page.items.len(), 1);
         let item = &page.items[0];
@@ -359,9 +388,10 @@ mod tests {
         let authoritative: i64 = sqlx::query_scalar(
             "SELECT count(*)::bigint FROM drugref.gap_unconfirmed_label_lab_effect",
         )
-        .fetch_one(&pool)
+        .fetch_one(&mut *snapshot)
         .await
         .expect("authoritative lab-effect count");
+        snapshot.rollback().await.expect("end snapshot");
         assert_eq!(page.summary.lab_effects, authoritative);
     }
 }
