@@ -1,0 +1,225 @@
+//! Live (`#[ignore]`) tests for `lab_effects`: each seeds its own fresh pair.
+
+use crate::lab_effects::{create, insert_ruling, load, EVIDENCE_LIMIT};
+use crate::live_lab_seed::{seed_extra_occurrences, seed_lab_effect_pair, LabSeed};
+use axum::http::StatusCode;
+use reviewer_domain::{
+    CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
+    LabEffectVerdict, SignatureStatus,
+};
+use sqlx::{postgres::PgPoolOptions, PgPool};
+
+/// Connect to the migrated live test database.
+async fn pool() -> PgPool {
+    let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
+        .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
+    PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .expect("lab-effect test database")
+}
+
+/// A `holds` / `causes` / `high` ruling on the seeded pair, no co-medication.
+fn request(seed: &LabSeed) -> CreateLabEffectRulingRequest {
+    CreateLabEffectRulingRequest {
+        target_key: seed.target_key.clone(),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+    }
+}
+
+/// The record lists the three seeded readings, the quote, the question and release.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_record_lists_readings_and_quotes() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let record = load(&pool, &seed.target_key).await.expect("record");
+    assert_eq!(record.open_readings.len(), 3);
+    assert!(record.rulings.is_empty());
+    assert_eq!(record.question_uuid, seed.question_uuid);
+    assert_eq!(
+        record.next_reviewed_against.as_deref(),
+        Some(seed.release.as_str())
+    );
+    assert_eq!(record.analyte_code, "potassium");
+    let causes = record
+        .evidence
+        .iter()
+        .find(|e| e.role_read == "causes")
+        .expect("causes evidence");
+    assert_eq!(causes.quote_text.as_deref(), Some(seed.quote_text.as_str()));
+    assert_eq!(causes.span_start_in_quote, Some(seed.quote_offset));
+    assert_eq!(causes.span_length, 10);
+}
+
+/// A `holds` in another role closes the misread and not_read readings (view rule).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_holds_in_other_role_closes_misread_reading() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.role = LabEffectRole::MoreDangerous;
+    let record = create(&pool, &input, "tester").await.expect("create");
+    let roles: Vec<_> = record
+        .open_readings
+        .iter()
+        .map(|r| r.role_read.as_str())
+        .collect();
+    assert_eq!(
+        roles,
+        ["more_dangerous"],
+        "only the co-medication reading stays"
+    );
+    assert!(matches!(
+        record.open_readings[0].co_medication,
+        CoMedication::Moiety { uuid } if uuid == seed.co_medication_uuid
+    ));
+    assert_eq!(record.rulings.len(), 1);
+    assert_eq!(
+        record.rulings[0].signature_status,
+        SignatureStatus::Unsigned
+    );
+}
+
+/// A `does_not_hold` in another role answers nothing: the pair stays on the worklist.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn ruling_in_other_role_does_not_close_reading() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.role = LabEffectRole::Interferes;
+    input.verdict = LabEffectVerdict::DoesNotHold;
+    let record = create(&pool, &input, "tester").await.expect("create");
+    assert!(record.open_readings.iter().any(|r| r.role_read == "causes"));
+    let queue = crate::queue::load(
+        &pool,
+        &reviewer_domain::ReviewQueueQuery {
+            kind: Some(reviewer_domain::ReviewKind::LabEffect),
+            search: Some(seed.drug_name.clone()),
+            ..Default::default()
+        }
+        .validate()
+        .expect("query"),
+    )
+    .await
+    .expect("queue");
+    assert_eq!(queue.items.len(), 1);
+}
+
+/// The same request twice writes one row.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_ruling_is_idempotent() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let first = create(&pool, &request(&seed), "tester")
+        .await
+        .expect("first");
+    let mut again = request(&seed);
+    again.expected_revision_id = Some(first.rulings[0].revision_id);
+    let second = create(&pool, &again, "tester").await.expect("second");
+    assert_eq!(second.rulings.len(), 1);
+    assert_eq!(second.rulings[0].revision_id, first.rulings[0].revision_id);
+}
+
+/// A stale form (expected none, but a live row exists) is a conflict; a changed
+/// verdict with the right expectation supersedes.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_ruling_race_is_a_conflict() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let first = create(&pool, &request(&seed), "tester")
+        .await
+        .expect("first");
+    let error = create(&pool, &request(&seed), "tester")
+        .await
+        .expect_err("stale");
+    assert_eq!(error.status(), StatusCode::CONFLICT);
+    assert!(error
+        .message()
+        .contains("changed since this form was loaded"));
+    let mut revise = request(&seed);
+    revise.verdict = LabEffectVerdict::CannotEstablish;
+    revise.expected_revision_id = Some(first.rulings[0].revision_id);
+    let record = create(&pool, &revise, "tester").await.expect("revise");
+    assert_eq!(record.rulings.len(), 2);
+    assert_eq!(
+        record
+            .rulings
+            .iter()
+            .filter(|r| r.superseded_by.is_none())
+            .count(),
+        1
+    );
+}
+
+/// A CHECK violation is a 400 naming the constraint, not a 500.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_check_violation_is_a_bad_request() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.method = Some("x".into());
+    let target =
+        reviewer_domain::LabEffectTarget::parse_target_key(&seed.target_key).expect("target");
+    let mut tx = pool.begin().await.expect("tx");
+    let error = insert_ruling(&mut tx, &target, &input, seed.question_uuid, "t", "r")
+        .await
+        .expect_err("check violation");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    assert!(error
+        .message()
+        .contains("curated_lab_effect_method_needs_interference"));
+}
+
+/// Evidence is capped at `EVIDENCE_LIMIT` rows and says so.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_evidence_is_bounded() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    seed_extra_occurrences(&pool, &seed, EVIDENCE_LIMIT as i32 + 5).await;
+    let record = load(&pool, &seed.target_key).await.expect("record");
+    assert_eq!(record.evidence.len() as i64, EVIDENCE_LIMIT);
+    assert!(record.evidence_truncated);
+}
+
+/// With no readings left a new key is refused, but an existing ruling can be revised.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_ruling_without_readings_is_refused() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let first = create(&pool, &request(&seed), "tester")
+        .await
+        .expect("first");
+    sqlx::query("DELETE FROM drugref.spl_lab_effect_occurrence WHERE ingest_run = $1")
+        .bind(seed.run_id)
+        .execute(&pool)
+        .await
+        .expect("clear readings");
+    let mut other = request(&seed);
+    other.role = LabEffectRole::Monitoring;
+    let error = create(&pool, &other, "tester")
+        .await
+        .expect_err("no readings");
+    assert_eq!(error.status(), StatusCode::CONFLICT);
+    let mut revise = request(&seed);
+    revise.verdict = LabEffectVerdict::CannotEstablish;
+    revise.expected_revision_id = Some(first.rulings[0].revision_id);
+    create(&pool, &revise, "tester")
+        .await
+        .expect("revision still allowed");
+}

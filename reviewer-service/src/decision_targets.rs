@@ -22,7 +22,6 @@ pub(super) enum ReviewTarget {
         object_uuid: Uuid,
     },
     /// Drug-and-analyte lab-effect claim.
-    #[allow(dead_code)] // fields are read by the lab-effect endpoints that follow
     LabEffect {
         moiety_uuid: Uuid,
         analyte_code: String,

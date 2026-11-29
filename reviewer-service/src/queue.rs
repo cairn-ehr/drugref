@@ -335,7 +335,7 @@ mod tests {
             .connect(&database_url)
             .await
             .expect("review queue test database");
-        let seed = crate::live_lab_seed::seed_lab_effect_pair(&pool, "potassium").await;
+        let seed = crate::live_lab_seed::seed_lab_effect_pair(&pool).await;
         let query = ReviewQueueQuery {
             kind: Some(ReviewKind::LabEffect),
             search: Some(seed.drug_name.clone()),

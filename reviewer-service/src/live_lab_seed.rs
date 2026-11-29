@@ -5,10 +5,16 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 /// What `seed_lab_effect_pair` created, for the tests to look up and assert against.
-// Task 3 (signing tests) reads the fields this task's own test does not.
-#[allow(dead_code)]
 pub(crate) struct LabSeed {
     pub run_id: i64,
+    /// The wording all three readings sit in (for `seed_extra_occurrences`).
+    pub text_key: String,
+    /// The `upstream_release` of the seeded run (what `reviewed_against` should read).
+    pub release: String,
+    /// The stored quote window covering the `causes` reading (chars 0..20 of the wording).
+    pub quote_text: String,
+    /// Where the `causes` span starts inside `quote_text`.
+    pub quote_offset: i32,
     pub moiety_uuid: Uuid,
     pub co_medication_uuid: Uuid,
     pub question_uuid: Uuid,
@@ -18,25 +24,26 @@ pub(crate) struct LabSeed {
 }
 
 /// Seed one SPL_LAB run, one drug with one label, and three machine readings of the
-/// `hyperkalemia` term (all `direction_read = 'high'`) for `analyte_code`: a `causes`
+/// `hyperkalemia` term (all `direction_read = 'high'`, so analyte `potassium`): a `causes`
 /// reading, a `not_read` reading, and a `more_dangerous` reading naming a second
 /// (co-medication) drug. Also registers the open worklist question for the pair.
-pub(crate) async fn seed_lab_effect_pair(pool: &PgPool, analyte_code: &str) -> LabSeed {
+pub(crate) async fn seed_lab_effect_pair(pool: &PgPool) -> LabSeed {
     let tag = Uuid::new_v4().simple().to_string();
     let moiety_uuid = Uuid::new_v4();
     let co_medication_uuid = Uuid::new_v4();
     let question_uuid = Uuid::new_v4();
+    let release = format!("live-lab-test-{tag}");
     let drug_name = format!("live-lab-test-{tag}");
     let set_id = format!("live-lab-test-set-{tag}");
     let text_key = format!("live-lab-test-text-{tag}");
-    let target_key = format!("LABEFFECT:{moiety_uuid}:{analyte_code}");
+    let target_key = format!("LABEFFECT:{moiety_uuid}:potassium");
     let mut tx = pool.begin().await.expect("lab seed transaction");
 
     let run_id: i64 = sqlx::query_scalar(
         "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, writer) \
          VALUES ('SPL_LAB', $1, 'deadbeef', 'spl_lab_run') RETURNING ingest_run_id",
     )
-    .bind(format!("live-lab-test-{tag}"))
+    .bind(&release)
     .fetch_one(&mut *tx)
     .await
     .expect("lab ingest run");
@@ -62,7 +69,7 @@ pub(crate) async fn seed_lab_effect_pair(pool: &PgPool, analyte_code: &str) -> L
          (ingest_run, source, set_id, version, moiety_uuid, resolution) \
          SELECT $1, 'SPL_LAB', $2, '1', $3, 'openfda_unii'",
         "INSERT INTO drugref.spl_lab_wording (ingest_run, source, text_key, char_count) \
-         SELECT $1, 'SPL_LAB', $4, 1000",
+         SELECT $1, 'SPL_LAB', $4, 100000",
         "INSERT INTO drugref.spl_lab_label_section \
          (ingest_run, source, set_id, version, section, text_key) \
          SELECT $1, 'SPL_LAB', $2, '1', 'warnings', $4",
@@ -99,6 +106,19 @@ pub(crate) async fn seed_lab_effect_pair(pool: &PgPool, analyte_code: &str) -> L
         .await
         .expect("lab reading");
     }
+    // A stored quote window over the `causes` span only: chars 0..20, span at offset 0.
+    let quote_text = "0123456789abcdefghij".to_string();
+    sqlx::query(
+        "INSERT INTO drugref.spl_lab_wording_quote \
+         (ingest_run, source, text_key, ordinal, char_start, char_end, quote_text) \
+         VALUES ($1, 'SPL_LAB', $2, 0, 0, 20, $3)",
+    )
+    .bind(run_id)
+    .bind(&text_key)
+    .bind(&quote_text)
+    .execute(&mut *tx)
+    .await
+    .expect("lab quote");
     sqlx::query(
         "INSERT INTO drugref.open_question \
          (question_uuid, gap_kind, gap_key, question_text, first_derived_ingest, \
@@ -114,10 +134,33 @@ pub(crate) async fn seed_lab_effect_pair(pool: &PgPool, analyte_code: &str) -> L
     tx.commit().await.expect("commit lab seed");
     LabSeed {
         run_id,
+        text_key,
+        release,
+        quote_text,
+        quote_offset: 0,
         moiety_uuid,
         co_medication_uuid,
         question_uuid,
         target_key,
         drug_name,
     }
+}
+
+/// Add `n` more `causes` occurrences to the seeded wording (all in the one label), so a
+/// test can exceed the evidence bound. Starts at 1000, clear of the three seeded ones.
+pub(crate) async fn seed_extra_occurrences(pool: &PgPool, seed: &LabSeed, n: i32) {
+    sqlx::query(
+        "INSERT INTO drugref.spl_lab_effect_occurrence \
+         (ingest_run, source, text_key, char_start, char_end, term_id, direction_read, \
+          role_read, role_rule, scope, scope_start, scope_end) \
+         SELECT $1, 'SPL_LAB', $2, 1000 + i * 100, 1010 + i * 100, 'hyperkalemia', 'high', \
+                'causes', 'test.rule', 'sentence', 1000 + i * 100, 1050 + i * 100 \
+         FROM generate_series(0, $3 - 1) AS i",
+    )
+    .bind(seed.run_id)
+    .bind(&seed.text_key)
+    .bind(n)
+    .execute(pool)
+    .await
+    .expect("extra lab occurrences");
 }
