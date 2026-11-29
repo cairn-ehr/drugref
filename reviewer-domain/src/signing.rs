@@ -435,6 +435,39 @@ mod tests {
     };
     use serde_json::Value;
 
+    /// The untagged enum keeps its variant through a wire round trip: a decision
+    /// history and a lab-effect record have disjoint required fields.
+    #[test]
+    fn a_signed_revision_record_round_trips_each_variant() {
+        use super::SignedRevisionRecord;
+        let decision = serde_json::json!({
+            "targetKey": "MOIETY:x/CLASS:y/CI_AXIS:CI_PE",
+            "currentRevisionId": null,
+            "history": []
+        });
+        let lab = serde_json::json!({
+            "targetKey": "LABEFFECT:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:potassium",
+            "moietyUuid": "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
+            "subjectName": "Drug",
+            "analyteCode": "potassium",
+            "analyteName": "Potassium",
+            "questionUuid": "e2c47a90-5b18-5d3f-8a61-9d0b3f6e7c14",
+            "nextReviewedAgainst": null,
+            "openReadings": [],
+            "evidence": [],
+            "evidenceTruncated": false,
+            "rulings": []
+        });
+        for (json, is_lab) in [(decision, false), (lab, true)] {
+            let record: SignedRevisionRecord = serde_json::from_value(json).expect("deserialize");
+            assert_eq!(matches!(record, SignedRevisionRecord::LabEffect(_)), is_lab);
+            let again: SignedRevisionRecord =
+                serde_json::from_str(&serde_json::to_string(&record).expect("serialize"))
+                    .expect("round trip");
+            assert_eq!(matches!(again, SignedRevisionRecord::LabEffect(_)), is_lab);
+        }
+    }
+
     /// Pin byte lengths, null distinction, embedded separators, and the final newline.
     #[test]
     fn canonical_payload_matches_the_published_format() {

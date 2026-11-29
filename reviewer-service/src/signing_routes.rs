@@ -9,8 +9,8 @@ use axum::{
 };
 use reviewer_domain::{
     validate_signing_key_fingerprint, AdministerSigningKeyRequest, EnrolSigningKeyRequest,
-    PendingReviewSignature, ReplaceSigningKeyRequest, ReviewDecisionRecord,
-    ReviewSignatureChallenge, ReviewSignatureQuery, SigningKeyAdministrationResult,
+    PendingReviewSignature, ReplaceSigningKeyRequest, ReviewSignatureChallenge,
+    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyAdministrationResult,
     SigningKeyReplacement, SigningKeyStatus, SigningKeySummary, SigningKeyTrustStatus,
     SubmitReviewSignatureRequest,
 };
@@ -131,7 +131,7 @@ pub(crate) async fn submit_review_signature(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(input): Json<SubmitReviewSignatureRequest>,
-) -> Result<(StatusCode, Json<ReviewDecisionRecord>), AppError> {
+) -> Result<(StatusCode, Json<SignedRevisionRecord>), AppError> {
     let authenticated = authenticate_headers(&state, &headers).await?;
     let input = input
         .validate()

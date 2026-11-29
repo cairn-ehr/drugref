@@ -11,6 +11,7 @@ mod decision_targets;
 mod decisions;
 mod departures;
 mod error;
+mod lab_effect_signing;
 mod lab_effects;
 #[cfg(test)]
 mod lab_effects_tests;

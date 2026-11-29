@@ -3,16 +3,17 @@
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use ed25519_dalek::{Signature, VerifyingKey};
 use reviewer_domain::{
-    CanonicalField, EnrolSigningKeyRequest, PendingReviewSignature, PendingSignatureReason,
-    ReviewDecisionRecord, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
-    ReviewSignatureQuery, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
-    SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
+    CanonicalField, EnrolSigningKeyRequest, LabEffectTarget, PendingReviewSignature,
+    PendingSignatureReason, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
+    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement, SigningKeyStatus,
+    SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
+    CURATED_INTERACTION_V1_FIELDS,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::{decision_targets, decisions, error::AppError};
+use crate::{decision_targets, decisions, error::AppError, lab_effect_signing, lab_effects};
 
 const ED25519_ALGORITHM: &str = "Ed25519";
 const ACTIVE_KEY_STATUS: &str = "active";
@@ -139,7 +140,7 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
 
 /// Return every live GUI revision with no registry-unobjected signature.
 pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppError> {
-    sqlx::query_as::<_, PendingSignatureRow>(
+    sqlx::query_as::<_, PendingSignatureRow>(&format!(
         "SELECT 'interaction_rule'::text AS kind, q.gap_key AS target_key, \
                 c.curated_interaction_id AS revision_id, m.display_name AS subject_name, \
                 k.class_name AS object_name, \
@@ -165,8 +166,9 @@ pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppEr
            ON status.target_kind = 'curated_condition' \
           AND status.target_id = c.curated_condition_id \
          WHERE c.superseded_by IS NULL AND COALESCE(status.unobjected_count, 0) = 0 \
-         ORDER BY reviewed_at DESC, revision_id DESC",
-    )
+         UNION ALL {} ORDER BY reviewed_at DESC, revision_id DESC",
+        lab_effect_signing::PENDING_LAB_EFFECT_SQL
+    ))
     .fetch_all(pool)
     .await?
     .into_iter()
@@ -408,7 +410,7 @@ pub async fn submit(
     pool: &PgPool,
     input: &SubmitReviewSignatureRequest,
     reviewer_uuid: Uuid,
-) -> Result<ReviewDecisionRecord, AppError> {
+) -> Result<SignedRevisionRecord, AppError> {
     let parsed = parse_signed_at(&input.signed_at)?;
     let mut transaction = pool.begin().await?;
     decision_targets::lock_target(&mut transaction, &input.query.target_key).await?;
@@ -442,14 +444,18 @@ pub async fn submit(
     .await?;
     transaction.commit().await?;
 
-    decisions::load(
-        pool,
-        &ReviewRecordQuery {
-            kind: input.query.kind,
-            target_key: input.query.target_key.clone(),
-        },
-    )
-    .await
+    if input.query.kind == ReviewKind::LabEffect {
+        return Ok(SignedRevisionRecord::LabEffect(
+            lab_effects::load(pool, &input.query.target_key).await?,
+        ));
+    }
+    let query = ReviewRecordQuery {
+        kind: input.query.kind,
+        target_key: input.query.target_key.clone(),
+    };
+    Ok(SignedRevisionRecord::Decision(
+        decisions::load(pool, &query).await?,
+    ))
 }
 
 /// Record one verified detached signature over a challenge's exact payload. A second
@@ -587,6 +593,27 @@ async fn challenge_at(
                 query.revision_id,
                 subject_uuid,
                 object_uuid,
+                &query.key_fingerprint,
+                &signed_at,
+            )
+            .await?,
+        ),
+        (
+            ReviewKind::LabEffect,
+            decision_targets::ReviewTarget::LabEffect {
+                moiety_uuid,
+                analyte_code,
+            },
+        ) => (
+            "curated_lab_effect",
+            "curated_lab_effect/v1",
+            lab_effect_signing::lab_effect_fields(
+                connection,
+                query.revision_id,
+                &LabEffectTarget {
+                    moiety_uuid,
+                    analyte_code,
+                },
                 &query.key_fingerprint,
                 &signed_at,
             )
@@ -1097,6 +1124,9 @@ mod tests {
         )
         .await
         .expect("verified detached signature");
+        let reviewer_domain::SignedRevisionRecord::Decision(signed) = signed else {
+            panic!("an interaction signature returns the decision history");
+        };
         assert_eq!(
             signed.history[0].signature_status,
             reviewer_domain::SignatureStatus::Signed
