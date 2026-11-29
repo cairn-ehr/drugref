@@ -37,8 +37,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #304 stays open for its residual patterns (tuned §3; follow-ups #307, #308): another round only if the
-owner wants one. **Step 4's remainder:** see above. **Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
+**⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
+see above. **Then:** #302, #301 (75.5% of kept labels `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and

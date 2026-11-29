@@ -71,18 +71,21 @@ machine's direction or role may be the error. The form asks for:
 - **Assay method affected** (optional), shown only when the role is "interferes".
 
 Choose **Preview ruling** to see the exact row. The preview says whether it is the first
-ruling for that direction, role and co-medication or supersedes an earlier one, and it
-states: "This ruling is read by consumers as soon as you submit it; signing comes after."
-Choose **Record ruling** to append it, or **Keep editing** to go back. A correction
-supersedes the earlier ruling and never edits it. Saving the same ruling twice changes
-nothing. If another reviewer changed the pair after the form was loaded, the save is
-refused and the panel asks you to reload.
+ruling for that direction, role and co-medication, supersedes an earlier one, or is
+identical to the live one, and it states: "This ruling is read by consumers as soon as you
+submit it; signing comes after." Choose **Record ruling** to append it, or **Keep
+editing** to go back. A correction supersedes the earlier ruling and never edits it.
+Saving the same ruling twice changes nothing, and the panel says "No change". After
+saving, the panel lists which readings the ruling closed and whether the pair is still
+open; it stays on screen even when the pair has left the queue. If another reviewer
+changed the pair after the form was loaded, the save is refused and the panel asks you to
+reload. Onset is whole days: a fraction keeps **Preview ruling** disabled.
 
 - **A ruling takes effect when it is saved, not when it is signed.** Signing adds
   attribution; it never decides what a reader sees.
-- **"No reading" is not "no effect".** A pair with no label reading left says only that
-  nobody has read an effect. To say a reading is wrong, rule **does not hold**; to say the
-  evidence is not enough, rule **cannot establish**.
+- **"No reading" is not "no effect".** A pair with no label reading left says only that no
+  machine reading is still waiting for a ruling. To say a reading is wrong, rule **does
+  not hold**; to say the evidence is not enough, rule **cannot establish**.
 - **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
   **Pending signatures** like any other revision. The reviewer's display name is stored
   with the ruling, so renaming a reviewer means signing again.
