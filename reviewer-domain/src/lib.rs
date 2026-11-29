@@ -34,8 +34,8 @@ pub use departures::{
 };
 pub use lab_effects::{
     CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectEvidence,
-    LabEffectReading, LabEffectRecord, LabEffectRole, LabEffectRuling, LabEffectTarget,
-    LabEffectVerdict,
+    LabEffectReading, LabEffectRecord, LabEffectRecordQuery, LabEffectRole, LabEffectRuling,
+    LabEffectTarget, LabEffectVerdict,
 };
 pub use records::{
     CreateAnnotationRequest, CreateEvidenceReferenceRequest, EvidenceReference,

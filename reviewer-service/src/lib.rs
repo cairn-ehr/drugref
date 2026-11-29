@@ -45,9 +45,10 @@ use axum::{
 use reviewer_domain::{
     AccountAdministrationResult, BootstrapStatus, CreateAccountRequest, CreateAnnotationRequest,
     CreateEvidenceReferenceRequest, CreateLabEffectRulingRequest, CreateReviewDecisionRequest,
-    EvidenceReference, LabEffectRecord, LoginRequest, ReviewAnnotation, ReviewDecisionRecord,
-    ReviewQueuePage, ReviewQueueQuery, ReviewRecord, ReviewRecordQuery, ReviewerAccount,
-    ReviewerRole, RotateReviewerPasswordRequest, SessionGrant, UpdateReviewerProfileRequest,
+    EvidenceReference, LabEffectRecord, LabEffectRecordQuery, LoginRequest, ReviewAnnotation,
+    ReviewDecisionRecord, ReviewQueuePage, ReviewQueueQuery, ReviewRecord, ReviewRecordQuery,
+    ReviewerAccount, ReviewerRole, RotateReviewerPasswordRequest, SessionGrant,
+    UpdateReviewerProfileRequest,
 };
 use sqlx::PgPool;
 
@@ -362,14 +363,6 @@ async fn create_review_decision(
         .map_err(|error| AppError::bad_request(error.0))?;
     let record = decisions::create(&state.pool, &input, &authenticated.reviewer.full_name).await?;
     Ok((StatusCode::CREATED, Json(record)))
-}
-
-/// Query string of `GET /v1/lab-effect-record`.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LabEffectRecordQuery {
-    /// Canonical `LABEFFECT:<moiety uuid>:<analyte code>` key of the pair.
-    target_key: String,
 }
 
 /// Return one (drug, analyte) pair's open readings, quoted evidence and rulings.

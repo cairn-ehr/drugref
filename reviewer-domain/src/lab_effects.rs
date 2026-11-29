@@ -257,6 +257,14 @@ pub struct LabEffectRuling {
     pub signature_status: SignatureStatus,
 }
 
+/// Query string of `GET /v1/lab-effect-record`, shared by the service route and the native client.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabEffectRecordQuery {
+    /// Canonical `LABEFFECT:<moiety uuid>:<analyte code>` key of the pair.
+    pub target_key: String,
+}
+
 /// Everything the reviewer needs to rule on one drug and analyte.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -292,6 +300,17 @@ mod tests {
     use serde_json::json;
 
     const MOIETY: &str = "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25";
+
+    #[test]
+    fn record_query_serialises_to_camel_case() {
+        let query = LabEffectRecordQuery {
+            target_key: "k".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(query).unwrap(),
+            json!({"targetKey": "k"})
+        );
+    }
 
     fn request() -> CreateLabEffectRulingRequest {
         CreateLabEffectRulingRequest {

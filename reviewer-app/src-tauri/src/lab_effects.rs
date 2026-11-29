@@ -3,7 +3,7 @@
 //! adapter only forwards typed requests (the webview never sees the bearer token).
 
 use reqwest::Method;
-use reviewer_domain::{CreateLabEffectRulingRequest, LabEffectRecord};
+use reviewer_domain::{CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRecordQuery};
 
 use crate::accounts::{response_json, send_json, AccountClient};
 
@@ -20,7 +20,7 @@ pub async fn load_lab_effect_record(
         .http
         .get(client.endpoint(RECORD_PATH)?)
         .bearer_auth(client.token()?)
-        .query(&[("targetKey", target_key)])
+        .query(&LabEffectRecordQuery { target_key })
         .send()
         .await
         .map_err(|error| format!("cannot reach the review service: {error}"))?;
