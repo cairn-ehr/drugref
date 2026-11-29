@@ -297,30 +297,16 @@ export async function createLabEffectRuling(
     supersededBy: null,
     signatureStatus: "unsigned",
   });
-  record.openReadings = record.openReadings.flatMap((reading) => {
-    const openDirections = previewOpenDirections(reading, record.rulings);
-    return openDirections.length ? [{ ...reading, openDirections }] : [];
-  });
-  return structuredClone(record);
-}
-
-/**
- * Browser-preview stand-in for db/092 rule 1, so preview data behaves plausibly. Never used
- * for real data. shortcut: a preview reading never reopens once closed; real data comes from the view.
- */
-function previewOpenDirections(reading: LabEffectReading, rulings: LabEffectRuling[]): string[] {
-  return reading.openDirections.filter(
-    (query): boolean =>
-      !rulings.some(
-        (ruling): boolean =>
-          ruling.supersededBy === null &&
-          sameCoMedication(ruling.coMedication, reading.coMedication) &&
-          (ruling.direction === query || ruling.direction === "unspecified") &&
-          (ruling.verdict === "holds" ||
-            ruling.role === reading.roleRead ||
-            reading.roleRead === "not_read"),
+  // Preview stand-in, not db/092: drop only the reading whose own key equals the ruling's key.
+  record.openReadings = record.openReadings.filter(
+    (reading): boolean =>
+      !(
+        reading.direction === input.direction &&
+        reading.roleRead === input.role &&
+        sameCoMedication(reading.coMedication, input.coMedication)
       ),
   );
+  return structuredClone(record);
 }
 
 /** Browser-preview live lab-effect rulings still awaiting a signature. */
@@ -430,7 +416,7 @@ const previewRecords = new Map<string, LabEffectRecord>([
       analyteName: "Potassium",
       questionUuid: "6e2d9a41-0b7c-5d38-9f14-2a6c8e0b4d71",
       nextReviewedAgainst: "openFDA SPL 2026-09-15 (preview)",
-      // The not_read reading's "low" half is already answered by live ruling #2 (db/092 rule 1).
+      // Seed data: the not_read reading is shown open for "high" only, as if ruling #2 had answered its "low" half.
       openReadings: [
         { direction: "high", roleRead: "causes", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 12 },
         { direction: "high", roleRead: "more_dangerous", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 9 },
