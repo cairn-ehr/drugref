@@ -54,14 +54,16 @@
     recordLoading = true;
     errorMessage = "";
     try {
-      record =
+      const loaded =
         item.kind === "lab_effect"
           ? await loadLabEffectRecord(item.targetKey)
           : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
+      // A slower load for an earlier click must not show its record under a newer selection.
+      if (selected === item) record = loaded;
     } catch (error) {
-      errorMessage = String(error);
+      if (selected === item) errorMessage = String(error);
     } finally {
-      recordLoading = false;
+      if (selected === item) recordLoading = false;
     }
   }
 
@@ -101,7 +103,11 @@
       {#if selected.pendingReason === "needs_counter_signature"}
         <p class="counter-sign-notice"><strong>Counter-signature required.</strong> The registry objects to {selected.objectedSignatureCount} existing {selected.objectedSignatureCount === 1 ? "signature" : "signatures"}. Confirm the complete current payload before adding an independent signature.</p>
       {/if}
-      <ReviewSigning item={selected} {revision} onSigned={signed} />
+      {#if revision}
+        <ReviewSigning item={selected} {revision} onSigned={signed} />
+      {:else}
+        <p class="signature-status-warning" role="alert">Revision #{selected.revisionId} is not in this record any more; refresh the queue.</p>
+      {/if}
     {:else if recordLoading}
       <p class="admin-empty">Loading revision history…</p>
     {:else}

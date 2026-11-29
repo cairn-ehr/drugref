@@ -2,9 +2,10 @@
 
 /// Materialised queue projection shared by totals, filters, and the requested page.
 ///
-/// Both queue views are candidate projections. This query enriches them with the
-/// source/release rows that produced each candidate, then materialises the union once
-/// so the page, totals and available filters describe one database snapshot.
+/// All three item CTEs (interaction, condition, lab effect) read candidate or gap
+/// views. This query enriches them with the source/release rows that produced each
+/// candidate, then materialises the union once so the page, totals and available
+/// filters describe one database snapshot.
 pub(crate) const REVIEW_QUEUE_SQL: &str = r#"
 WITH interaction_items AS (
     SELECT 'interaction_rule'::text AS kind,

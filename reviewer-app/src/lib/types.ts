@@ -84,7 +84,7 @@ export interface ReviewQueueItem {
   objectCode: string | null;
   /** Human-readable subject name. */
   subjectName: string;
-  /** Human-readable class or condition name. */
+  /** Human-readable class, condition or (for lab effects) analyte name. */
   objectName: string;
   /** Source relationships that produced the target. */
   relationships: string[];
@@ -318,7 +318,7 @@ export interface PendingReviewSignature extends ReviewRecordQuery {
   revisionId: number;
   /** Human-readable subject name. */
   subjectName: string;
-  /** Human-readable class or condition name. */
+  /** Human-readable class, condition or (for lab effects) analyte name. */
   objectName: string;
   /** Stored target-specific clinical decision. */
   decision: string;

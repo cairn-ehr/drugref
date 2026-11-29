@@ -57,24 +57,6 @@ export interface CoMedicationChoice {
   value: CoMedication;
 }
 
-/** A quoted label sentence split around the matched span, for highlighting. */
-export interface QuoteParts {
-  /** Text before the match. */
-  before: string;
-  /** The matched words. */
-  span: string;
-  /** Text after the match. */
-  after: string;
-}
-
-/** Evidence sorted into the open reading it supports, plus everything else. */
-export interface GroupedEvidence {
-  /** Evidence per open reading, parallel to `record.openReadings`. */
-  byReading: LabEffectEvidence[][];
-  /** Occurrences whose reading is already answered, and `not_an_effect` preconditions. */
-  other: LabEffectEvidence[];
-}
-
 /** The four roles a reading or ruling can carry, in display order. */
 export const LAB_EFFECT_ROLES: LabEffectRole[] = [
   "causes",
@@ -134,21 +116,38 @@ export function rulingFormFromReading(reading: LabEffectReading): LabEffectRulin
   };
 }
 
+/** Prefill a form from a live ruling, to revise it (the panel's only way back to a ruling whose readings are closed). */
+export function rulingFormFromRuling(ruling: LabEffectRuling): LabEffectRulingForm {
+  return {
+    direction: ruling.direction,
+    role: ruling.role,
+    coMedication: { ...ruling.coMedication },
+    verdict: ruling.verdict,
+    onsetMinDays: ruling.onsetMinDays,
+    onsetMaxDays: ruling.onsetMaxDays,
+    method: ruling.method ?? "",
+  };
+}
+
+/** Largest onset the service accepts: its field is a Rust i32. */
+const MAX_ONSET_DAYS = 2_147_483_647;
+
 /** Return the onset as entered, or null when the input is empty (an empty number input binds a non-number). */
 function onsetDays(value: number | null): number | null {
   return typeof value === "number" && !Number.isNaN(value) ? value : null;
 }
 
 /**
- * Say why the onset fields cannot be sent, or null when they can. The service takes whole
- * days (a Rust i32), so 1.5 is refused here, never rounded: rounding would record a
- * number the reviewer did not enter.
+ * Say why the onset fields cannot be sent, or null when they can. The service takes whole,
+ * non-negative days that fit a Rust i32, so 1.5 is refused here, never rounded: rounding
+ * would record a number the reviewer did not enter.
  */
 export function onsetProblem(form: LabEffectRulingForm): string | null {
-  const bad = [form.onsetMinDays, form.onsetMaxDays].some(
-    (value): boolean => onsetDays(value) !== null && !Number.isSafeInteger(value),
-  );
-  return bad ? "Onset must be a whole number of days." : null;
+  const bad = [form.onsetMinDays, form.onsetMaxDays].some((value): boolean => {
+    const days = onsetDays(value);
+    return days !== null && !(Number.isInteger(days) && days >= 0 && days <= MAX_ONSET_DAYS);
+  });
+  return bad ? "Onset must be a whole number of days, zero or more." : null;
 }
 
 /**
@@ -234,41 +233,6 @@ export function repeatsLiveRuling(
     live.reviewedBy === reviewerName &&
     live.reviewedAgainst === (reviewedAgainst ?? live.reviewedAgainst)
   );
-}
-
-/**
- * Split a quote around its matched span. Offsets count characters (Unicode code points, as
- * the ingest does), so the quote is split by code point, not by UTF-16 unit. Null when the
- * quote or offset is missing or the span does not fit.
- */
-export function quoteParts(evidence: LabEffectEvidence): QuoteParts | null {
-  const start = evidence.spanStartInQuote;
-  if (evidence.quoteText === null || start === null) return null;
-  const chars = Array.from(evidence.quoteText);
-  const end = start + evidence.spanLength;
-  if (start < 0 || evidence.spanLength <= 0 || end > chars.length) return null;
-  return {
-    before: chars.slice(0, start).join(""),
-    span: chars.slice(start, end).join(""),
-    after: chars.slice(end).join(""),
-  };
-}
-
-/** Sort the flat evidence list under the open reading it supports (direction, role, co-med). */
-export function groupEvidence(record: LabEffectRecord): GroupedEvidence {
-  const byReading = record.openReadings.map((): LabEffectEvidence[] => []);
-  const other: LabEffectEvidence[] = [];
-  for (const evidence of record.evidence) {
-    const index = record.openReadings.findIndex(
-      (reading): boolean =>
-        reading.direction === evidence.direction &&
-        reading.roleRead === evidence.roleRead &&
-        sameCoMedication(reading.coMedication, evidence.coMedication),
-    );
-    if (index < 0) other.push(evidence);
-    else byReading[index].push(evidence);
-  }
-  return { byReading, other };
 }
 
 /** Group rulings by natural key: each group is the live ruling first, then older revisions newest first. */

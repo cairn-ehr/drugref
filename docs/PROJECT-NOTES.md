@@ -7508,17 +7508,18 @@ byte-identical to the Python vectors, including a null-heavy vector added throug
 - **The live tests need `db/094`; `drugref_test` is at `db/078`.** Recipe in § "How to run / test" and
   `reviewer-service/README.md`.
 
-**Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's
-labels and rulings (no free search). The preview does not predict which readings a ruling closes. `reviewed_by`
-stores the display name, so a rename means signing again. A pair with no readings left: a new key is refused, an
-existing ruling stays revisable. Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
-role.
+**Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
+and rulings (no free search). The preview does not predict which readings a ruling closes. `reviewed_by` stores the
+display name, so after a rename re-saving the same ruling writes a new revision that needs signing (existing
+signatures stay valid). A pair with no readings left: a new key is refused, an existing ruling stays revisable.
+Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a role.
 
-**Filed from the final review (2026-11-29):** **#310** a "revise this ruling" action (owner decision; a mistaken
-`holds` that closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that
-reach the drug in the panel; **#312** the duplicate `gap_kind` in `records.rs` and `decision_targets.rs`;
-**#313** the 7px quote footer and the metrics grid at narrow widths; **#314** three dev-only `npm audit`
-advisories (production: 0); **#315** the ruling form's residual wording and input edge cases.
+**Filed from the final review (2026-11-29):** **#310** a "revise this ruling" action (**FIXED by PR #316**: the
+owner ruled to keep a "Revise this ruling" button on each live ruling, prefilled from it; a mistaken `holds` that
+closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the drug
+in the panel; **#312** the duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px quote
+footer and the metrics grid at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0);
+**#315** the ruling form's residual wording and input edge cases.
 
 ## The standing open-issue ledger
 
@@ -7859,6 +7860,12 @@ immortality · #33 MeSH CAS keys name specific forms (behind #68) · #5 INN from
 step 1, the source evaluation, done that day; step 2, the model, is PR #303; steps 3–4 are in ROADMAP; § "Drug
 effects on laboratory values"). Its fourth role's
 consumer side is ReportTriage#36.
+**Lab effects, open:** **#307** a `not_read` reading does not record which decline rule fired · **#308** term
+patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
+**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling) (§ "Lab effects: reviewer review and signing") · from the PR #316
+review: **#317** CI runs no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers ·
+**#319** no router-level authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by
+message text.
 
 ## Verify before the first production load
 

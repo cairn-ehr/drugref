@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{
-        lock_target, parse_target, predecessor_release, read_target, resolve_question,
-        reviewed_against, ReviewTarget,
+        lock_target, parse_target, predecessor_release, read_target, read_target_connection,
+        resolve_question, reviewed_against, ReviewTarget,
     },
     AppError,
 };
@@ -67,6 +67,17 @@ pub async fn load(
 ) -> Result<ReviewDecisionRecord, AppError> {
     let target = read_target(pool, query).await?;
     let history = load_history(pool, &target).await?;
+    build_record(query.target_key.clone(), history)
+}
+
+/// Load the history inside a caller's transaction, so signing can read its own
+/// uncommitted signature row and return the record before it commits.
+pub(crate) async fn load_in(
+    transaction: &mut Transaction<'_, Postgres>,
+    query: &ReviewRecordQuery,
+) -> Result<ReviewDecisionRecord, AppError> {
+    let target = read_target_connection(transaction, query).await?;
+    let history = load_history_transaction(transaction, &target).await?;
     build_record(query.target_key.clone(), history)
 }
 

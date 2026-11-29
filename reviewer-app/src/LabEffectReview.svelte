@@ -7,12 +7,12 @@
   import { onDestroy, onMount } from "svelte";
   import LabEffectRulingForm from "./LabEffectRulingForm.svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
+  import { groupEvidence, quoteParts } from "./lib/labEffectEvidence";
   import {
-    groupEvidence,
     loadLabEffectRecord,
     onsetLabel,
-    quoteParts,
     rulingFormFromReading,
+    rulingFormFromRuling,
     rulingGroups,
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
@@ -24,6 +24,7 @@
     LabEffectEvidence,
     LabEffectReading,
     LabEffectRecord,
+    LabEffectRuling,
   } from "./lib/labEffectTypes";
   import type { ReviewQueueItem, SignedRevisionRecord } from "./lib/types";
 
@@ -43,6 +44,7 @@
   let outcome = $state<RulingOutcome | null>(null);
   let warning = $state("");
   let form = $state<RulingForm | null>(null);
+  /** Where the open form sits: a reading's `readingKey`, or `ruling:<id>` for a revision. */
   let formReading = $state("");
   /** The record as it was when the form opened: a reload must not re-target the open form. */
   let formRecord = $state.raw<LabEffectRecord | null>(null);
@@ -56,15 +58,17 @@
     mounted = false;
   });
 
-  /** Load the pair's readings, evidence and rulings from the service. */
-  async function refresh(): Promise<void> {
+  /** Load the pair's readings, evidence and rulings from the service; false when the load failed. */
+  async function refresh(): Promise<boolean> {
     loading = true;
     errorMessage = "";
     try {
       const loaded = await loadLabEffectRecord(item.targetKey);
       if (mounted) record = loaded;
+      return true;
     } catch (error) {
       if (mounted) errorMessage = String(error);
+      return false;
     } finally {
       if (mounted) loading = false;
     }
@@ -74,6 +78,15 @@
   function ruleOn(reading: LabEffectReading): void {
     form = rulingFormFromReading(reading);
     formReading = readingKey(reading);
+    formRecord = $state.snapshot(record);
+    outcome = null;
+    warning = "";
+  }
+
+  /** Open the form under a live ruling, prefilled from it, to revise it (its reading may be closed). */
+  function revise(ruling: LabEffectRuling): void {
+    form = rulingFormFromRuling(ruling);
+    formReading = `ruling:${ruling.revisionId}`;
     formRecord = $state.snapshot(record);
     outcome = null;
     warning = "";
@@ -100,14 +113,19 @@
   function stale(message: string): void {
     closeForm();
     outcome = null;
-    void refresh().then((): void => {
-      if (mounted) warning = `Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded. The record has been reloaded; check the current rulings, then open the form again. (${message})`;
+    void refresh().then((reloaded): void => {
+      if (!mounted) return;
+      const next = reloaded
+        ? "The record has been reloaded; check the current rulings, then open the form again."
+        : "Reloading the record failed too; use Reload record before opening the form again.";
+      warning = `Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded. ${next} (${message})`;
     });
   }
 
-  /** Replace the record after a verified signature. */
+  /** Replace the record after a verified signature; a reply of another kind cannot be shown, so reload. */
   function signed(updated: SignedRevisionRecord): void {
     if ("rulings" in updated) record = updated;
+    else void refresh();
   }
 
   /** Render a wire spelling as words. */
@@ -125,6 +143,7 @@
   {@const parts = quoteParts(evidence)}
   <blockquote class="lab-quote" class:lab-quote--muted={evidence.roleRead === "not_an_effect"}>
     {#if parts}{parts.before}<mark>{parts.span}</mark>{parts.after}{:else}{evidence.quoteText ?? "The label text for this occurrence is not stored."}{/if}
+    {#if !parts && evidence.quoteText !== null}<small class="lab-quote-warning">The matched words could not be located in this quote.</small>{/if}
     <footer>{label(evidence.section)} · label {evidence.setId} v{evidence.version} · {#if showReading}read as {label(evidence.roleRead)}, {label(evidence.direction)} · {/if}{evidence.roleRule ?? "no role rule fired"}</footer>
   </blockquote>
 {/snippet}
@@ -180,6 +199,13 @@
           {#if ruling.onsetMinDays !== null || ruling.onsetMaxDays !== null}<small><b>Onset</b> {onsetLabel(ruling.onsetMinDays, ruling.onsetMaxDays)}</small>{/if}
           {#if ruling.method}<small><b>Assay method</b> {ruling.method}</small>{/if}
           <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
+          {#if ruling.supersededBy === null}
+            {#if form && formRecord && formReading === `ruling:${ruling.revisionId}`}
+              <LabEffectRulingForm record={formRecord} {reviewerName} bind:form onRecorded={recorded} onStale={stale} onCancel={closeForm} />
+            {:else}
+              <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>Revise this ruling</button>
+            {/if}
+          {/if}
         </article>
         {#if ruling.supersededBy === null}<ReviewSigning {item} revision={ruling} onSigned={signed} />{/if}
       {/each}

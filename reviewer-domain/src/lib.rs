@@ -228,7 +228,7 @@ pub struct ReviewQueueItem {
     pub object_code: Option<String>,
     /// Human-readable subject name.
     pub subject_name: String,
-    /// Human-readable class or condition name.
+    /// Human-readable class, condition or (for lab effects) analyte name.
     pub object_name: String,
     /// Source relationships that produced the target.
     pub relationships: Vec<String>,

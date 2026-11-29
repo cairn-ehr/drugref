@@ -26,6 +26,13 @@ pub const EVIDENCE_LIMIT: i64 = 200;
 /// The nil UUID the database uses for "no co-medication" in its generated key column.
 const NO_CO_MEDICATION: Uuid = Uuid::nil();
 
+/// Parse a direction read from the gap or evidence views; an unknown spelling is a 500
+/// rather than a string the form would echo back into a request the service refuses.
+fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
+    LabEffectDirection::parse(value)
+        .ok_or_else(|| AppError::internal(format!("unknown direction {value}")))
+}
+
 /// Rebuild the wire co-medication from the database's `(kind, uuid)` key columns.
 fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppError> {
     match kind {
@@ -152,6 +159,7 @@ pub(crate) async fn load_in(
     .fetch_optional(&mut *connection)
     .await?
     .ok_or_else(|| AppError::not_found("review target is not registered"))?;
+    // A cross join: no row when either the moiety or the analyte is missing.
     let (subject_name, analyte_name): (String, String) = sqlx::query_as(
         "SELECT sm.display_name, la.display_name \
          FROM drugref.substance_moiety sm, drugref.lab_analyte la \
@@ -161,7 +169,7 @@ pub(crate) async fn load_in(
     .bind(&target.analyte_code)
     .fetch_optional(&mut *connection)
     .await?
-    .ok_or_else(|| AppError::not_found("review target is not registered"))?;
+    .ok_or_else(|| AppError::not_found("the worklist question names an unknown drug or analyte"))?;
 
     // The view decides which readings are still open; this only names the co-medication.
     let readings: Vec<ReadingRow> = sqlx::query_as(
@@ -231,7 +239,7 @@ pub(crate) async fn load_in(
             .into_iter()
             .map(|r| {
                 Ok(LabEffectReading {
-                    direction: r.direction,
+                    direction: direction(&r.direction)?,
                     role_read: r.role_read,
                     co_medication: co_medication(&r.co_medication_kind, r.co_medication_uuid)?,
                     co_medication_name: r.co_medication_name,
@@ -252,7 +260,7 @@ pub(crate) async fn load_in(
                     term_id: e.term_id,
                     role_read: e.role_read,
                     role_rule: e.role_rule,
-                    direction: e.direction,
+                    direction: direction(&e.direction)?,
                     co_medication: co_medication(&e.co_medication_kind, e.co_medication_uuid)?,
                     quote_text: e.quote_text,
                     span_start_in_quote: e.span_start_in_quote,

@@ -1,4 +1,4 @@
-//! Rows the lab-effect queue's live (`#[ignore]`) tests seed for themselves (#282/#294).
+//! Rows the lab-effect live (`#[ignore]`) tests seed for themselves (#282/#294).
 //! Every name and UUID is fresh per call, so the seed reruns safely on one database.
 
 use sqlx::PgPool;

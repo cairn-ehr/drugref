@@ -442,20 +442,22 @@ pub async fn submit(
         "this detached signature is already recorded",
     )
     .await?;
-    transaction.commit().await?;
 
-    if input.query.kind == ReviewKind::LabEffect {
-        return Ok(SignedRevisionRecord::LabEffect(
-            lab_effects::load(pool, &input.query.target_key).await?,
-        ));
-    }
-    let query = ReviewRecordQuery {
-        kind: input.query.kind,
-        target_key: input.query.target_key.clone(),
+    // Read the record before committing: a reload that failed after the commit would
+    // tell the reviewer signing failed while the signature was already stored.
+    let record = if input.query.kind == ReviewKind::LabEffect {
+        SignedRevisionRecord::LabEffect(
+            lab_effects::load_in(&mut transaction, &input.query.target_key).await?,
+        )
+    } else {
+        let query = ReviewRecordQuery {
+            kind: input.query.kind,
+            target_key: input.query.target_key.clone(),
+        };
+        SignedRevisionRecord::Decision(decisions::load_in(&mut transaction, &query).await?)
     };
-    Ok(SignedRevisionRecord::Decision(
-        decisions::load(pool, &query).await?,
-    ))
+    transaction.commit().await?;
+    Ok(record)
 }
 
 /// Record one verified detached signature over a challenge's exact payload. A second

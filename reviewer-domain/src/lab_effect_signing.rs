@@ -49,7 +49,7 @@ mod tests {
     use serde_json::Value;
 
     /// The untagged enum keeps its variant through a wire round trip: a decision
-    /// history and a lab-effect record have disjoint required fields.
+    /// history and a lab-effect record each lack a field the other requires.
     #[test]
     fn a_signed_revision_record_round_trips_each_variant() {
         use super::SignedRevisionRecord;

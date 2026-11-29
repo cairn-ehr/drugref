@@ -130,6 +130,7 @@
   /** Replace local history with the service response after verified signing. */
   function signatureRecorded(updated: SignedRevisionRecord): void {
     if ("history" in updated) record = updated;
+    else void refresh(); // a reply of another kind cannot be shown; reload the database's view
   }
 </script>
 

@@ -1,7 +1,8 @@
 //! Wire types for ruling on lab-effect claims (a drug's effect on a lab analyte).
 //!
 //! The vocabularies mirror the CHECK constraints on `drugref.curated_lab_effect`
-//! (db/090), so a request that passes here cannot trip a database constraint.
+//! (db/090), so a request that passes here cannot trip a CHECK constraint; foreign
+//! keys (an unknown analyte or co-medication) are still checked by the database.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -115,8 +116,14 @@ impl LabEffectTarget {
         if !code_ok {
             return Err(invalid());
         }
+        let moiety_uuid = Uuid::parse_str(uuid).map_err(|_| invalid())?;
+        // `parse_str` also takes uppercase, unhyphenated and braced spellings; only the
+        // lowercase hyphenated form matches the registered `gap_key` and its signing lock.
+        if moiety_uuid.to_string() != uuid {
+            return Err(invalid());
+        }
         Ok(Self {
-            moiety_uuid: Uuid::parse_str(uuid).map_err(|_| invalid())?,
+            moiety_uuid,
             analyte_code: code.into(),
         })
     }
@@ -173,12 +180,12 @@ impl CreateLabEffectRulingRequest {
     }
 }
 
-/// One open (not yet ruled) reading of a label's lab-effect claim.
+/// One open (not yet fully ruled) reading of a label's lab-effect claim.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LabEffectReading {
     /// Direction the label states.
-    pub direction: String,
+    pub direction: LabEffectDirection,
     /// Role the reader inferred.
     pub role_read: String,
     /// Co-medication the label names.
@@ -212,7 +219,7 @@ pub struct LabEffectEvidence {
     /// Role a rule assigned, when one did.
     pub role_rule: Option<String>,
     /// Direction the label states.
-    pub direction: String,
+    pub direction: LabEffectDirection,
     /// Co-medication the label names.
     pub co_medication: CoMedication,
     /// The label text around the match.
@@ -338,6 +345,9 @@ mod tests {
             format!("LABEFFECT:{MOIETY}:"),
             format!("LABEFFECT:{MOIETY}:Potassium"),
             format!("MOIETY:{MOIETY}/CONDITION:{MOIETY}"),
+            format!("LABEFFECT:{}:potassium", MOIETY.to_uppercase()),
+            format!("LABEFFECT:{}:potassium", MOIETY.replace('-', "")),
+            format!("LABEFFECT:{{{MOIETY}}}:potassium"),
         ] {
             assert!(LabEffectTarget::parse_target_key(&bad).is_err(), "{bad}");
         }

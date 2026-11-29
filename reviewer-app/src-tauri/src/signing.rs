@@ -396,7 +396,8 @@ pub async fn complete_review_signature(
         payload_digest,
         signature_hex: encode_hex(&signature),
     };
-    let record = send_json(
+    let kind = input.query.kind;
+    let body: serde_json::Value = send_json(
         &accounts,
         Method::POST,
         REVIEW_SIGNATURE_PATH,
@@ -405,7 +406,27 @@ pub async fn complete_review_signature(
     )
     .await?;
     signing.clear_pending()?;
-    Ok(record)
+    signed_record(kind, body)
+}
+
+/// Decode the service's reply as the record of the signed kind. Decoding by kind keeps
+/// serde's field-level error, which an untagged enum would hide; the signature was
+/// already accepted by then, so the message says so instead of implying a failure.
+fn signed_record(
+    kind: reviewer_domain::ReviewKind,
+    body: serde_json::Value,
+) -> Result<SignedRevisionRecord, String> {
+    let record = if kind == reviewer_domain::ReviewKind::LabEffect {
+        serde_json::from_value(body).map(SignedRevisionRecord::LabEffect)
+    } else {
+        serde_json::from_value(body).map(SignedRevisionRecord::Decision)
+    };
+    record.map_err(|error| {
+        format!(
+            "the signature may already be recorded, but its reply could not be read \
+             ({error}); reload the record before signing again"
+        )
+    })
 }
 
 /// Unlock the reviewer's vault once and sign each confirmed payload with its key,
@@ -623,7 +644,8 @@ pub(crate) fn encode_hex(bytes: &[u8]) -> String {
 mod tests {
     use super::{
         confirmation_preview, encode_hex, execute, private_key_location, public_key,
-        remove_vault_files, validate_challenge_binding, OpenVault, SigningClient, KEY_BYTES,
+        remove_vault_files, signed_record, validate_challenge_binding, OpenVault, SigningClient,
+        KEY_BYTES,
     };
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};
     use iota_stronghold::procedures::{Ed25519Sign, Slip10Generate, StrongholdProcedure};
@@ -814,5 +836,26 @@ mod tests {
 
         remove_vault_files(&paths).expect("idempotent cleanup");
         fs::remove_dir_all(directory).expect("remove test vault directory");
+    }
+
+    /// The signed reply decodes as the record of the query's kind, and a reply that
+    /// does not fit says the signature may already be stored.
+    #[test]
+    fn signed_record_decodes_by_query_kind() {
+        let decision = serde_json::json!({
+            "targetKey": "MOIETY:x/CLASS:y/CI_AXIS:CI_PE",
+            "currentRevisionId": null,
+            "history": []
+        });
+        assert!(matches!(
+            signed_record(ReviewKind::InteractionRule, decision.clone()),
+            Ok(reviewer_domain::SignedRevisionRecord::Decision(_))
+        ));
+        let error = signed_record(ReviewKind::LabEffect, decision).expect_err("wrong shape");
+        assert!(
+            error.contains("signature may already be recorded"),
+            "{error}"
+        );
+        assert!(error.contains("missing field"), "{error}");
     }
 }

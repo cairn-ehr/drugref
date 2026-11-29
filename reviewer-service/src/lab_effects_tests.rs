@@ -95,7 +95,8 @@ async fn live_holds_in_other_role_closes_misread_reading() {
     );
 }
 
-/// A `does_not_hold` in another role answers nothing: the pair stays on the worklist.
+/// A `does_not_hold` in another role leaves the `causes` reading open (it closes only
+/// the `not_read` one), so the pair stays on the worklist.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn ruling_in_other_role_does_not_close_reading() {
@@ -167,6 +168,33 @@ async fn live_lab_ruling_race_is_a_conflict() {
             .count(),
         1
     );
+}
+
+/// A co-medication ruling finds its own live row again: revising it supersedes rather
+/// than inserting a second live row (a 23505) or refusing as stale (a 409).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_co_medication_ruling_is_revisable() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.role = LabEffectRole::MoreDangerous;
+    input.co_medication = CoMedication::Moiety {
+        uuid: seed.co_medication_uuid,
+    };
+    let first = create(&pool, &input, "tester").await.expect("first");
+    assert_eq!(first.rulings[0].co_medication, input.co_medication);
+    input.verdict = LabEffectVerdict::CannotEstablish;
+    input.expected_revision_id = Some(first.rulings[0].revision_id);
+    let record = create(&pool, &input, "tester").await.expect("revise");
+    assert_eq!(record.rulings.len(), 2);
+    let live: Vec<_> = record
+        .rulings
+        .iter()
+        .filter(|r| r.superseded_by.is_none())
+        .collect();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].verdict, LabEffectVerdict::CannotEstablish);
 }
 
 /// A CHECK violation is a 400 naming the constraint, not a 500.

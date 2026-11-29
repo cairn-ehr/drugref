@@ -65,7 +65,8 @@ machine's direction or role may be the error. The form asks for:
 
 - **Direction** (high, low or unspecified) and **Role** (required: causes, more
   dangerous, monitoring, or interferes with the result).
-- **Co-medication**: none, or one of the drugs named by the pair's labels or rulings.
+- **Co-medication**: none, or one of the drugs or drug classes named by the pair's labels
+  or rulings.
 - **Verdict** (required): **holds**, **does not hold** or **cannot establish**.
 - **Earliest and latest onset** in days (both optional).
 - **Assay method affected** (optional), shown only when the role is "interferes".
@@ -74,12 +75,15 @@ Choose **Preview ruling** to see the exact row. The preview says whether it is t
 ruling for that direction, role and co-medication, supersedes an earlier one, or is
 identical to the live one, and it states: "This ruling is read by consumers as soon as you
 submit it; signing comes after." Choose **Record ruling** to append it, or **Keep
-editing** to go back. A correction supersedes the earlier ruling and never edits it.
-Saving the same ruling twice changes nothing, and the panel says "No change". After
-saving, the panel lists which readings the ruling closed and whether the pair is still
-open; it stays on screen even when the pair has left the queue. If another reviewer
-changed the pair after the form was loaded, the save is refused and the panel asks you to
-reload. Onset is whole days: a fraction keeps **Preview ruling** disabled.
+editing** to go back. To correct a ruling, choose **Revise this ruling** under it: the
+form opens prefilled from that ruling, even when its reading has closed. A correction
+supersedes the earlier ruling and never edits it. Saving the same ruling twice changes
+nothing, and the panel says "No change". After saving, the panel lists which readings the
+ruling closed and whether the pair is still open; it stays on screen even when the pair
+has left the queue. If a new ruling was saved on the same direction, role and
+co-medication after the form was loaded (by another reviewer, or by you in another
+window), the save is refused and the panel asks you to reload. Onset is whole days, zero
+or more: a fraction keeps **Preview ruling** disabled.
 
 - **A ruling takes effect when it is saved, not when it is signed.** Signing adds
   attribution; it never decides what a reader sees.
@@ -88,7 +92,8 @@ reload. Onset is whole days: a fraction keeps **Preview ruling** disabled.
   not hold**; to say the evidence is not enough, rule **cannot establish**.
 - **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
   **Pending signatures** like any other revision. The reviewer's display name is stored
-  with the ruling, so renaming a reviewer means signing again.
+  with the ruling. Renaming a reviewer leaves existing signatures valid, but saving the
+  same ruling again after a rename writes a new revision, which needs its own signature.
 - The preview does not predict which readings a ruling will close. A reading the machine
   could not read never pre-fills a role.
 - Rulings on a whole class of drugs, and rulings on interferences nobody asked about

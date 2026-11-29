@@ -25,10 +25,10 @@ writes NO class ruling today, so no `curated_lab_effect_reach` snapshot; the rou
 snapshot AND the "class reaches no drug" refusal; `curation_lab_effect.py` is the spec) and biotin-type rulings.
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
-(no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
-name (rename means re-sign); a pair with no readings left refuses a new key, an existing ruling stays revisable;
-evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Open (spec §12):** may a ruling
-hide readings only when it cites the pair's question?
+(no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display name
+(after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
+ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Open (spec
+§12):** may a ruling hide readings only when it cites the pair's question?
 
 **⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
 (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
@@ -106,12 +106,12 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
-#297–#299, #301, #302, #304, #307, #308, #310–#315;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
-archive, drift scope); #224 partly done. **#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223,
-#224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open:
-**#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too)
-and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser
-on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+#297–#299, #301, #302, #304, #307, #308, #311–#315, #317–#320;** **open from #258: #260, #263, #265** (diff fallback,
+PBS in the archive, drift scope); #224 partly done. **#244.** **#214 open; filed #245, #246.** **Open from allergy
+groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**.
+Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects
+too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every
+parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
