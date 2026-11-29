@@ -7514,6 +7514,12 @@ stores the display name, so a rename means signing again. A pair with no reading
 existing ruling stays revisable. Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
 role.
 
+**Filed from the final review (2026-11-29):** **#310** a "revise this ruling" action (owner decision; a mistaken
+`holds` that closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that
+reach the drug in the panel; **#312** the duplicate `gap_kind` in `records.rs` and `decision_targets.rs`;
+**#313** the 7px quote footer and the metrics grid at narrow widths; **#314** three dev-only `npm audit`
+advisories (production: 0); **#315** the ruling form's residual wording and input edge cases.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER

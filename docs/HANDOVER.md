@@ -105,13 +105,13 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295, #297–#299,
-#301, #302, #304, #307, #308;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
-**#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203,
-#204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing: **#155**,
-**#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too) and blocks a grain; **#158** untouched.
-Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases **with
-`DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
+#297–#299, #301, #302, #304, #307, #308, #310–#315;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
+archive, drift scope); #224 partly done. **#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223,
+#224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open:
+**#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too)
+and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser
+on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
