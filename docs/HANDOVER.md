@@ -13,26 +13,31 @@
 
 ## ⇒ NEXT
 
-**Branch `claude/lab-quote-windows-294`: #294 step 3's quote windows; schema ends at `db/094`.** The suite total
+**Branch `claude/lab-review-signing-294`: #294 step 4's lab-effect review and signing in the reviewer app (worklist
+and drug-subject rulings only, owner ruling 2026-11-29); schema ends at `db/094`, no migration.** The suite total
 lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
 
-**⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md),
-which replace [step 3's](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md) sample as the one to
-read): (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%,
-direction 100%, co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls
-(tuned §1: no co-medication from tables, first word as the salt link, non-claims read `not_read`; step-3 §2: OTC
-skipped, combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on
-the reading not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
+**Step 4 ✅ for the worklist** (PROJECT-NOTES § "Lab effects: reviewer review and signing"): queue rows, a panel with
+readings, quoted evidence and ruling history, one ruling at a time into `curated_lab_effect`, signing under
+`curated_lab_effect/v1`. A ruling takes effect when SAVED, not signed (db/092). **Live Rust tests need `db/094`**:
+`drugref_test` is at `db/078`; recipe in `reviewer-service/README.md`. **Not done:** class-subject rulings (Rust
+writes NO class ruling today, so no `curated_lab_effect_reach` snapshot; the round that adds one must add the
+snapshot AND the "class reaches no drug" refusal; `curation_lab_effect.py` is the spec) and unasked special
+rulings (biotin).
 
-**Quote windows ✅** ([results](superpowers/specs/2026-11-29-drugref-lab-quote-windows-results.md); `db/094`,
-SPL_LAB run 21 on `drugref_quote294`): 5.8% of a quoted wording stored, 94.9% of 7,717 statements cite a quoted
-span. Run 21 is the first full run with PR #306's review fixes (statements 7,739 → 7,717, test set still 62/68);
-the `--seed 304` sample was drawn from run 20 and was not re-drawn.
+**⇒ OWNER, step 4's builder's calls** (listed in PROJECT-NOTES; e.g. `reviewed_by` stores the display name, so a
+rename means re-sign; evidence is capped at 200 per pair). **Open (spec §12):** may a ruling hide readings only when it
+cites the pair's question?
 
-**⇒ NEXT:** #304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the
-term; follow-ups #307, #308): another round only if the owner wants one. **Step 4:** reviewer-app review and
-signing of `curated_lab_effect`; Rust must snapshot class reach and refuse a class reaching no drug (Python-only
-today). **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
+**⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
+(a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
+co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls (tuned §1: no
+co-medication from tables, first word as the salt link, non-claims read `not_read`; step-3 §2: OTC skipped,
+combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
+not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
+
+**⇒ NEXT:** #304 stays open for its residual patterns (tuned §3; follow-ups #307, #308): another round only if the
+owner wants one. **Step 4's remainder:** class-subject and special rulings (above).
 **Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while

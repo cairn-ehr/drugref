@@ -39,6 +39,9 @@ history and working record. The first queue categories cover:
 - drug–condition contradictions, reviewed at the stable moiety-condition pair because
   indication and contraindication may both be true in different contexts.
 
+- lab-effect pairs: one item per drug and laboratory analyte, where a label reading has
+  no curator ruling yet (see the next section).
+
 Candidates remain advisory. Merely appearing in the queue does not turn source data
 into a curated Drugref judgement.
 
@@ -51,6 +54,32 @@ immutable, reviewer-attributed research history.
 They carry citation and context only. They do not encode a verdict, evidence grade,
 confidence score, clinical ruling or signature. This lets research accumulate before a
 decision is ready without making an unfinished note look authoritative.
+
+## Review a drug's effect on a laboratory value
+
+A lab-effect item is one drug and one analyte (for example a drug and INR). The panel
+shows the label readings still open for that pair, the quoted label text behind each
+(at most 200 quotes per pair), and the rulings already made, with their history.
+
+The reviewer makes one ruling at a time: which role the drug plays for the analyte
+(causes the change, makes it more dangerous, needs monitoring, or interferes with the
+test result), the direction, and any co-medication. Choose **Record ruling** to append it.
+A correction supersedes the earlier ruling and never edits it. Saving the same ruling
+twice changes nothing. If another reviewer changed the pair after the form was loaded,
+the save is refused and the form asks for a refresh.
+
+- **A ruling takes effect when it is saved, not when it is signed.** Signing adds
+  attribution; it never decides what a reader sees.
+- **"No reading" is not "no effect".** A pair with no label reading left says only that
+  nobody has read an effect. Record a ruling of no effect only when that is the clinical
+  judgement.
+- **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
+  **Pending signatures** like any other revision. The reviewer's display name is stored
+  with the ruling, so renaming a reviewer means signing again.
+- The preview does not predict which readings a ruling will close. A reading the machine
+  could not read never pre-fills a role.
+- Rulings on a whole class of drugs, and rulings on interferences nobody asked about
+  (for example biotin), are not done in the app yet.
 
 ## Record a clinical revision
 

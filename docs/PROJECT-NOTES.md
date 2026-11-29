@@ -7484,6 +7484,36 @@ The pure chooser is `ingest/spl_lab_quote.py`; the window rule is still `spl_quo
 - **The fixture's own sections are ~50 characters, so they are never quoted** (a ±60 window cannot fit 25% of
   them); `test_quotes_are_written_and_never_for_a_drug_interactions_wording` uses a long wording.
 
+## Lab effects: reviewer review and signing (#294 step 4, 2026-11-29) — no migration, schema still ends at `db/094`, suite 4068, unchanged (the new signing vector joins an existing data-driven test)
+
+[Design](superpowers/specs/2026-11-29-drugref-lab-effect-review-design.md),
+[plan](superpowers/plans/2026-11-29-drugref-lab-effect-review.md). **Owner ruling 2026-11-29: the WORKLIST and
+drug-subject rulings only.** The reviewer app works the gap kind `unconfirmed_label_lab_effect` (one item per
+drug and analyte): queue rows; a panel with the open label readings, quoted evidence (bounded at 200 per pair, one
+flat list the client groups) and the rulings with their history; one ruling at a time into `curated_lab_effect`
+(append, supersede, idempotent, 409 on a stale form, CHECK/FK failures return 400); signing under
+`curated_lab_effect/v1`, and pending signatures now include lab-effect rulings. The Rust payload is
+byte-identical to the Python vectors, including a null-heavy vector added through
+`tests/make_signing_vectors.py`. The shared query type lives in `reviewer_domain` (`LabEffectRecordQuery`).
+
+**Traps.**
+- **A ruling takes effect when SAVED, not when signed.** That is db/092's standing rule: a signature never gates
+  a read. ReportTriage sees a GUI `holds` as confirmed at once.
+- **The Rust service still writes NO class-subject lab ruling, so it writes no `curated_lab_effect_reach`
+  snapshot.** The round that adds class rulings must add BOTH the snapshot and the "class reaches no drug"
+  refusal; `curation_lab_effect.py` is the spec. Do not add one without the other.
+- **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
+  evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
+  pair's question?
+- **The live tests need `db/094`; `drugref_test` is at `db/078`.** Recipe in § "How to run / test" and
+  `reviewer-service/README.md`.
+
+**Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's
+labels and rulings (no free search). The preview does not predict which readings a ruling closes. `reviewed_by`
+stores the display name, so a rename means signing again. A pair with no readings left: a new key is refused, an
+existing ruling stays revisable. Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
+role.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8185,6 +8215,10 @@ npm run check
 npm run build
 npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
+# The reviewer-service live tests need a database at db/094 (drugref_test stops at db/078):
+# createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
+#   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
+# in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.
 npm run tauri build -- --debug --no-bundle
 cd ..
 

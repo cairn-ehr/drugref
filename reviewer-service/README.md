@@ -100,3 +100,22 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
 DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_test' \
   cargo test live_account_administration_round_trip -- --ignored
 ```
+
+The lab-effect checks (#294 step 4) need a database at `db/094`, and `drugref_test` stops
+at `db/078`. Copy it, migrate the copy, run the whole ignored set, then drop the copy.
+Never point these tests at a lab database:
+
+```sh
+createdb -h localhost -p 5532 -U postgres -T drugref_test drugref_review294_scratch
+uv run python -c "import psycopg; from drugref import db; c = psycopg.connect('host=localhost port=5532 dbname=drugref_review294_scratch user=postgres'); db.apply_migrations(c); c.commit()"
+DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_review294_scratch' \
+  cargo test -- --ignored --test-threads=1
+dropdb -h localhost -p 5532 -U postgres drugref_review294_scratch
+```
+
+The lab-effect tests are the `live_lab_*` ones in `src/lab_effects_tests.rs`, plus
+`live_lab_effect_queue_rows` (`src/queue.rs`) and `live_lab_effect_signing_round_trip` and
+`live_lab_effect_revision_of_another_pair_is_refused` (`src/lab_effect_signing.rs`). Each
+runs alone too, for example `cargo test live_lab_ruling_is_idempotent -- --ignored`.
+`--test-threads=1` is the safe default; the queue tests also pass in parallel because they
+read a page and its counts in one `REPEATABLE READ` snapshot.
