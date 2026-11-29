@@ -7391,8 +7391,8 @@ comparison, the precision sample). Owner scoped the round: the ingest without qu
 - **Modules.** `ingest/spl_lab_terms.py` (14 term patterns + a keyword prefilter), `ingest/spl_lab_read.py` (role,
   direction, co-medication per term, sentence scope), `ingest/spl_lab.py` (corpus over the nine graded sections,
   subject rule, `combination`), `spl_lab_evidence.py` (COPY writers, `LAB_TABLES` clear order),
-  `ingest/spl_lab_run.py` (orchestrator), `drugref ingest spl-lab` (in `cli_spl.py`: `cli.py` is at the cap),
-  replay adapter `spl_lab_run`, `tools/lab_effect_testset.py`, `tools/lab_effect_sample.py`.
+  `ingest/spl_lab_run.py` (orchestrator), `ingest/spl_lab_quote.py` (which spans earn a quote window, db/094),
+  `drugref ingest spl-lab` (in `cli_spl.py`: `cli.py` is at the cap), replay adapter `spl_lab_run`, `tools/lab_effect_testset.py`, `tools/lab_effect_sample.py`.
 - **`db/093`:** `spl_lab_label_subject.resolution` CHECK (db/051's five routes + `combination`), the
   resolved-iff-moiety CHECK, one subject row per label, and `spl_lab_label.effective_time` as **text** (db/091 had
   `date`; the first real run aborted on openFDA's `"2009103009"`).
@@ -7457,6 +7457,32 @@ shortened from a mis-read row of the step-3 sample.
   and chemical-prefix words in `_NOT_A_STEM` are never stems). Replace it with the #67 link when that lands.
 - **The run figures predate the PR #306 review fixes** (results record, note before §2); none is re-measured.
 - **A `not_read` does not record which rule declined it** (db/091's CHECK forces `role_rule` NULL), #307.
+
+## Lab effects: quote windows (#294 step 3, 2026-11-29) — `db/094`, SPL_LAB run 21 on `drugref_quote294`, suite 4050 → 4068
+
+[Results record](superpowers/specs/2026-11-29-drugref-lab-quote-windows-results.md). `spl_lab_wording_quote`
+with its own deferred trigger `spl_lab_wording_quote_budget` (db/051's three rules plus: no quote on a wording any
+label of the run carries in `drug_interactions`); `lab_effect_label_evidence` appends `quote_text`, `quote_start`.
+The pure chooser is `ingest/spl_lab_quote.py`; the window rule is still `spl_quote.quotes_for`, unchanged.
+
+- **Run 21:** 181,084 windows over 73,547 wordings (9,619 effect-carrying wordings excluded as
+  `drug_interactions`), 5.8% of a quoted wording stored, 13.4% of the budget used; 94.9% of 7,717 statements cite
+  a quoted span (99%+ outside `drug_interactions`). Test set unchanged at 62/68.
+- **Builder's calls for the owner:** windows keyed on the READING (term, direction, role, co-medication), not the
+  term (term-keyed measured 82.2% of statements); `not_an_effect` earns no window, `not_read` does; a wording in
+  `drug_interactions` for ANY label is never quoted.
+
+**Traps.**
+- **The quote rows are written AFTER `spl_lab_label_section`** only for readability: the trigger is deferred and
+  reads the sections at COMMIT, so the order inside the transaction does not matter. It does not read the DDI
+  ingest's tables, on purpose.
+- **`spl_lab_wording_quote` reuses `spl_evidence.QuoteRow`** (same columns), registered in
+  `spl_lab_evidence._TABLE_FOR_ROW`; `LAB_TABLES` lists it FIRST (child of the wording).
+- **Run 21's readings differ from run 20's** because of PR #306's review fixes, not the quotes (`not_an_effect`
+  11,191 → 8,308, statements 7,739 → 7,717). The quote join adds no evidence rows: windows never overlap, so at
+  most one contains a span.
+- **The fixture's own sections are ~50 characters, so they are never quoted** (a ±60 window cannot fit 25% of
+  them); `test_quotes_are_written_and_never_for_a_drug_interactions_wording` uses a long wording.
 
 ## The standing open-issue ledger
 
@@ -7876,7 +7902,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4050 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4068 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8417,6 +8443,10 @@ ran in CI and `ruff` was not even a project dependency.
   drugref_hygiene214`, migrated to `db/093`, one `ingest spl-lab` (SPL_LAB run 20, the tuned reader). It supersedes
   `drugref_lab294` (step 3's run 20) as the database the owner's clinical read samples from (`--seed 304`). **Never
   patch either.**
+- **`drugref_quote294` is the quote-windows round's measurement database** (2026-11-29, #294): `createdb -T
+  drugref_lab304`, migrated to `db/094`, one `ingest spl-lab` (SPL_LAB run 21: quotes, and the first full run of
+  the reader with PR #306's review fixes). The `--seed 304` sample was drawn from run 20, not from this. **Never
+  patch it.**
 - **`drugref_excl248` is the class-exclusion census's check database** (2026-11-15, #248/#249): `createdb -T
   drugref_hygiene214`, migrated to `db/078`, no ingest. It shows `db/078`'s `NOT VALID` CHECK standing over run 19,
   which `VALIDATE` rejects. `drugref_test_excl248` was this branch's test DB. **Never patch it.**

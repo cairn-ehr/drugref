@@ -13,21 +13,26 @@
 
 ## ⇒ NEXT
 
-**Branch `claude/lab-reader-tuning-304`: #304 reader tuning (no migration); schema ends at `db/093`.** The suite
-total lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
+**Branch `claude/lab-quote-windows-294`: #294 step 3's quote windows; schema ends at `db/094`.** The suite total
+lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
 
 **⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md),
 which replace [step 3's](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md) sample as the one to
 read): (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%,
 direction 100%, co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls
 (tuned §1: no co-medication from tables, first word as the salt link, non-claims read `not_read`; step-3 §2: OTC
-skipped, combinations to no drug, the adverse-reactions rules, the precedence). Test set unchanged at 62/68.
+skipped, combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on
+the reading not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** **quote windows** under their own 25% budget trigger, never `drug_interactions` (owner-scoped).
-#304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the term; the run
-predates the PR #306 review fixes, results note before §2; follow-ups #307, #308); run another round only if the
-owner wants one before quotes. **Step 4:** Rust must snapshot class reach and refuse a class reaching no drug
-(Python-only today). **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
+**Quote windows ✅** ([results](superpowers/specs/2026-11-29-drugref-lab-quote-windows-results.md); `db/094`,
+SPL_LAB run 21 on `drugref_quote294`): 5.8% of a quoted wording stored, 94.9% of 7,717 statements cite a quoted
+span. Run 21 is the first full run with PR #306's review fixes (statements 7,739 → 7,717, test set still 62/68);
+the `--seed 304` sample was drawn from run 20 and was not re-drawn.
+
+**⇒ NEXT:** #304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the
+term; follow-ups #307, #308): another round only if the owner wants one. **Step 4:** reviewer-app review and
+signing of `curated_lab_effect`; Rust must snapshot class reach and refuse a class reaching no drug (Python-only
+today). **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
 **Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
@@ -37,7 +42,7 @@ the replay renumbers, and the coverage guard will NOT fire for their first write
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**, so production must be built
-from nothing with it set. **No named database carries `db/079`–`db/092` yet** (only `drugref_test`). No `ruff
+from nothing with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`). No `ruff
 format` here (hand style). **Never VALIDATE `db/078`'s `NOT VALID` CHECK.** **No `-p no:cacheprovider` on a full run.**
 
 **⇒ NEW, owner:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
@@ -107,23 +112,13 @@ Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **`drugref_lab304`** (#304): `createdb -T drugref_hygiene214`, `db/093`, **SPL_LAB run 20 with the tuned reader is
-  the shipped measurement** (no quotes). `drugref_lab294` is step 3's untuned run 20. Never patch either.
-- **`drugref_excl248`** (#248/#249): `createdb -T drugref_hygiene214` at `db/078`, no ingest; never patch it.
-- **`drugref_hygiene214` is #214's SPL database**: `createdb -T drugref_ambig132`, `db/077`, **SPL run 19
-  is the shipped measurement** (run 18: refused by the old class floor, unfinished, nothing written). Never patch
-  it. **`drugref_names243`** (#243) had its official names truncated on purpose: never use it as a template.
-- **The FDA-CYP / names chain** (each `createdb -T` the previous; never patch any): `drugref_usnames` (#213, SPL
-  run 12 shipped) → `drugref_names` (#232) → `drugref_fdacyp226` → `drugref_role134` → `drugref_ambig132` (#132/#135,
-  `db/075`, run 19's baseline);
-  `drugref_synonyms` (#231) branches from `drugref_names`. Details: PROJECT-NOTES § "How to run / test". Create a
-  test DB with `createdb` first (pytest connects there and creates its session copy beside it). Other named
-  databases lack db/072–077 until migrated; their pre-072 census rows then read NULL (not measured).
-- **The older verification databases** and their caveats are in PROJECT-NOTES § "How to run / test": the allergy,
-  class-mentions and class-profiles rounds' (`drugref_allergy` `db/069`, `drugref_classmentions` `db/066`,
-  `drugref_profiles` `db/065`), and `drugref176`, `drugref_notice174`, `drugref_dur159*`, `drugref_spl*`,
-  `drugref_dc049`/`drugref_dc101`, which predate `db/054` (`drugref176` REFUSES to migrate). **Never patch one —
-  rebuild under a new name.**
+- **The lab databases** (never patch any): `drugref_quote294` (`createdb -T drugref_lab304`, `db/094`, SPL_LAB
+  run 21, quotes) ← `drugref_lab304` (`-T drugref_hygiene214`, `db/093`, run 20, the tuned reader the `--seed 304`
+  sample is drawn from); `drugref_lab294` is step 3's untuned run 20.
+- **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain,
+  the allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How
+  to run / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create
+  a test DB with `createdb` first (pytest creates its session copy beside it).
 - Corpora: `downloads/OPENFDA/` (14 partitions, 2026-08-22), `downloads/DAILYMED/` (6 Human Rx parts,
   2026-08-21, 17.6 GB). **`downloads/` is gitignored, so every SHA-256 is in the mining record §2** — verify
   against that table, not a manifest that vanishes with the bytes.

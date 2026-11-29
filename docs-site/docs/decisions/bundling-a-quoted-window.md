@@ -1,9 +1,10 @@
 # A bounded quoted window is bundled; the section is not
 
 **Status:** Active
-**Last reviewed:** 2026-08-27
+**Last reviewed:** 2026-11-29 (the lab-effect ingest's quotes, #294)
 **Applies to:** `drugref.spl_wording`, `drugref.spl_wording_quote` and the deferred constraint trigger
-`spl_wording_quote_within_budget` (`db/051`); every future source whose material is prose
+`spl_wording_quote_within_budget` (`db/051`); `drugref.spl_lab_wording_quote` and its own trigger
+`spl_lab_wording_quote_within_budget` (`db/094`, the lab-effect ingest); every future source whose material is prose
 **Full derivation:** the [SPL drug × drug ingest design
 spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-08-24-drugref-slice-5c3-spl-ddi-ingest-design.md)
 §2 and §4.5, resting on the [subject-recovery
@@ -69,6 +70,15 @@ budget unenforceable in a single edit.
 **Measured on the real releases (2026-08-27):** 138,187 windows over 26,760 wordings — **20.5% of a section
 stored on average**, 5.2 merged windows per wording, covering **74.5%** of the distinct moieties named.
 Across the corpus, 22,954,172 characters of prose are stored out of 104,384,065.
+
+**The lab-effect ingest (2026-11-29) applies the same rule to label sections with its own table and trigger.**
+There, "distinct" means the distinct *reading* (term, direction, role, co-medication), because that is its
+statement unit, as the moiety is the interaction ingest's. Its trigger adds one rule: **no quote at all on a
+wording any label carries in its drug-interactions section**, because the interaction ingest already quotes those
+up to 25% and two tables on one wording could together publish 50% of it. Measured on the real releases: 181,084
+windows over 73,547 wordings, **5.8% of a quoted wording stored on average**, and 94.9% of the lab statements
+cite at least one quoted span (99%+ outside the excluded section).
+[Results record](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-29-drugref-lab-quote-windows-results.md).
 
 **The moieties that lose a window lose only the window.** Their occurrence, offsets and citation are stored
 regardless, because those columns are clear under either publisher's reading. A consumer who needs the words

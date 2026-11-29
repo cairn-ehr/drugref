@@ -1521,7 +1521,7 @@ release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot 
 marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on Python 3.14) fixed
 2026-11-17. Production must be built from nothing with the archive set.
 
-### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED (2026-11-29)
+### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
 moves, in which direction and in which **role** (causes / makes more dangerous / monitoring protocol / **interferes
 with the result**, the fourth added by owner ruling, consumer side ReportTriage#36). **Owner ruling 2026-11-27:**
@@ -1537,8 +1537,10 @@ that a curator table carries the exceptions; (3) first ingest from openFDA label
 [results](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md): 7,765 statements over 1,656 drugs,
 test set 62/68 reproduced, precision sample scored); reader tuning ✅ 2026-11-29 (#304;
 [results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md): fresh sample effect 86%, role 90.9%,
-co-medication 90%), **next:** quote windows under their own 25% budget trigger, the owner's clinical read of the
-tuned sample; (4) review and signing through the
+co-medication 90%); quote windows ✅ 2026-11-29 (`db/094`, its own 25% budget trigger, none for a
+`drug_interactions` wording; [results](superpowers/specs/2026-11-29-drugref-lab-quote-windows-results.md): 5.8% of
+a quoted wording stored, 94.9% of statements cite a quoted span), **next:** the owner's clinical read of the tuned
+sample and the builder's calls; (4) review and signing through the
 existing reviewer (the Rust service must also write the class-ruling reach snapshot). Sources: openFDA labels (main,
 all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests (public domain).
 Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory values".

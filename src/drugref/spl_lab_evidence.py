@@ -21,10 +21,11 @@ import psycopg
 from drugref import analyze, db, spl_evidence
 
 #: WHAT THIS SOURCE OWNS, CHILDREN FIRST (db.clear_source_tables deletes front to
-#: back). The occurrence and the label section reference the wording; the subject
-#: and the label section reference the label. Registered in
+#: back). The quote, the occurrence and the label section reference the wording;
+#: the subject and the label section reference the label. Registered in
 #: tests/test_source_clear_contract.py's EXPECTED_TABLES.
 LAB_TABLES = (
+    "spl_lab_wording_quote",
     "spl_lab_effect_occurrence",
     "spl_lab_label_section",
     "spl_lab_label_subject",
@@ -85,6 +86,9 @@ _TABLE_FOR_ROW = {
     WordingRow: "spl_lab_wording",
     SectionRow: "spl_lab_label_section",
     OccurrenceRow: "spl_lab_effect_occurrence",
+    # db/094's quote table has db/051's columns, so it reuses that row type and its
+    # cut-by-construction (`QuoteRow.from_window`).
+    spl_evidence.QuoteRow: "spl_lab_wording_quote",
 }
 
 

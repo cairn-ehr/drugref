@@ -52,7 +52,8 @@ def corpus(tmp_path):
 def _clean(conn):
     yield
     conn.execute(
-        "TRUNCATE drugref.spl_lab_effect_occurrence, drugref.spl_lab_label_section, "
+        "TRUNCATE drugref.spl_lab_wording_quote, drugref.spl_lab_effect_occurrence, "
+        "drugref.spl_lab_label_section, "
         "drugref.spl_lab_label_subject, drugref.spl_lab_label, drugref.spl_lab_wording, "
         "drugref.open_question, drugref.identity_claim, drugref.substance_moiety, "
         "drugref.ingest_run CASCADE")
@@ -128,6 +129,34 @@ def test_no_partitions_is_refused_before_a_run_exists(conn, corpus, tmp_path):
                                    dailymed_parts=corpus[1], release="x")
     assert conn.execute("SELECT count(*) FROM drugref.ingest_run "
                         "WHERE source = 'SPL_LAB'").fetchone()[0] == 0
+
+
+#: Long enough that a +/-60 window fits the 25% budget (the fixture's own two
+#: sections are ~50 characters, so they are never quoted).
+LONG = ("Serum potassium should be monitored. " * 20) + "Hyperkalemia may occur."
+
+
+@pytest.mark.usefixtures("_clean")
+def test_quotes_are_written_and_never_for_a_drug_interactions_wording(conn, tmp_path):
+    """db/094: a long warnings wording is quoted within budget; the same-length
+    wording carried in drug_interactions is not (the DDI ingest quotes those)."""
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip", extra=[
+        {"set_id": "long-1", "version": "1", "warnings": [LONG]},
+        {"set_id": "di-1", "version": "1", "drug_interactions": ["Also: " + LONG]}])
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    _seed_registry(conn)
+    summary = _ingest(conn, (openfda, [part]))
+
+    quoted = dict(conn.execute(
+        "SELECT ls.section, sum(q.char_end - q.char_start) "
+        "FROM drugref.spl_lab_wording_quote q JOIN drugref.spl_lab_label_section ls "
+        "USING (ingest_run, source, text_key) GROUP BY ls.section").fetchall())
+    assert set(quoted) == {"warnings"}
+    assert 0 < quoted["warnings"] <= len(LONG) / 4
+    assert summary.quotes >= 1 and summary.quoted_chars == quoted["warnings"]
 
 
 @pytest.mark.usefixtures("_clean")
