@@ -13,7 +13,7 @@ from drugref.ingest import spl_match
 DIRECTIONS = {"hyperkalemia": "high", "hypokalemia": "low", "bleeding": "low",
               "neutropenia": "low", "inr_increased": "high",
               "thrombocytopenia": "low", "serum_potassium_increased": "high",
-              "hyponatremia": "low"}
+              "hyponatremia": "low", "acute_kidney_injury": "high"}
 
 
 def _one(text, **kw):
@@ -157,3 +157,211 @@ def test_a_drug_in_another_sentence_is_not_the_co_medication():
     reading = _one("Hyperkalemia may occur. Use with warfarin is common.",
                    vocab=VOCAB, class_vocab=CLASS_VOCAB)
     assert reading.co_medication_moiety_uuid is None
+
+
+# ---- #304: tuning from the step-3 precision sample ---------------------------
+# Each sentence below is shortened from a mis-read row of that sample (results
+# record 2026-11-28 section 5); the row's subject is named in the comment.
+
+@pytest.mark.parametrize("text, role, rule", [
+    # 3. daptomycin: the reading is FALSE, the patient's clotting is unchanged
+    ("Daptomycin has been observed to cause a false prolongation of prothrombin "
+     "time when certain thromboplastin reagents are utilized for the assay.",
+     "interferes", "interferes.assay"),
+    # 4. ketorolac: a contraindication names a condition the patient brings
+    ("Ketorolac is contraindicated in patients with hemorrhagic diathesis and "
+     "those at high risk of bleeding.", "not_an_effect", "not_an_effect.precondition"),
+    # 4. nabumetone: a history of the term, even with a causal verb later
+    ("Patients with a prior history of gastrointestinal bleeding who use NSAIDs have "
+     "an increased risk for developing ulcers.", "not_an_effect",
+     "not_an_effect.precondition"),
+    # 5. monitoring wordings the first seed missed
+    ("Patients should be observed closely for bleeding.", "monitoring",
+     "monitoring.instruction"),
+    ("Patients should be alert for the signs and symptoms of bleeding, which can "
+     "occur.", "monitoring", "monitoring.instruction"),
+    ("Obtain baseline potassium determinations; hyperkalemia may occur.",
+     "monitoring", "monitoring.instruction"),
+    ("Daptomycin causes a false prolongation of prothrombin time.",
+     "interferes", "interferes.assay"),
+    ("Prolonged INR values depend on the thromboplastin reagent used.",
+     "interferes", "interferes.assay"),
+])
+def test_304_role_rules(text, role, rule):
+    reading = r.read_wording(text, directions={**DIRECTIONS,
+                                               "serum_potassium_decreased": "low"})[0]
+    assert (reading.role_read, reading.role_rule) == (role, rule)
+
+
+def test_304_the_ketorolac_sentence_reads_both_terms_as_preconditions():
+    readings = r.read_wording(
+        "Ketorolac is contraindicated in patients with hemorrhagic diathesis and "
+        "those at high risk of bleeding.", directions=DIRECTIONS)
+    assert [(x.term_id, x.role_read) for x in readings] == [
+        ("bleeding", "not_an_effect"), ("bleeding", "not_an_effect")]
+
+
+def test_304_a_history_wording_does_not_swallow_a_later_effect():
+    """The history rule must not reach across a causal verb: the bleeding here
+    follows a causal verb inside the history gap, so it is a claim, and hiding it
+    would hide a real effect."""
+    readings = r.read_wording(
+        "Patients with a history of ulcers may develop bleeding.",
+        directions=DIRECTIONS)
+    assert [x.role_read for x in readings] == ["causes"]
+
+
+@pytest.mark.parametrize("text", [
+    # a reason clause after "contraindicated in ..." states the drug's own effect
+    "Potassium chloride is contraindicated in patients receiving potassium-sparing "
+    "diuretics, since administration of potassium may produce severe hyperkalemia.",
+    "Lisinopril is contraindicated in patients receiving aliskiren because of the "
+    "risk of hyperkalemia.",
+    "Use is contraindicated in patients with diabetes because hyperkalemia may occur.",
+    "Contraindicated in pregnancy: fetal hemorrhage has been reported.",
+    # a history far before the term, or a claim inside the gap
+    "Patients with a history of renal disease are at greater risk for hyperkalemia "
+    "with this drug.",
+    "Among patients with a history of atrial fibrillation major bleeding occurred "
+    "in 3%.",
+    "In patients with a history of stroke treated with the drug intracranial "
+    "hemorrhage was reported.",
+])
+def test_304_a_precondition_rule_does_not_hide_a_stated_effect(text):
+    assert [x.role_read for x in r.read_wording(text, directions=DIRECTIONS)] == [
+        "causes"]
+
+
+@pytest.mark.parametrize("text, role", [
+    # an animal word or a reagent in ANOTHER clause says nothing about this term
+    ("Hyperkalemia was reported in patients receiving drug X; in rats, no effect "
+     "on fertility was seen.", "causes"),
+    ("Neutropenia was reported with this drug; reagents used in the study were "
+     "standard.", "causes"),
+    # "resulting from <the drug's> overdose" is the drug's own effect
+    ("Fatal bleeding resulting from overdose of this drug has been reported.",
+     "causes"),
+    # "change from baseline" reports a result, it does not instruct to measure
+    ("A change from baseline in neutrophil measurements: neutropenia was reported.",
+     "causes"),
+])
+def test_304_clause_bound_rules(text, role):
+    assert [x.role_read for x in r.read_wording(text, directions=DIRECTIONS)] == [
+        role]
+
+
+def test_304_well_monitored_studies_are_not_a_monitoring_instruction():
+    reading = _one("In well monitored, open-label studies the incidence of "
+                   "neutropenia was increased.")
+    assert reading.role_read == "causes"
+
+
+@pytest.mark.parametrize("text", [
+    # naproxen: a cross-reference title, not a claim
+    "Geriatric patients may be at greater risk (see WARNINGS: Renal Toxicity and "
+    "Hyperkalemia).",
+    # argatroban: an endpoint definition
+    "Major events were defined as bleeding that was overt.",
+    # imatinib: a grade definition under a table
+    "CTC Grades: neutropenia (Grade 3 greater than 0.5).",
+    # baclofen: an animal finding
+    "An increase in hemorrhagic adrenal glands was observed in female rats.",
+    # ziprasidone: the term has another cause, named after it
+    "Hypokalemia may result from diuretic therapy, diarrhea, and other causes.",
+])
+def test_304_non_claims_are_not_read(text):
+    assert [x.role_read for x in r.read_wording(text, directions=DIRECTIONS)] == [
+        "not_read"]
+
+
+@pytest.mark.parametrize("text", [
+    # rule 0 beats a causal verb, and beats the table rule (a caption in a table)
+    "Hyperkalemia (see WARNINGS: Hyperkalemia) has been reported.",
+    "<table><tr><td>CTC Grades: neutropenia</td></tr></table>",
+])
+def test_304_cross_references_and_definitions_beat_effect_rules(text):
+    roles = [x.role_read for x in r.read_wording(text, directions=DIRECTIONS)]
+    assert roles[-1] == "not_read"
+
+
+@pytest.mark.parametrize("row, role", [
+    ("<td>Bleeding</td><td>0.0</td><td>0 (0%)</td>", "not_read"),
+    ("<th>Bleeding</th><td>0</td><td>0</td>", "not_read"),
+    ("<th>Bleeding</th><td>5</td><td>0</td>", "causes"),
+    # a header-only row (no values) is not a zero row
+    ("<td>Bleeding</td>", "causes"),
+    ("<td>Bleeding</td><td>0</td><td>-</td>", "causes"),
+])
+def test_304_zero_row_edges(row, role):
+    text = f"<table><tr>{row}</tr></table>"
+    assert [x.role_read for x in r.read_wording(text, directions=DIRECTIONS)] == [
+        role]
+
+
+def test_304_a_table_row_of_zero_events_is_not_read():
+    """dabigatran: a row reporting 0 in every arm says the effect was NOT seen."""
+    text = ("<table><tr><td>Bleeding in a critical organ </td><td>0 </td>"
+            "<td>0 </td><td> </td></tr><tr><td>Neutropenia</td><td>3 (1%)</td>"
+            "</tr></table>")
+    assert [(x.term_id, x.role_read) for x in r.read_wording(
+        text, directions=DIRECTIONS)] == [("bleeding", "not_read"),
+                                          ("neutropenia", "causes")]
+
+
+ACEI, ARB, ANGIOTENSIN, POTASSIUM = "c-acei", "c-arb", "u-angiotensin", "u-potassium"
+VOCAB_304 = spl_match.build_vocabulary([
+    spl_match.Entry(kind=spl_match.KIND_MOIETY, key=name, display=name,
+                    moiety_uuid=uuid)
+    for name, uuid in (("warfarin", WARFARIN), ("lisinopril", LISINOPRIL),
+                       ("angiotensin II", ANGIOTENSIN), ("potassium", POTASSIUM))])
+CLASS_VOCAB_304 = spl_match.build_vocabulary([
+    spl_match.Entry(kind=spl_match.KIND_CLASS, key=key, display=key, class_uuid=uuid)
+    for key, uuid in (("NSAIDs", NSAID), ("ACE inhibitors", ACEI),
+                      ("angiotensin II receptor antagonists", ARB))])
+
+
+def _co(text, own=frozenset()):
+    reading = r.read_wording(text, directions=DIRECTIONS, vocab=VOCAB_304,
+                             class_vocab=CLASS_VOCAB_304, own_moieties=own)[0]
+    return reading.co_medication_moiety_uuid or reading.co_medication_class_uuid
+
+
+@pytest.mark.parametrize("text, own, expected", [
+    # citalopram: "concomitant use of X and Y" (the subject first, then the partner)
+    ("Caution about the concomitant use of lisinopril and NSAIDs, aspirin, warfarin "
+     "since combined use has been associated with bleeding.",
+     frozenset({LISINOPRIL}), NSAID),
+    # prasugrel: a list after "concomitant use of medications ... (e.g., X"
+    ("Risk factors for bleeding include concomitant use of medications that increase "
+     "the risk (e.g., warfarin, NSAIDs).", frozenset(), WARFARIN),
+    # losartan: "co-administration of X, including ..., with Y"
+    ("Co-administration of NSAIDs, including COX-2 inhibitors, with lisinopril may "
+     "result in acute renal failure.", frozenset({LISINOPRIL}), NSAID),
+    # amiloride: the EARLIEST drug or class wins, and a drug named inside a longer
+    # class name ("angiotensin II receptor antagonists") is that class, not the drug
+    ("When administered concomitantly with an angiotensin II receptor antagonists "
+     "or ACE inhibitors, the risk of hyperkalemia may be increased.", frozenset(), ARB),
+    # losartan, as the real vocabulary has it: no class key for the phrase, so a
+    # drug name followed by "receptor"/"antagonist"/... is still a class phrase.
+    # (The case above reads NSAIDs only because this test vocabulary has that key;
+    # the real class vocabulary lacks it, and the real run reads null there.)
+    ("Co-administration of COX-2 inhibitors with angiotensin II receptor blockers "
+     "or warfarin may result in acute renal failure.", frozenset(), WARFARIN),
+    # irbesartan: "potassium" inside the lab term is the analyte, not a drug
+    ("Coadministration with other drugs that raise serum potassium levels may result "
+     "in hyperkalemia.", frozenset(), None),
+    # a comma then a class word is a list, not a class phrase: warfarin is kept
+    ("Bleeding may occur with concomitant use with warfarin, inhibitors of platelet "
+     "function, or lisinopril.", frozenset(), WARFARIN),
+])
+def test_304_co_medication(text, own, expected):
+    assert _co(text, own) == expected
+
+
+def test_304_a_table_reads_no_co_medication():
+    """pembrolizumab, selpercatinib: a drug named in a table is another table's
+    regimen or the subject itself more often than a partner (5 of 11 wrong, 1
+    right)."""
+    text = ("<table><tr><td>in combination with warfarin</td></tr><tr>"
+            "<td>Neutropenia</td><td>50</td></tr></table>")
+    assert _co(text) is None

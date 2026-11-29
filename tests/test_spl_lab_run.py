@@ -153,3 +153,23 @@ def test_own_moieties_are_per_wording():
                                 ("c", None, "combination"))]
     assert spl_lab_run.own_moieties_by_wording(labels, subjects) == {
         "k1": frozenset({"m1", "m2"})}
+
+
+def test_own_moieties_take_in_the_subjects_salt_name_siblings():
+    """#304: a diclofenac label names "diclofenac sodium", a separate registry
+    moiety until #67 links salt and base; it is still the label's own drug."""
+    display = {"m-dic": "diclofenac", "m-dicna": "diclofenac sodium",
+               "m-war": "warfarin", "m-dicK": "Diclofenac potassium"}
+    assert spl_lab_run.with_salt_siblings(
+        {"k1": frozenset({"m-dic"}), "k2": frozenset({"m-war"})}, display) == {
+        "k1": frozenset({"m-dic", "m-dicna", "m-dicK"}), "k2": frozenset({"m-war"})}
+
+
+def test_a_counter_ion_first_word_is_not_a_salt_stem():
+    """'potassium chloride' and 'potassium citrate' share a counter-ion, not a base
+    drug: widening by it would make dozens of moieties 'own' (#304 review)."""
+    display = {"m-kcl": "Potassium chloride", "m-kcit": "potassium citrate",
+               "m-na": "sodium bicarbonate", "m-nacl": "Sodium chloride"}
+    assert spl_lab_run.with_salt_siblings(
+        {"k1": frozenset({"m-kcl"}), "k2": frozenset({"m-na"})}, display) == {
+        "k1": frozenset({"m-kcl"}), "k2": frozenset({"m-na"})}

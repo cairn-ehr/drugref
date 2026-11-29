@@ -30,6 +30,9 @@ def _terms(text):
     ("serum creatinine may rise", "serum_creatinine_increased"),
     ("risk of bleeding", "bleeding"),
     ("gastrointestinal hemorrhage", "bleeding"),
+    # the bleeding-time refusal must not cross punctuation (#304 review)
+    ("signs of bleeding. Time to onset was 3 days", "bleeding"),
+    ("serious bleeding, time to onset 2 days", "bleeding"),
     ("increased INR", "inr_increased"),
     ("prothrombin time was prolonged", "inr_increased"),
     ("neutropenia", "neutropenia"),
@@ -54,6 +57,10 @@ def test_each_term_is_found(text, term):
     "pseudohyperkalemia",
     # INR is upper-case only: "inr" inside a word must not match
     "increased dinrs",
+    # bleeding TIME is a platelet-function test, not bleeding (#304: 7 of the
+    # step-3 sample's 20 non-effects)
+    "prolongation of the template bleeding time",
+    "when bleeding times are determined",
 ])
 def test_known_false_positives_are_refused(text):
     assert _terms(text) == []

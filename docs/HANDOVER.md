@@ -13,21 +13,22 @@
 
 ## ⇒ NEXT
 
-**Branch `claude/lab-effects-ingest-294`: #294 step 3 (first label ingest, no quotes); schema ends at `db/093`.**
-The suite total lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they
-disagree.
+**Branch `claude/lab-reader-tuning-304`: #304 reader tuning (no migration); schema ends at `db/093`.** The suite
+total lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
 
-**⇒ OWNER, #294 step 3** ([results](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md)): (a) the
-clinical read of the scored sample (§5: effect 80%, role 80.4%, direction 100%, co-medication 80%; Wilson lower
-bounds ~71%); (b) confirm the builder's calls in §2: OTC labels skipped, combination labels attributed to no drug,
-the two adverse-reactions rules, precedence interferes > more_dangerous > monitoring > causes. Test set 62/68.
+**⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md),
+which replace [step 3's](superpowers/specs/2026-11-28-drugref-lab-effects-ingest-results.md) sample as the one to
+read): (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%,
+direction 100%, co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls
+(tuned §1: no co-medication from tables, first word as the salt link, non-claims read `not_read`; step-3 §2: OTC
+skipped, combinations to no drug, the adverse-reactions rules, the precedence). Test set unchanged at 62/68.
 
-**⇒ NEXT:** **#304** reader tuning (bleeding time, co-medication lists and wrong attachments, "false prolongation",
-preconditions, monitoring wording, non-claims), then re-run on a fresh clone and redraw (`tools/lab_effect_sample.py`
-`--seed` new). **Quote windows** under their own 25% budget trigger, never `drug_interactions` (owner-scoped to the
-next round). **Step 4:** Rust must snapshot class reach and refuse a class reaching no drug (Python-only today).
-**Open (spec §12):** may a ruling hide readings only when it cites the pair's question? **Then:** #302, #301 (now
-measured: 75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
+**⇒ NEXT:** **quote windows** under their own 25% budget trigger, never `drug_interactions` (owner-scoped).
+#304 stays open for its residual patterns (tuned §3, the largest a co-medication named BEFORE the term; the run
+predates the PR #306 review fixes, results note before §2; follow-ups #307, #308); run another round only if the
+owner wants one before quotes. **Step 4:** Rust must snapshot class reach and refuse a class reaching no drug
+(Python-only today). **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
+**Then:** #302, #301 (75.5% of kept labels are `absent_from_dailymed`), #299, #293, #295/#298, #297, #292.
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
@@ -95,7 +96,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295, #297–#299,
-#301, #302, #304;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
+#301, #302, #304, #307, #308;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly done.
 **#244.** **#214 open; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203,
 #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing: **#155**,
 **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects too) and blocks a grain; **#158** untouched.
@@ -106,8 +107,8 @@ Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **`drugref_lab294`** (#294 step 3): `createdb -T drugref_hygiene214`, migrated to `db/093`, **SPL_LAB run 20 is
-  the shipped measurement** (no quotes). Never patch it; rebuild under a new name after #304.
+- **`drugref_lab304`** (#304): `createdb -T drugref_hygiene214`, `db/093`, **SPL_LAB run 20 with the tuned reader is
+  the shipped measurement** (no quotes). `drugref_lab294` is step 3's untuned run 20. Never patch either.
 - **`drugref_excl248`** (#248/#249): `createdb -T drugref_hygiene214` at `db/078`, no ingest; never patch it.
 - **`drugref_hygiene214` is #214's SPL database**: `createdb -T drugref_ambig132`, `db/077`, **SPL run 19
   is the shipped measurement** (run 18: refused by the old class floor, unfinished, nothing written). Never patch

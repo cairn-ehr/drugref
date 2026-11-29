@@ -7418,12 +7418,45 @@ comparison, the precision sample). Owner scoped the round: the ingest without qu
 - **The co-medication is taken only AFTER a cue**, so the label's own drug as a sentence subject is never read as
   its co-medication; and a wording's own subject drugs (`own_moieties_by_wording`, across every label carrying it)
   are excluded too. "Potentiates the effect of warfarin" is no cue yet (metronidazole's INR statement carries none).
+  Since #304: the earliest drug **or** class after the cue wins, a table reads none, and `with_salt_siblings` widens
+  the own set by first word (see the next section).
 - **Reading happens before `open_run`** (minutes); a crash there leaves no unfinished run row.
 - **`spl_evidence._copy` takes `table=`** for the lab writer; its own pairing is unchanged.
 - **`tools/lab_effect_sample.py` centres its window on the term** (`marked`): a table scope runs to 130k
   characters, and the first draw's scope-start cut lost the term on six table rows.
-- **Memory:** the run holds every wording's text (~7.7 GB peak). Fine on the dev machine; chunk the read if it
+- **Memory:** the run holds every wording's text (~8.1 GB peak after #304). Fine on the dev machine; chunk the read if it
   must run smaller.
+
+## Lab effects: reader tuning (#304, 2026-11-29) — no migration, SPL_LAB run 20 on `drugref_lab304`, suite 4001 → 4050
+
+[Results record](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md). The six #304 items are in
+`spl_lab_terms` / `spl_lab_read`, plus `spl_lab_run.with_salt_siblings`. Each is pinned by a test sentence
+shortened from a mis-read row of the step-3 sample.
+
+- **Run:** 503,425 readings (5,475 "bleeding time" mentions gone), 7,739 statements over 1,655 drugs, worklist
+  4,603, class co-medications 2,403 → 9,837. Test set unchanged: 62/68, the same six rows.
+- **Fresh sample** (`--seed 304`, a new scorer not given the rules): effect 86%, role 90.9%, direction 100%,
+  co-medication 90% (Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6). Step 3 measured 80 / 80.4 / 100 / 80. The
+  remaining patterns are listed in the record §3 and on #304. The largest is a co-medication named BEFORE the term
+  or as a heading.
+- **Builder's calls for the owner:** no co-medication from a table (a regimen table reads as the drug alone);
+  first word as the salt link until #67; the new non-claim rules read `not_read`, never `not_an_effect`.
+
+**Traps.**
+- **The `bleeding` refusal relies on the possessive `\w*+`.** With a plain `\w*`, "bleeding times" backtracks to
+  "bleedin" and the lookahead passes.
+- **`_CROSS_REF` / `_DEFINITION` run before the table rule**, because the CTC "Grades:" footnote sits inside a
+  table. `_zero_row` reads the cells after the term's own cell up to `</tr>`. A row with no values is not zero.
+- **Of the #304 rules, only the contraindication and history rules can hide a reading** (`not_an_effect` leaves
+  the read view; the older rule 8 precondition can too, #308). They beat a causal verb, so each is bounded: a
+  reason clause ("because", "since", ":") stops the contraindication reach, and the history rule needs the term
+  within two words of "history of" with no causal verb between (`test_304_a_precondition_rule_does_not_hide_...`).
+- **Clause, not sentence, for the animal and interference cues.** The splitter keeps ";" inside a sentence, so
+  `read_role` cuts the term's clause at ";" for `_ANIMAL` and `_INTERFERES`.
+- **`with_salt_siblings` is a shortcut** (first word, case-folded, from `registry.by_name` inverted; counter-ion
+  and chemical-prefix words in `_NOT_A_STEM` are never stems). Replace it with the #67 link when that lands.
+- **The run figures predate the PR #306 review fixes** (results record, note before §2); none is re-measured.
+- **A `not_read` does not record which rule declined it** (db/091's CHECK forces `role_rule` NULL), #307.
 
 ## The standing open-issue ledger
 
@@ -7843,7 +7876,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4001 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4050 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8380,6 +8413,10 @@ ran in CI and `ruff` was not even a project dependency.
   `createdb -T drugref_ambig132`, one plain `ingest fda-cyp`, then `TRUNCATE moiety_official_name`, one refused
   ingest and one `--allow-resolution-drop` ingest. **Its official names are gone, so never use it as a template.**
   `drugref_test_names243` was this branch's test DB.
+- **`drugref_lab304` is the lab-reader tuning round's measurement database** (2026-11-29, #304): `createdb -T
+  drugref_hygiene214`, migrated to `db/093`, one `ingest spl-lab` (SPL_LAB run 20, the tuned reader). It supersedes
+  `drugref_lab294` (step 3's run 20) as the database the owner's clinical read samples from (`--seed 304`). **Never
+  patch either.**
 - **`drugref_excl248` is the class-exclusion census's check database** (2026-11-15, #248/#249): `createdb -T
   drugref_hygiene214`, migrated to `db/078`, no ingest. It shows `db/078`'s `NOT VALID` CHECK standing over run 19,
   which `VALIDATE` rejects. `drugref_test_excl248` was this branch's test DB. **Never patch it.**

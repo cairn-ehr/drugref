@@ -23,23 +23,31 @@ default: they fire on positive evidence that the wording IS that section's list
 reported with this drug" by the section's own definition.
 
 **THE HARM DIRECTION IS HIDING A REAL EFFECT.** `not_an_effect` is the one reading
-that leaves the read view, so it fires only on tight precondition patterns and
-LOSES to every effect rule in the same sentence. A negated report ("no cases of
-neutropenia were reported") reads `not_read`, which stays in the read view: the
-reader does not claim the opposite, it declines to read.
+that leaves the read view, so it fires only on tight precondition patterns. It
+loses to every effect rule in the same sentence, except that "contraindicated in
+..." or "history of ..." just before the term beats a causal verb (rule 6, #304),
+and only when no reason clause ("because ...") sits in between. A negated report
+("no cases of neutropenia were reported") reads `not_read`, which stays in the
+read view: the reader does not claim the opposite, it declines to read.
 
 **PRECEDENCE** (first that fires wins), each rule named in `role_rule`:
 
+0. a cross-reference title or a definition just before the term -- `not_read`;
 1. `causes.adverse_reactions_table`  -- the wording is an HTML table (only the
-   adverse-reactions table is read as a table);
-2. `interferes.assay`                -- false-positive / assay-interference wording;
+   adverse-reactions table is read as a table), unless the term's row reports
+   only zeros (`not_read`);
+2. `interferes.assay`                -- false-positive / assay-interference wording
+   in the term's clause;
 3. `more_dangerous.*`                -- the term is a risk factor for toxicity,
    arrhythmia or QT trouble with this drug (digoxin and hypokalaemia);
 4. `monitoring.instruction`          -- the sentence instructs to monitor;
-5. negation                           -- `not_read` (blocks `causes` only);
-6. `causes.verb`                     -- a causal or reporting verb;
-7. `not_an_effect.precondition`      -- a precondition the patient brings;
-8. `causes.adverse_reactions_section` -- the wording opens with the AE heading.
+5. negation, an animal finding, or the term's own other cause ("may result
+   from diuretic therapy") -- `not_read` (blocks every rule below it);
+6. `not_an_effect.precondition`      -- "contraindicated in ..." or "history of ..."
+   before the term: these beat a causal verb;
+7. `causes.verb`                     -- a causal or reporting verb;
+8. `not_an_effect.precondition`      -- any other precondition the patient brings;
+9. `causes.adverse_reactions_section` -- the wording opens with the AE heading.
 
 **THE SCOPE IS THE SENTENCE** (`spl_advice_scope`'s splitter, shared with the DDI
 reader). The section a wording sits in is NOT an input: a reading is stored per
@@ -71,10 +79,11 @@ _TABLE = _rx(r"^\s*<table")
 _AE_HEADING = _rx(r"^\s*(?:\d+(?:\.\d+)*\.?\s*)?adverse\s+reactions\b")
 _INTERFERES = _rx(
     r"\bfalse(?:ly)?[\s-]+(?:positive|negative|elevat\w*|increas\w*|decreas\w*|"
-    r"low\w*|high\w*|reading\w*)"
+    r"low\w*|high\w*|reading\w*|prolong\w*)"
     r"|\binterfer\w*\s+with\s+(?:\w+\s+){0,4}?(?:assays?|tests?|measurements?|"
     r"determinations?|methods?)\b"
-    r"|\bspurious\w*|\bassay\s+interference")
+    # a result that depends on the laboratory's REAGENT is about the assay (#304)
+    r"|\bspurious\w*|\bassay\s+interference|\breagents?\b")
 #: A toxicity / rhythm word: more_dangerous needs one in the sentence, or "this
 #: increases the risk of bleeding" (the drug causes bleeding) would read as a
 #: risk factor.
@@ -90,10 +99,45 @@ _RISK_FACTOR = _rx(
     r"|increased\s+by|enhanced\s+by|aggravated\s+by|in\s+patients\s+with)"
     r"[^.;]{0,60}$")
 _MONITOR = _rx(
-    r"\bmonitor\w*|\bperiodic\s+(?:determination|measurement|monitoring|assessment)s?"
+    # "well monitored studies" describes a trial, not an instruction (#304)
+    r"(?<!well )(?<!well-)\bmonitor\w*"
+    r"|\bperiodic\s+(?:determination|measurement|monitoring|assessment)s?"
     r"|\bshould\s+be\s+(?:measured|checked|determined|monitored)"
     r"|\b(?:measure|check|obtain)\s+(?:\w+\s+){0,4}?(?:levels?|counts?|"
-    r"concentrations?|electrolytes)\b")
+    r"concentrations?|electrolytes)\b"
+    r"|\bobserv\w*\s+closely\s+for|\bclosely\s+observ\w*"
+    r"|\balert\s+for\s+(?:the\s+)?signs"
+    # "change from baseline in ... measurements" reports a result, not an order
+    r"|(?<!from )\bbaseline\s+(?:[\w-]+\s+){0,5}?(?:measurements?|determinations?)\b")
+#: Wordings that name a term without claiming anything about the drug (#304).
+#: Each reads `not_read` -- declining, which keeps the reading in the read view.
+#: Before the term: a cross-reference title "(see WARNINGS: ... Hyperkalemia)",
+#: or a definition "defined as bleeding that ..." / "CTC Grades: neutropenia".
+_CROSS_REF = _rx(r"[(\[]\s*see\b[^()\[\]]*$")
+_DEFINITION = _rx(r"(?:\bdefined\s+as|\bgrades?\s*:)\s*(?:[\w-]+\s+){0,3}$")
+#: In the term's clause: an animal finding.
+_ANIMAL = _rx(r"\b(?:rats?|mice|mouse|dogs?|rabbits?|monkeys?|hamsters?|animals?)\b")
+#: After the term: the term has another cause ("Hypokalemia may result from ...").
+#: Modal or present forms only: "bleeding resulting from <this drug> overdose" is
+#: the drug's own effect.
+_OTHER_CAUSE = _rx(r"^\W*(?:\w+\W+){0,2}?(?:(?:may|can|could|might)\s+(?:result|arise)"
+                   r"|results|arises)\s+from\b")
+#: One table cell value meaning "no events": 0, 0%, 0.0, 0 (0), 0 (0%).
+_ZERO = re.compile(r"0(?:\.0+)?\s*%?(?:\s*\(\s*0(?:\.0+)?\s*%?\s*\))?")
+_TAG = re.compile(r"<[^>]*>")
+_CELL_END = re.compile(r"</t[dh]>", re.IGNORECASE)
+#: Before the term: a contraindication or a history names a condition the patient
+#: brings, even when a causal verb follows ("... at high risk of bleeding"). A
+#: REASON clause in between ("because ...", "since ... may produce", "...: fetal
+#: hemorrhage has been reported") states the drug's effect, so it stops the reach.
+_CONTRAINDICATED = _rx(
+    r"\bcontraindicated\s+(?:for\s+use\s+)?in\b"
+    r"(?:(?!\b(?:because|since|due\s+to|as\s+(?:it|this|they)|which|so\s+that)\b)"
+    r"[^.;:]){0,150}$")
+#: The term must follow "history of" within two words ("history of upper GI
+#: bleeding"); a longer gap is a new clause whose subject the history only
+#: qualifies ("history of atrial fibrillation major bleeding occurred").
+_HISTORY = _rx(r"\bhistory\s+of\s+((?:[\w-]+\s+){0,2})$")
 _NEGATED = _rx(
     r"\b(?:no|not|without|never)\b(?:\W+\w+){0,3}?\W+(?:caus\w*|induc\w*|produc\w*|"
     r"result\w*|lead\w*|associat\w*|report\w*|occur\w*|observ\w*|develop\w*|seen|"
@@ -101,7 +145,7 @@ _NEGATED = _rx(
 _CAUSES = _rx(
     r"\b(?:caus\w*|induc\w*|produc\w*|result\w*\s+in|lead\w*\s+to|led\s+to"
     r"|associated\s+with|report\w*|occur\w*|observ\w*|develop\w*|seen|experienc\w*"
-    r"|incidence|risk\s+of|cases?\s+of|episodes?\s+of"
+    r"|incidence|risk\s+(?:of|for)|cases?\s+of|episodes?\s+of"
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")
 #: Before the term, with no comma or semicolon between: a condition the patient has.
 _PRECONDITION_BEFORE = _rx(
@@ -111,10 +155,18 @@ _PRECONDITION_BEFORE = _rx(
     r"|\bcorrect(?:ed|ing)?\s+(?:any\s+)?(?:\w+\s+){0,3})$")
 _PRECONDITION_AFTER = _rx(r"^\W*(?:\w+\W+){0,4}?(?:should|must)\s+be\s+corrected")
 #: A co-administration cue: the drug or class named AFTER it is the co-medication.
+#: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
+#: II receptor antagonists"), which the class vocabulary may not hold (#304).
+_CLASS_HEAD = _rx(
+    r"[\s-]+(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
 _CO_MED_CUE = _rx(
     r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
     r"|\bpatients\s+on\b"
     r"|\b(?:co-?administ\w*|concomitant\w*|concurrent\w*)\s+(?:\w+\s+){0,2}?with\b"
+    # "concomitant use of X and Y", "co-administration of X, including ..., with Y"
+    # (#304): the subject is skipped as the label's own drug, the partner kept
+    r"|\b(?:concomitant\w*|concurrent\w*|combined)\s+use\s+of\b"
+    r"|\bco-?administration\s+of\b"
     r"|\bwhen\s+(?:given|used|administered|taken|combined)\s+with\b"
     r"|\bin\s+combination\s+with\b")
 
@@ -141,9 +193,16 @@ def read_role(text: str, scope: tuple[int, int],
     """`(role_read, role_rule)` for the term at `span` in the sentence `scope`."""
     (s0, s1), (start, end) = scope, span
     sentence, before, after = text[s0:s1], text[s0:start], text[end:s1]
+    # The term's CLAUSE: the splitter keeps ";" inside a sentence, and an animal or
+    # a reagent in another clause says nothing about this term.
+    clause = before.rsplit(";", 1)[-1] + text[start:end] + after.split(";", 1)[0]
+    if _CROSS_REF.search(before) or _DEFINITION.search(before):
+        return "not_read", None
     if _TABLE.search(text):
+        if _zero_row(text, end):
+            return "not_read", None
         return "causes", "causes.adverse_reactions_table"
-    if _INTERFERES.search(sentence):
+    if _INTERFERES.search(clause):
         return "interferes", "interferes.assay"
     if _TOXICITY.search(sentence):
         if _PREDISPOSES.search(after):
@@ -152,8 +211,15 @@ def read_role(text: str, scope: tuple[int, int],
             return "more_dangerous", "more_dangerous.risk_factor"
     if _MONITOR.search(sentence):
         return "monitoring", "monitoring.instruction"
-    if _NEGATED.search(sentence):
+    if (_NEGATED.search(sentence) or _ANIMAL.search(clause)
+            or _OTHER_CAUSE.search(after)):
         return "not_read", None
+    history = _HISTORY.search(before)
+    # A causal verb INSIDE the history gap ("history of ulcers may develop
+    # bleeding") makes the term a claim again, so the gap must hold none.
+    if _CONTRAINDICATED.search(before) or (
+            history and not _CAUSES.search(history.group(1))):
+        return "not_an_effect", "not_an_effect.precondition"
     if _CAUSES.search(sentence):
         return "causes", "causes.verb"
     if _PRECONDITION_BEFORE.search(before) or _PRECONDITION_AFTER.search(after):
@@ -163,27 +229,57 @@ def read_role(text: str, scope: tuple[int, int],
     return "not_read", None
 
 
-def _co_medication(text, scope, occurrences, class_occurrences, own_moieties):
-    """`(moiety_uuid, class_uuid)` of the first drug, else class, named after a cue.
+def _zero_row(text: str, end: int) -> bool:
+    """True when the table row holding the term at `end` reports only zeros.
+
+    The cells AFTER the term's own cell (a `<td>` or a `<th>`), up to the row end,
+    tags stripped: a row "Bleeding in a critical organ | 0 | 0 | (blank)" says the
+    effect was NOT seen in any arm (#304, dabigatran). A row with no values at all
+    is not zero.
+    """
+    row_end = text.find("</tr>", end)
+    row = text[end:row_end if row_end >= 0 else len(text)]
+    values = [v for v in (_TAG.sub(" ", c).strip() for c in _CELL_END.split(row)[1:])
+              if v]
+    return bool(values) and all(_ZERO.fullmatch(v) for v in values)
+
+
+def _co_medication(text, scope, occurrences, class_occurrences, own_moieties,
+                   term_spans):
+    """`(moiety_uuid, class_uuid)` of the first drug or class named after a cue.
 
     Only the span between the first cue and the sentence end is searched, so the
     label's own drug named as the sentence's subject ("Lisinopril may cause ...")
-    is never taken. An AMBIGUOUS span is skipped (the matcher's rule: ambiguity
-    is unresolved, never "pick the first"), and so is the label's own drug.
+    is never taken. Skipped, in that span: an AMBIGUOUS name (the matcher's rule:
+    ambiguity is unresolved, never "pick the first"); the label's own drug; a
+    drug inside a lab term ("serum potassium" is the analyte); and a drug inside
+    a class name ("angiotensin II receptor antagonist" is the class). Of what is
+    left the EARLIEST wins, drug or class (#304: drugs-first took a drug named
+    after the class the sentence led with).
     """
     s0, s1 = scope
     cue = _CO_MED_CUE.search(text, s0, s1)
     if cue is None:
         return None, None
     after = cue.end()
-    for o in occurrences:
-        if (after <= o.char_start < s1 and not o.ambiguous
-                and o.moiety_uuid not in own_moieties):
-            return o.moiety_uuid, None
-    for o in class_occurrences:
-        if after <= o.char_start < s1 and not o.ambiguous:
-            return None, o.class_uuid
-    return None, None
+    classes = [o for o in class_occurrences
+               if after <= o.char_start < s1 and not o.ambiguous]
+
+    def inside(o, spans):
+        return any(a <= o.char_start and o.char_end <= b for a, b in spans)
+
+    class_spans = [(c.char_start, c.char_end) for c in classes]
+    drugs = [o for o in occurrences
+             if after <= o.char_start < s1 and not o.ambiguous
+             and o.moiety_uuid not in own_moieties
+             and not inside(o, term_spans) and not inside(o, class_spans)
+             and not _CLASS_HEAD.match(text, o.char_end)]
+    first = min(drugs + classes, key=lambda o: o.char_start, default=None)
+    if first is None:
+        return None, None
+    if isinstance(first, spl_match.ClassOccurrence):
+        return None, first.class_uuid
+    return first.moiety_uuid, None
 
 
 def read_wording(
@@ -205,8 +301,14 @@ def read_wording(
     if not terms:
         return []
     _, starts = scope_index(text)
-    drugs = classes = ()
-    if vocab is not None and _CO_MED_CUE.search(text):
+    term_spans = [(start, end) for start, end, _ in terms]
+    drugs: tuple[spl_match.Occurrence, ...] = ()
+    classes: tuple[spl_match.ClassOccurrence, ...] = ()
+    # No co-medication is read from a TABLE (#304): a drug named in one is another
+    # table's regimen or the subject itself more often than a partner (5 of 11
+    # wrong, 1 right).
+    if (vocab is not None and _CO_MED_CUE.search(text)
+            and not _TABLE.search(text)):
         drugs = spl_match.moiety_occurrences(spl_match.find_matches(text, vocab))
         if class_vocab is not None:
             classes = spl_match.class_occurrences(
@@ -215,7 +317,8 @@ def read_wording(
     for start, end, term in terms:
         scope = span_from(starts, len(text), start)
         role, rule = read_role(text, scope, (start, end))
-        moiety, klass = _co_medication(text, scope, drugs, classes, own_moieties)
+        moiety, klass = _co_medication(text, scope, drugs, classes, own_moieties,
+                                       term_spans)
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
             direction_read=directions[term], role_read=role, role_rule=rule,
