@@ -115,6 +115,7 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
         let kind = match row.kind.as_str() {
             "interaction_rule" => ReviewKind::InteractionRule,
             "condition_contradiction" => ReviewKind::ConditionContradiction,
+            "lab_effect" => ReviewKind::LabEffect,
             value => return Err(AppError::internal(format!("unknown pending kind {value}"))),
         };
         Ok(Self {

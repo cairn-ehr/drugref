@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{validate_text, ReviewKind, ValidationError};
+use crate::{validate_text, LabEffectTarget, ReviewKind, ValidationError};
 
 const OPTIONAL_TEXT_MIN_LENGTH: usize = 0;
 const REQUIRED_TEXT_MIN_LENGTH: usize = 1;
@@ -191,6 +191,7 @@ pub(crate) fn validated_target_key(
         ReviewKind::ConditionContradiction => {
             value.starts_with("MOIETY:") && value.contains("/CONDITION:")
         }
+        ReviewKind::LabEffect => LabEffectTarget::parse_target_key(value).is_ok(),
     };
     if value.is_empty() || value.chars().count() > TARGET_KEY_MAX_LENGTH || !shape_is_valid {
         return Err(ValidationError(

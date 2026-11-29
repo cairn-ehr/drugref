@@ -277,7 +277,7 @@ fn page_count(total_items: i64, page_size: u16) -> u32 {
 fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
     let kind = parse_kind(required(row.kind, "kind")?.as_str())?;
     let subject_uuid = required(row.subject_uuid, "subject UUID")?;
-    let object_uuid = required(row.object_uuid, "object UUID")?;
+    let object_uuid = row.object_uuid;
     let subject_name = required(row.subject_name, "subject name")?;
     let object_name = required(row.object_name, "object name")?;
     let relationships = required(row.relationships, "relationships")?;
@@ -287,9 +287,10 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
 
     let (id, target_key, question, provenance) = match kind {
         ReviewKind::InteractionRule => {
-            let relationship = relationships.first().ok_or_else(|| {
-                AppError::internal("interaction queue row has no relationship")
-            })?;
+            let object_uuid = required(object_uuid, "object UUID")?;
+            let relationship = relationships
+                .first()
+                .ok_or_else(|| AppError::internal("interaction queue row has no relationship"))?;
             (
                 format!("interaction-{subject_uuid}-{object_uuid}-{relationship}"),
                 format!(
@@ -303,7 +304,9 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
                 ),
             )
         }
-        ReviewKind::ConditionContradiction => (
+        ReviewKind::ConditionContradiction => {
+            let object_uuid = required(object_uuid, "object UUID")?;
+            (
             format!("condition-{subject_uuid}-{object_uuid}"),
             format!("MOIETY:{subject_uuid}/CONDITION:{object_uuid}"),
             format!(
@@ -311,7 +314,14 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
             ),
             "The same stable drug-condition pair is reached by indication and contraindication projections."
                 .into(),
-        ),
+        )
+        }
+        // Task 2 adds the queue SQL that produces these rows.
+        ReviewKind::LabEffect => {
+            return Err(AppError::internal(
+                "lab-effect queue rows are not produced by the queue query yet",
+            ))
+        }
     };
 
     Ok(ReviewQueueItem {
@@ -320,6 +330,7 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
         kind,
         subject_uuid,
         object_uuid,
+        object_code: None,
         subject_name,
         object_name,
         relationships,
@@ -336,6 +347,7 @@ fn parse_kind(value: &str) -> Result<ReviewKind, AppError> {
     match value {
         "interaction_rule" => Ok(ReviewKind::InteractionRule),
         "condition_contradiction" => Ok(ReviewKind::ConditionContradiction),
+        "lab_effect" => Ok(ReviewKind::LabEffect),
         value => Err(AppError::internal(format!(
             "unknown review queue kind {value}"
         ))),

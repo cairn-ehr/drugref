@@ -152,6 +152,7 @@ fn gap_kind(kind: ReviewKind) -> &'static str {
     match kind {
         ReviewKind::InteractionRule => "uncurated_interaction_rule",
         ReviewKind::ConditionContradiction => "uncurated_condition_contradiction",
+        ReviewKind::LabEffect => "unconfirmed_label_lab_effect",
     }
 }
 

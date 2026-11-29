@@ -11,7 +11,7 @@ use crate::{
         DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT, GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS,
     },
     records::validated_target_key,
-    ReviewKind, ValidationError,
+    LabEffectRecord, ReviewDecisionRecord, ReviewKind, ValidationError,
 };
 
 const ED25519_PUBLIC_KEY_HEX_LENGTH: usize = 64;
@@ -57,6 +57,43 @@ pub const CURATED_CONDITION_V1_FIELDS: [&str; 14] = [
     "signer_key_fingerprint",
     "signed_at",
 ];
+
+/// Frozen field order for a version-one curated lab-effect signature; the Python
+/// reference is `CURATED_LAB_EFFECT_V1` in `src/drugref/signing_contexts.py`.
+pub const CURATED_LAB_EFFECT_V1_FIELDS: [&str; 22] = [
+    "subject_class_uuid",
+    "subject_moiety_uuid",
+    "analyte_code",
+    "direction",
+    "role",
+    "co_medication_moiety_uuid",
+    "co_medication_class_uuid",
+    "subject_kind",
+    "subject_uuid",
+    "co_medication_kind",
+    "co_medication_uuid",
+    "verdict",
+    "onset_min_days",
+    "onset_max_days",
+    "method",
+    "question_uuid",
+    "source",
+    "reviewed_by",
+    "reviewed_against",
+    "reviewed_at",
+    "signer_key_fingerprint",
+    "signed_at",
+];
+
+/// The record returned after a signature, whichever kind of ruling it covered.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum SignedRevisionRecord {
+    /// An interaction or condition decision history.
+    Decision(ReviewDecisionRecord),
+    /// A lab-effect ruling history.
+    LabEffect(LabEffectRecord),
+}
 
 /// Raw public key sent from the native device for authenticated enrolment.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -242,6 +279,9 @@ impl ReviewSignatureChallenge {
                 CURATED_INTERACTION_V1_FIELDS.as_slice()
             }
             ("curated_condition", "curated_condition/v1") => CURATED_CONDITION_V1_FIELDS.as_slice(),
+            ("curated_lab_effect", "curated_lab_effect/v1") => {
+                CURATED_LAB_EFFECT_V1_FIELDS.as_slice()
+            }
             (DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT) => {
                 GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS.as_slice()
             }
@@ -416,6 +456,27 @@ mod tests {
             String::from_utf8(payload).expect("UTF-8 vector"),
             "drugref-sig-v1\ncurated_interaction/v1\n2\n9:mechanism:S:18:line one:\nline two\n10:management:N:0:\n"
         );
+    }
+
+    /// Keep the Rust field list identical to the Python reference vector.
+    #[test]
+    fn lab_effect_field_list_matches_the_published_vector() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/signing_vectors.json"))
+                .expect("signing vectors");
+        let case = fixture["cases"]
+            .as_array()
+            .expect("cases")
+            .iter()
+            .find(|case| case["context"] == "curated_lab_effect/v1")
+            .expect("lab-effect vector");
+        let names: Vec<&str> = case["fields"]
+            .as_array()
+            .expect("fields")
+            .iter()
+            .map(|pair| pair[0].as_str().expect("field name"))
+            .collect();
+        assert_eq!(names, super::CURATED_LAB_EFFECT_V1_FIELDS);
     }
 
     /// Refuse a challenge whose server-supplied field order has drifted.

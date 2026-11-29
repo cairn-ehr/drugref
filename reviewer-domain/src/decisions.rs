@@ -228,6 +228,8 @@ fn validate_decision_kind(
                 | ReviewDecision::ContextDependent
                 | ReviewDecision::Spurious
         ),
+        // Lab effects carry their own verdict vocabulary and endpoint.
+        ReviewKind::LabEffect => false,
     };
     valid.then_some(()).ok_or_else(|| {
         ValidationError("decision does not belong to the selected review kind".into())

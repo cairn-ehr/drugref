@@ -463,6 +463,7 @@ fn validate_challenge_binding(
     let expected_kind = match query.kind {
         reviewer_domain::ReviewKind::InteractionRule => "curated_interaction",
         reviewer_domain::ReviewKind::ConditionContradiction => "curated_condition",
+        reviewer_domain::ReviewKind::LabEffect => "curated_lab_effect",
     };
     if challenge.target_kind != expected_kind || challenge.target_id != query.revision_id {
         return Err("review service returned a signing challenge for another revision".into());
@@ -662,6 +663,44 @@ mod tests {
             signed_at: "2026-08-18T00:00:00.000000Z".into(),
         };
         assert!(validate_challenge_binding(&query, &challenge).is_err());
+    }
+
+    /// Bind a lab-effect query to a lab-effect challenge and to no other kind.
+    #[test]
+    fn challenge_binding_maps_lab_effect_to_its_own_target_kind() {
+        let query = ReviewSignatureQuery {
+            kind: ReviewKind::LabEffect,
+            target_key: "LABEFFECT:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:inr".into(),
+            revision_id: 7,
+            key_fingerprint: "a".repeat(64),
+        };
+        let challenge = |kind: &str, context: &str| ReviewSignatureChallenge {
+            target_kind: kind.into(),
+            target_id: 7,
+            payload_context: context.into(),
+            fields: vec![
+                CanonicalField {
+                    name: "signer_key_fingerprint".into(),
+                    value: Some("a".repeat(64)),
+                },
+                CanonicalField {
+                    name: "signed_at".into(),
+                    value: Some("2026-08-18T00:00:00.000000Z".into()),
+                },
+            ],
+            payload_digest: encode_hex(&[0; 32]),
+            signed_at: "2026-08-18T00:00:00.000000Z".into(),
+        };
+        assert!(validate_challenge_binding(
+            &query,
+            &challenge("curated_lab_effect", "curated_lab_effect/v1")
+        )
+        .is_ok());
+        assert!(validate_challenge_binding(
+            &query,
+            &challenge("curated_interaction", "curated_interaction/v1")
+        )
+        .is_err());
     }
 
     /// Show every already-validated field without returning the canonical byte buffer.

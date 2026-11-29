@@ -8,6 +8,7 @@ mod accounts;
 mod ack_signing;
 mod decisions;
 mod departures;
+mod lab_effects;
 mod records;
 mod signing;
 mod trust;
@@ -31,6 +32,11 @@ pub use departures::{
     closes_per_leaver, AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver,
     GradedPairDeparture, RuleGrain,
 };
+pub use lab_effects::{
+    CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectEvidence,
+    LabEffectReading, LabEffectRecord, LabEffectRole, LabEffectRuling, LabEffectTarget,
+    LabEffectVerdict,
+};
 pub use records::{
     CreateAnnotationRequest, CreateEvidenceReferenceRequest, EvidenceReference,
     EvidenceReferenceScheme, ReviewAnnotation, ReviewRecord, ReviewRecordQuery,
@@ -39,8 +45,9 @@ pub use signing::{
     canonical_payload, validate_signing_passphrase, CanonicalField, DeviceSigningStatus,
     EnrolSigningKeyRequest, PendingReviewSignature, PendingSignatureReason,
     ReplaceSigningKeyRequest, ReviewSignatureChallenge, ReviewSignaturePreview,
-    ReviewSignatureQuery, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
-    SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
+    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement, SigningKeyStatus,
+    SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
+    CURATED_INTERACTION_V1_FIELDS, CURATED_LAB_EFFECT_V1_FIELDS,
 };
 pub use trust::{
     validate_signing_key_fingerprint, AdministerSigningKeyRequest, AdministrativeSigningKeyStatus,
@@ -74,6 +81,8 @@ pub enum ReviewKind {
     InteractionRule,
     /// One drug-condition pair reached by contradictory source projections.
     ConditionContradiction,
+    /// One drug-and-analyte lab-effect claim read from labels, awaiting a ruling.
+    LabEffect,
 }
 
 impl ReviewKind {
@@ -82,6 +91,7 @@ impl ReviewKind {
         match self {
             Self::InteractionRule => "interaction_rule",
             Self::ConditionContradiction => "condition_contradiction",
+            Self::LabEffect => "lab_effect",
         }
     }
 }
@@ -209,8 +219,10 @@ pub struct ReviewQueueItem {
     pub kind: ReviewKind,
     /// Stable Drugref UUID for the subject moiety.
     pub subject_uuid: Uuid,
-    /// Stable Drugref UUID for the object class or condition.
-    pub object_uuid: Uuid,
+    /// Stable Drugref UUID for the object class or condition; `None` for lab effects.
+    pub object_uuid: Option<Uuid>,
+    /// Analyte code for lab effects; `None` for every other kind.
+    pub object_code: Option<String>,
     /// Human-readable subject name.
     pub subject_name: String,
     /// Human-readable class or condition name.
