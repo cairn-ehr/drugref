@@ -191,6 +191,8 @@ pub struct ReviewQueueSummary {
     pub interaction_rules: i64,
     /// Number of drug-condition pairs with contradictory projections.
     pub condition_contradictions: i64,
+    /// Number of (drug, analyte) pairs with unconfirmed label lab-effect readings.
+    pub lab_effects: i64,
     /// Number of concrete DDI pairs expanded from curated rules.
     pub reviewed_pairs: i64,
 }

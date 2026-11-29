@@ -8,176 +8,11 @@ use reviewer_domain::{
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
+use crate::queue_sql::REVIEW_QUEUE_SQL;
 use crate::AppError;
 
 const EMPTY_ITEM_COUNT: i64 = 0;
 const PARTIAL_PAGE_INCREMENT: i64 = 1;
-
-/// Materialised queue projection shared by totals, filters, and the requested page.
-///
-/// Both queue views are candidate projections. This query enriches them with the
-/// source/release rows that produced each candidate, then materialises the union once
-/// so the page, totals and available filters describe one database snapshot.
-const REVIEW_QUEUE_SQL: &str = r#"
-WITH interaction_items AS (
-    SELECT 'interaction_rule'::text AS kind,
-           rr.subject_moiety_uuid AS subject_uuid,
-           rr.object_class_uuid AS object_uuid,
-           sm.display_name AS subject_name,
-           sc.class_name AS object_name,
-           ARRAY[rr.relationship]::text[] AS relationships,
-           array_agg(DISTINCT rr.source ORDER BY rr.source) AS candidate_sources,
-           array_agg(DISTINCT r.upstream_release ORDER BY r.upstream_release) AS upstream_releases,
-           max(CASE
-                 WHEN rr.expands_descendants
-                  AND coalesce(policy.decision, 'allow') <> 'deny'
-                 THEN rr.subtree_partner_count
-                 ELSE rr.direct_partner_count
-               END)::bigint AS impact_count
-    -- ci_rule_partner_reach is the one database definition of a rule's direct and
-    -- subtree reach. Reading those counts avoids expanding every candidate pair just
-    -- to count it again for the queue; the authoritative gap view uses the same
-    -- policy choice by counting the pair-level ddi_candidate_pair projection.
-    FROM drugref.ci_rule_partner_reach rr
-    JOIN drugref.substance_moiety sm
-      ON sm.moiety_uuid = rr.subject_moiety_uuid
-    JOIN drugref.substance_class sc
-      ON sc.class_uuid = rr.object_class_uuid
-    JOIN drugref.ingest_run r ON r.ingest_run_id = rr.ingest_run
-    LEFT JOIN drugref.class_expansion_policy_current policy
-      ON policy.source = sc.source
-     AND policy.source_code = sc.source_code
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM drugref.curated_interaction curated
-        WHERE curated.subject_moiety_uuid = rr.subject_moiety_uuid
-          AND curated.object_class_uuid = rr.object_class_uuid
-          AND curated.relationship = rr.relationship
-          AND curated.superseded_by IS NULL
-    )
-    GROUP BY rr.subject_moiety_uuid, rr.object_class_uuid, sm.display_name,
-             sc.class_name, rr.relationship
-    -- A rule reaching no partner belongs to the separate population/dead-policy
-    -- queues, exactly as gap_uncurated_interaction_rule specifies.
-    HAVING max(CASE
-                 WHEN rr.expands_descendants
-                  AND coalesce(policy.decision, 'allow') <> 'deny'
-                 THEN rr.subtree_partner_count
-                 ELSE rr.direct_partner_count
-               END) > 0
-),
-condition_provenance AS (
-    SELECT subject_moiety_uuid AS subject_uuid,
-           object_condition_uuid AS object_uuid,
-           relationship, source, ingest_run
-    FROM drugref.moiety_condition_contraindication
-    UNION ALL
-    SELECT subject_moiety_uuid, object_condition_uuid, relationship, source, ingest_run
-    FROM drugref.moiety_condition_indication
-),
-condition_items AS (
-    SELECT 'condition_contradiction'::text AS kind,
-           g.subject_moiety AS subject_uuid,
-           g.object_condition AS object_uuid,
-           g.display_name AS subject_name,
-           g.condition_name AS object_name,
-           array_agg(DISTINCT p.relationship ORDER BY p.relationship) AS relationships,
-           array_agg(DISTINCT p.source ORDER BY p.source) AS candidate_sources,
-           array_agg(DISTINCT r.upstream_release ORDER BY r.upstream_release) AS upstream_releases,
-           1::bigint AS impact_count -- one stable drug-condition pair
-    FROM drugref.gap_uncurated_condition_contradiction g
-    JOIN condition_provenance p
-      ON p.subject_uuid = g.subject_moiety
-     AND p.object_uuid = g.object_condition
-    JOIN drugref.ingest_run r ON r.ingest_run_id = p.ingest_run
-    GROUP BY g.subject_moiety, g.object_condition, g.display_name, g.condition_name
-),
-reviewed_pair_count AS MATERIALIZED (
-    -- Preserve curated_ddi_pair's row count without expanding its pair-level UNION.
-    -- Both reach views count the exact effective pairs for one candidate-source rule;
-    -- joining only live, applying judgements reproduces the two read-path grains.
-    SELECT coalesce(sum(pair_count), 0)::bigint AS reviewed_pairs
-    FROM (
-        SELECT sum(CASE
-                     WHEN rr.expands_descendants
-                      AND coalesce(policy.decision, 'allow') <> 'deny'
-                     THEN rr.subtree_partner_count
-                     ELSE rr.direct_partner_count
-                   END)::bigint AS pair_count
-        FROM drugref.ci_rule_partner_reach rr
-        JOIN drugref.substance_class sc
-          ON sc.class_uuid = rr.object_class_uuid
-        LEFT JOIN drugref.class_expansion_policy_current policy
-          ON policy.source = sc.source
-         AND policy.source_code = sc.source_code
-        JOIN drugref.curated_interaction curated
-          ON curated.subject_moiety_uuid = rr.subject_moiety_uuid
-         AND curated.object_class_uuid = rr.object_class_uuid
-         AND curated.relationship = rr.relationship
-         AND curated.superseded_by IS NULL
-         AND curated.applies
-
-        UNION ALL
-
-        SELECT sum(reach.max_pair_count)::bigint AS pair_count
-        FROM drugref.class_pair_rule_reach reach
-        JOIN drugref.curated_class_interaction curated
-          ON curated.subject_class_uuid = reach.subject_class_uuid
-         AND curated.object_class_uuid = reach.object_class_uuid
-         AND curated.relationship = reach.relationship
-         AND curated.superseded_by IS NULL
-         AND curated.applies
-    ) pair_counts
-),
-base AS MATERIALIZED (
-    SELECT * FROM interaction_items
-    UNION ALL
-    SELECT * FROM condition_items
-),
-filtered AS (
-    SELECT *
-    FROM base
-    WHERE ($1::text IS NULL OR kind = $1)
-      AND ($2::text IS NULL OR $2 = ANY(candidate_sources))
-      AND ($3::text IS NULL OR $3 = ANY(relationships))
-      AND ($4::text IS NULL OR strpos(
-            lower(subject_name || ' ' || object_name || ' ' || array_to_string(relationships, ' ')),
-            lower($4)
-          ) > 0)
-),
-metadata AS (
-    SELECT transaction_timestamp() AS generated_at,
-           count(*) FILTER (WHERE kind = 'interaction_rule')::bigint AS interaction_rules,
-           count(*) FILTER (WHERE kind = 'condition_contradiction')::bigint AS condition_contradictions,
-           (SELECT reviewed_pairs FROM reviewed_pair_count) AS reviewed_pairs,
-           coalesce(array_agg(DISTINCT kind ORDER BY kind), ARRAY[]::text[]) AS kinds,
-           coalesce((
-               SELECT array_agg(DISTINCT source ORDER BY source)
-               FROM base b CROSS JOIN LATERAL unnest(b.candidate_sources) AS source
-           ), ARRAY[]::text[]) AS sources,
-           coalesce((
-               SELECT array_agg(DISTINCT relationship ORDER BY relationship)
-               FROM base b CROSS JOIN LATERAL unnest(b.relationships) AS relationship
-           ), ARRAY[]::text[]) AS filter_relationships,
-           (SELECT count(*)::bigint FROM filtered) AS total_items
-    FROM base
-),
-page_rows AS (
-    SELECT *
-    FROM filtered
-    ORDER BY impact_count DESC, lower(subject_name), lower(object_name),
-             subject_uuid, object_uuid, relationships
-    LIMIT $5 OFFSET $6
-)
-SELECT m.generated_at, m.interaction_rules, m.condition_contradictions,
-       m.reviewed_pairs, m.kinds, m.sources, m.filter_relationships, m.total_items,
-       p.kind, p.subject_uuid, p.object_uuid, p.subject_name, p.object_name,
-       p.relationships, p.candidate_sources, p.upstream_releases, p.impact_count
-FROM metadata m
-LEFT JOIN page_rows p ON true
-ORDER BY p.impact_count DESC NULLS LAST, lower(p.subject_name), lower(p.object_name),
-         p.subject_uuid, p.object_uuid, p.relationships
-"#;
 
 /// One denormalised SQL result row containing snapshot metadata and an optional item.
 #[derive(Clone, FromRow)]
@@ -185,6 +20,7 @@ struct QueueRow {
     generated_at: DateTime<Utc>,
     interaction_rules: i64,
     condition_contradictions: i64,
+    lab_effects: i64,
     reviewed_pairs: i64,
     kinds: Vec<String>,
     sources: Vec<String>,
@@ -193,6 +29,7 @@ struct QueueRow {
     kind: Option<String>,
     subject_uuid: Option<Uuid>,
     object_uuid: Option<Uuid>,
+    object_code: Option<String>,
     subject_name: Option<String>,
     object_name: Option<String>,
     relationships: Option<Vec<String>>,
@@ -248,6 +85,7 @@ fn build_page(
         summary: ReviewQueueSummary {
             interaction_rules: first.interaction_rules,
             condition_contradictions: first.condition_contradictions,
+            lab_effects: first.lab_effects,
             reviewed_pairs: first.reviewed_pairs,
         },
         filters,
@@ -278,6 +116,7 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
     let kind = parse_kind(required(row.kind, "kind")?.as_str())?;
     let subject_uuid = required(row.subject_uuid, "subject UUID")?;
     let object_uuid = row.object_uuid;
+    let object_code = row.object_code;
     let subject_name = required(row.subject_name, "subject name")?;
     let object_name = required(row.object_name, "object name")?;
     let relationships = required(row.relationships, "relationships")?;
@@ -316,11 +155,18 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
                 .into(),
         )
         }
-        // Task 2 adds the queue SQL that produces these rows.
         ReviewKind::LabEffect => {
-            return Err(AppError::internal(
-                "lab-effect queue rows are not produced by the queue query yet",
-            ))
+            let code = required(object_code.clone(), "object code")?;
+            (
+                format!("lab-effect-{subject_uuid}-{code}"),
+                format!("LABEFFECT:{subject_uuid}:{code}"),
+                format!(
+                    "Do {subject_name}'s labels state an effect on {object_name}, and in which role?"
+                ),
+                format!(
+                    "Machine-read from {impact_count} openFDA label(s); not confirmed."
+                ),
+            )
         }
     };
 
@@ -330,7 +176,7 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
         kind,
         subject_uuid,
         object_uuid,
-        object_code: None,
+        object_code,
         subject_name,
         object_name,
         relationships,
@@ -378,6 +224,10 @@ mod tests {
         assert_eq!(
             parse_kind("condition_contradiction").expect("condition kind"),
             ReviewKind::ConditionContradiction
+        );
+        assert_eq!(
+            parse_kind("lab_effect").expect("lab kind"),
+            ReviewKind::LabEffect
         );
         assert!(parse_kind("future_kind").is_err());
     }
@@ -471,5 +321,47 @@ mod tests {
             .items
             .iter()
             .all(|item| item.kind == ReviewKind::ConditionContradiction));
+    }
+
+    /// The lab-effect worklist surfaces as one queue row per (drug, analyte) pair, with
+    /// the analyte as a code (not a UUID) and the roles read from the open statements.
+    #[tokio::test]
+    #[ignore = "requires a migrated Drugref PostgreSQL database"]
+    async fn live_lab_effect_queue_rows() {
+        let database_url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
+            .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .expect("review queue test database");
+        let seed = crate::live_lab_seed::seed_lab_effect_pair(&pool, "potassium").await;
+        let query = ReviewQueueQuery {
+            kind: Some(ReviewKind::LabEffect),
+            search: Some(seed.drug_name.clone()),
+            ..Default::default()
+        }
+        .validate()
+        .expect("lab-effect query");
+        let page = load(&pool, &query).await.expect("lab-effect queue");
+
+        assert_eq!(page.items.len(), 1);
+        let item = &page.items[0];
+        assert_eq!(item.target_key, seed.target_key);
+        assert_eq!(item.subject_uuid, seed.moiety_uuid);
+        assert_eq!(item.object_uuid, None);
+        assert_eq!(item.object_code.as_deref(), Some("potassium"));
+        assert_eq!(item.candidate_sources, ["SPL_LAB"]);
+        assert_eq!(item.impact_count, 1);
+        for role in ["causes", "more_dangerous", "not_read"] {
+            assert!(item.relationships.iter().any(|r| r == role), "{role}");
+        }
+        let authoritative: i64 = sqlx::query_scalar(
+            "SELECT count(*)::bigint FROM drugref.gap_unconfirmed_label_lab_effect",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("authoritative lab-effect count");
+        assert_eq!(page.summary.lab_effects, authoritative);
     }
 }

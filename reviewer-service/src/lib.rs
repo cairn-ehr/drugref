@@ -19,8 +19,11 @@ mod live_ack_signing;
 #[cfg(test)]
 mod live_graded_seed;
 #[cfg(test)]
+mod live_lab_seed;
+#[cfg(test)]
 mod live_queue_seed;
 mod queue;
+mod queue_sql;
 mod records;
 mod signing;
 mod signing_routes;
