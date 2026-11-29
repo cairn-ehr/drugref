@@ -69,8 +69,17 @@
     onSigned,
   }: {
     item: ReviewRecordQuery;
-    /** The live revision to attest, or null when there is none yet. */
-    revision: { revisionId: number; signatureStatus: SignatureStatus } | null;
+    /**
+     * The live revision to attest, or null when there is none yet. An interaction or
+     * condition revision carries `decision`, a lab-effect ruling `verdict`; the
+     * confirmation heading names whichever is present.
+     */
+    revision: {
+      revisionId: number;
+      signatureStatus: SignatureStatus;
+      decision?: string;
+      verdict?: string;
+    } | null;
     onSigned: (record: SignedRevisionRecord) => void;
   } = $props();
   let status = $state<DeviceSigningStatus | null>(null);
@@ -206,9 +215,10 @@
   {#if errorMessage}<p class="form-error" role="alert">{errorMessage}</p>{/if}
   {#if successMessage}<p class="form-success" role="status">{successMessage}</p>{/if}
   {#if preview && current}
+    {@const word = current.decision ?? current.verdict}
     <form class="signature-confirmation" onsubmit={complete}>
       <p class="section-label">Confirm exact attestation</p>
-      <strong>Revision #{preview.revisionId}</strong>
+      <strong>Revision #{preview.revisionId}{word ? ` · ${word.replaceAll("_", " ")}` : ""}</strong>
       <section class="signed-content" aria-labelledby="signed-content-title">
         <div class="signed-content-head"><div><p class="section-label">Complete signed content</p><h3 id="signed-content-title">Review every value below</h3></div><span>{preview.fieldCount} fields</span></div>
         <p>These are the exact named values covered by the digest, in canonical order. Long clinical text is shown in full.</p>

@@ -84,8 +84,12 @@
   });
   let bootstrapConfirmation = $state("");
   let recordedTargets = $state<string[]>([]);
+  /** A lab-effect item kept on screen after its ruling retired it from the queue, until the reviewer moves on. */
+  let heldItem = $state<ReviewQueueItem | null>(null);
 
-  let selectedItem = $derived(workspace ? retainedQueueSelection(workspace.items, selectedId) : null);
+  let selectedItem = $derived(
+    workspace ? retainedQueueSelection(workspace.items, selectedId, heldItem) : null,
+  );
 
   onMount(startApplication);
 
@@ -187,7 +191,7 @@
       );
       if (request !== queueRequest) return;
       workspace = loaded;
-      const retained = retainedQueueSelection(loaded.items, selectedId);
+      const retained = retainedQueueSelection(loaded.items, selectedId, heldItem);
       selectedId = retained?.id ?? "";
     } catch (error) {
       if (request !== queueRequest) return;
@@ -231,6 +235,7 @@
     workspace = null;
     currentUser = null;
     selectedId = "";
+    heldItem = null;
     queueRequest += QUEUE_REQUEST_INCREMENT;
     if (searchTimer) clearTimeout(searchTimer);
     password = accountMode() === "browser-preview" ? "preview" : "";
@@ -281,11 +286,16 @@
   /** Select a queue item for inspection and append-only working history. */
   function selectQueueItem(item: ReviewQueueItem): void {
     selectedId = item.id;
+    heldItem = null;
   }
 
   /** Mark a recorded target locally and refresh the live queue that should retire it. */
   function decisionRecorded(targetKey: string): void {
     if (!recordedTargets.includes(targetKey)) recordedTargets = [...recordedTargets, targetKey];
+    // Keep the lab-effect panel (and what the ruling closed) visible if the pair leaves the queue.
+    if (selectedItem?.kind === "lab_effect" && selectedItem.targetKey === targetKey) {
+      heldItem = $state.snapshot(selectedItem);
+    }
     void refreshQueue(FIRST_QUEUE_PAGE);
   }
 </script>
@@ -396,7 +406,7 @@
               </div>
               <div class="detail-scroll">
                 <article class="question-card"><p class="section-label">Review question</p><p>{selectedItem.question}</p><div class="impact-callout"><strong>{selectedItem.impactCount}</strong><span>{selectedItem.kind === "interaction_rule" ? "candidate pairs inherit this one rule" : selectedItem.kind === "lab_effect" ? "label(s) carry this statement" : "stable pair carries contradictory projections"}</span></div></article>
-                {#key `decision-${selectedItem.id}`}{#if selectedItem.kind === "lab_effect"}<LabEffectReview item={selectedItem} onRecorded={decisionRecorded} />{:else}<ClinicalDecision item={selectedItem} onRecorded={decisionRecorded} />{/if}{/key}
+                {#key `decision-${selectedItem.id}`}{#if selectedItem.kind === "lab_effect"}<LabEffectReview item={selectedItem} reviewerName={currentUser.fullName} onRecorded={decisionRecorded} />{:else}<ClinicalDecision item={selectedItem} onRecorded={decisionRecorded} />{/if}{/key}
                 <div class="section-heading"><div><p class="section-label">Provenance</p><h3>Why this is in the queue</h3></div></div>
                 <article class="provenance-card"><div class="provenance-line"><span>Source assertion</span><strong>{selectedItem.candidateSources.join(" + ")}</strong></div><p>{selectedItem.provenance}</p><dl><div><dt>Subject UUID</dt><dd>{selectedItem.subjectUuid}</dd></div><div>{#if selectedItem.objectUuid}<dt>Object UUID</dt><dd>{selectedItem.objectUuid}</dd>{:else}<dt>Analyte code</dt><dd>{selectedItem.objectCode}</dd>{/if}</div></dl></article>
 

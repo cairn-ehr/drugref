@@ -52,6 +52,8 @@ export interface LabEffectReading {
   coMedicationName: string | null;
   /** Query directions (high / low) still unruled for this reading. */
   openDirections: string[];
+  /** The strongest label section supporting it, e.g. `warnings_and_cautions`. */
+  strongestSection: string;
   /** Rank of the best label section supporting it (lower is stronger). */
   sectionRank: number;
   /** Number of labels supporting it. */

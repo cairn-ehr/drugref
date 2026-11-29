@@ -134,21 +134,34 @@ export function rulingFormFromReading(reading: LabEffectReading): LabEffectRulin
   };
 }
 
-/** Return a usable whole-day onset, or null for an empty or non-numeric input. */
+/** Return the onset as entered, or null when the input is empty (an empty number input binds a non-number). */
 function onsetDays(value: number | null): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return typeof value === "number" && !Number.isNaN(value) ? value : null;
 }
 
 /**
- * Build the wire request, or null while role or verdict is still unchosen (submit stays
- * disabled). Method is dropped unless the role is `interferes`; the service checks the rest.
+ * Say why the onset fields cannot be sent, or null when they can. The service takes whole
+ * days (a Rust i32), so 1.5 is refused here, never rounded: rounding would record a
+ * number the reviewer did not enter.
+ */
+export function onsetProblem(form: LabEffectRulingForm): string | null {
+  const bad = [form.onsetMinDays, form.onsetMaxDays].some(
+    (value): boolean => onsetDays(value) !== null && !Number.isSafeInteger(value),
+  );
+  return bad ? "Onset must be a whole number of days." : null;
+}
+
+/**
+ * Build the wire request, or null while role or verdict is still unchosen or an onset is
+ * not a whole number (submit stays disabled). Method is dropped unless the role is
+ * `interferes`; the service checks the rest.
  */
 export function formToRequest(
   form: LabEffectRulingForm,
   targetKey: string,
   expectedRevisionId: number | null,
 ): CreateLabEffectRulingRequest | null {
-  if (form.role === null || form.verdict === null) return null;
+  if (form.role === null || form.verdict === null || onsetProblem(form) !== null) return null;
   const method = form.role === "interferes" ? form.method.trim() : "";
   return {
     targetKey,
@@ -196,6 +209,30 @@ export function liveRevisionFor(record: LabEffectRecord, key: LabEffectKey): num
   return (
     record.rulings.find((ruling): boolean => ruling.supersededBy === null && onKey(ruling, key))
       ?.revisionId ?? null
+  );
+}
+
+/**
+ * Whether a request repeats the live ruling field for field, so the service would write
+ * nothing: the Python writer's compared fields (verdict, onset, method, reviewer, release).
+ * The question is not on the wire; every GUI ruling cites the pair's one question, so a
+ * Python-written ruling without it is the only miss, and the after-submit check
+ * (`rulingOutcome` in `labEffectOutcome.ts`) stays the authority.
+ */
+export function repeatsLiveRuling(
+  request: CreateLabEffectRulingRequest,
+  live: LabEffectRuling | undefined,
+  reviewerName: string,
+  reviewedAgainst: string | null,
+): boolean {
+  return (
+    live !== undefined &&
+    live.verdict === request.verdict &&
+    live.onsetMinDays === request.onsetMinDays &&
+    live.onsetMaxDays === request.onsetMaxDays &&
+    live.method === request.method &&
+    live.reviewedBy === reviewerName &&
+    live.reviewedAgainst === (reviewedAgainst ?? live.reviewedAgainst)
   );
 }
 
@@ -276,6 +313,11 @@ export async function createLabEffectRuling(
   if (!reviewedAgainst) {
     throw new Error("this pair has no label readings left; only an existing ruling can be revised");
   }
+  // Preview stand-in for the service's idempotent step: an identical ruling writes nothing.
+  const liveRuling = record.rulings.find((ruling): boolean => ruling.revisionId === live);
+  if (repeatsLiveRuling(input, liveRuling, PREVIEW_REVIEWER, record.nextReviewedAgainst)) {
+    return structuredClone(record);
+  }
   const revisionId = nextPreviewRulingId++;
   const name = coMedicationName(record, input.coMedication);
   record.rulings = record.rulings.map((ruling) =>
@@ -291,7 +333,7 @@ export async function createLabEffectRuling(
     onsetMinDays: input.onsetMinDays,
     onsetMaxDays: input.onsetMaxDays,
     method: input.method,
-    reviewedBy: "Maya Chen",
+    reviewedBy: PREVIEW_REVIEWER,
     reviewedAgainst,
     reviewedAt: new Date().toISOString(),
     supersededBy: null,
@@ -376,6 +418,9 @@ export function previewLabEffectSignatureFields(
   return values.map(([name, value]): CanonicalField => ({ name, value }));
 }
 
+/** The browser-preview account's full name (`accounts.ts`), stored as `reviewedBy`. */
+const PREVIEW_REVIEWER = "Dr Maya Chen";
+
 /** Browser-preview moiety: spironolactone. */
 const PREVIEW_MOIETY = "8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168";
 
@@ -418,10 +463,10 @@ const previewRecords = new Map<string, LabEffectRecord>([
       nextReviewedAgainst: "openFDA SPL 2026-09-15 (preview)",
       // Seed data: the not_read reading is shown open for "high" only, as if ruling #2 had answered its "low" half.
       openReadings: [
-        { direction: "high", roleRead: "causes", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 12 },
-        { direction: "high", roleRead: "more_dangerous", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 9 },
-        { direction: "high", roleRead: "causes", coMedication: PREVIEW_ACE_CLASS, coMedicationName: "Angiotensin-converting Enzyme Inhibitors [EPC]", openDirections: ["high"], sectionRank: 7, labelCount: 4 },
-        { direction: "unspecified", roleRead: "not_read", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 5, labelCount: 2 },
+        { direction: "high", roleRead: "causes", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], strongestSection: "warnings_and_cautions", sectionRank: 2, labelCount: 12 },
+        { direction: "high", roleRead: "more_dangerous", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], strongestSection: "warnings_and_cautions", sectionRank: 2, labelCount: 9 },
+        { direction: "high", roleRead: "causes", coMedication: PREVIEW_ACE_CLASS, coMedicationName: "Angiotensin-converting Enzyme Inhibitors [EPC]", openDirections: ["high"], strongestSection: "drug_interactions", sectionRank: 7, labelCount: 4 },
+        { direction: "unspecified", roleRead: "not_read", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], strongestSection: "drug_and_or_laboratory_test_interactions", sectionRank: 5, labelCount: 2 },
       ],
       evidence: [
         previewEvidence("Spironolactone can cause hyperkalemia, which may be fatal.", "hyperkalemia", { section: "warnings_and_cautions", roleRead: "causes", roleRule: "causes.can_cause", direction: "high" }),

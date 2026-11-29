@@ -8,7 +8,6 @@
   import LabEffectRulingForm from "./LabEffectRulingForm.svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
   import {
-    coMedicationKey,
     groupEvidence,
     loadLabEffectRecord,
     onsetLabel,
@@ -17,24 +16,36 @@
     rulingGroups,
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
+  import { readingKey, rulingOutcome, type RulingOutcome } from "./lib/labEffectOutcome";
   import { signatureStatusLabel, workingRecordDate } from "./lib/presentation";
   import type {
     CoMedication,
+    CreateLabEffectRulingRequest,
     LabEffectEvidence,
     LabEffectReading,
     LabEffectRecord,
   } from "./lib/labEffectTypes";
   import type { ReviewQueueItem, SignedRevisionRecord } from "./lib/types";
 
-  let { item, onRecorded }: { item: ReviewQueueItem; onRecorded: (targetKey: string) => void } =
-    $props();
+  let {
+    item,
+    reviewerName,
+    onRecorded,
+  }: {
+    item: ReviewQueueItem;
+    /** The signed-in reviewer's full name (what the service stores as `reviewed_by`). */
+    reviewerName: string;
+    onRecorded: (targetKey: string) => void;
+  } = $props();
   let record = $state<LabEffectRecord | null>(null);
   let loading = $state(false);
   let errorMessage = $state("");
-  let notice = $state("");
+  let outcome = $state<RulingOutcome | null>(null);
   let warning = $state("");
   let form = $state<RulingForm | null>(null);
   let formReading = $state("");
+  /** The record as it was when the form opened: a reload must not re-target the open form. */
+  let formRecord = $state.raw<LabEffectRecord | null>(null);
   let mounted = true;
 
   let grouped = $derived(record ? groupEvidence(record) : null);
@@ -59,16 +70,12 @@
     }
   }
 
-  /** Identify a reading by what it claims, so the open form follows it, not a list position. */
-  function readingKey(reading: LabEffectReading): string {
-    return `${reading.direction}|${reading.roleRead}|${coMedicationKey(reading.coMedication)}`;
-  }
-
-  /** Open the one ruling form under a reading, prefilled from it. */
+  /** Open the one ruling form under a reading, prefilled from it, on a frozen copy of the record. */
   function ruleOn(reading: LabEffectReading): void {
     form = rulingFormFromReading(reading);
     formReading = readingKey(reading);
-    notice = "";
+    formRecord = $state.snapshot(record);
+    outcome = null;
     warning = "";
   }
 
@@ -76,22 +83,23 @@
   function closeForm(): void {
     form = null;
     formReading = "";
+    formRecord = null;
   }
 
-  /** Show the database's view after a ruling and let the queue refresh. */
-  function recorded(updated: LabEffectRecord): void {
+  /** Show the database's view after a ruling, say what it closed, and let the queue refresh. */
+  function recorded(updated: LabEffectRecord, request: CreateLabEffectRulingRequest): void {
     if (!mounted) return;
+    if (record) outcome = rulingOutcome(record, updated, request);
     record = updated;
     closeForm();
     warning = "";
-    notice = "Ruling recorded. The open readings below are what the database now lists as unanswered.";
     onRecorded(item.targetKey);
   }
 
   /** Another revision landed on this key first: reload, close the form, and say so. */
   function stale(message: string): void {
     closeForm();
-    notice = "";
+    outcome = null;
     void refresh().then((): void => {
       if (mounted) warning = `Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded. The record has been reloaded; check the current rulings, then open the form again. (${message})`;
     });
@@ -125,7 +133,19 @@
 <p class="counter-sign-notice" role="note"><strong>Machine-read label statements, not confirmed. No reading is not the same as no effect.</strong></p>
 {#if loading}<p class="record-status">Loading lab-effect record…</p>{/if}
 {#if errorMessage}<div class="record-error" role="alert"><span>{errorMessage}</span><button type="button" onclick={() => void refresh()}>Reload record</button></div>{/if}
-{#if notice}<p class="form-success" role="status">{notice}</p>{/if}
+{#if outcome}
+  <div class="form-success" role="status">
+    {#if outcome.unchangedRevisionId !== null}
+      <p>No change: identical to revision #{outcome.unchangedRevisionId}. Nothing was written.</p>
+    {:else}
+      <p>Ruling recorded.{outcome.closed.length === 0 ? " It closed no reading the panel listed." : " This ruling closed:"}</p>
+      {#if outcome.closed.length}
+        <ul>{#each outcome.closed as closed (readingKey(closed.reading))}<li>{label(closed.reading.direction)} · {label(closed.reading.roleRead)} · {coMedicationText(closed.reading.coMedication, closed.reading.coMedicationName)}{#if closed.partly} (for {closed.closedDirections.join(" and ")} only){/if}</li>{/each}</ul>
+      {/if}
+    {/if}
+    <p>{outcome.stillOpen ? "This pair is still open: the readings below are what the database lists as unanswered." : "No open readings remain for this pair; it has left the review queue."}</p>
+  </div>
+{/if}
 {#if warning}<p class="signature-status-warning" role="alert">{warning}</p>{/if}
 
 {#if record && grouped}
@@ -133,14 +153,14 @@
   <div class="decision-history">
     {#each record.openReadings as reading, index (readingKey(reading))}
       <article class="decision-revision lab-reading">
-        <div><strong>{label(reading.roleRead)} · {label(reading.direction)}</strong><span>{reading.labelCount} {reading.labelCount === 1 ? "label" : "labels"} · strongest section rank {reading.sectionRank}</span></div>
+        <div><strong>{label(reading.roleRead)} · {label(reading.direction)}</strong><span>{reading.labelCount} {reading.labelCount === 1 ? "label" : "labels"} · strongest in {label(reading.strongestSection)}</span></div>
         <small>{coMedicationText(reading.coMedication, reading.coMedicationName)} · open for {reading.openDirections.join(" and ")}</small>
         {#each grouped.byReading[index] as evidence, position (position)}{@render quote(evidence, false)}{/each}
         {#if grouped.byReading[index].length === 0}
           <small>{record.evidenceTruncated ? "Occurrences not shown (list truncated)." : "No quoted occurrence was returned for this reading."}</small>
         {/if}
-        {#if form && formReading === readingKey(reading)}
-          <LabEffectRulingForm {record} bind:form onRecorded={recorded} onStale={stale} onCancel={closeForm} />
+        {#if form && formRecord && formReading === readingKey(reading)}
+          <LabEffectRulingForm record={formRecord} {reviewerName} bind:form onRecorded={recorded} onStale={stale} onCancel={closeForm} />
         {:else}
           <button class="secondary-button lab-rule-button" type="button" onclick={() => ruleOn(reading)}>Rule on this reading</button>
         {/if}
@@ -169,7 +189,7 @@
   </div>
 
   {#if grouped.other.length}
-    <div class="section-heading"><div><p class="section-label">Other label occurrences</p><h3>Already answered or not an effect</h3></div><span>{grouped.other.length}</span></div>
+    <div class="section-heading"><div><p class="section-label">Other label occurrences</p><h3>Already answered, or read as not an effect</h3></div><span>{grouped.other.length}</span></div>
     <div class="lab-other-evidence">{#each grouped.other as evidence, position (position)}{@render quote(evidence, true)}{/each}</div>
   {/if}
 {/if}

@@ -86,13 +86,22 @@ export function workingRecordDate(recordedAt: string): string {
   });
 }
 
-/** Return the selected item when retained by a refreshed page, otherwise its first item. */
+/**
+ * Return the selected item when retained by a refreshed page; else `held` when it is the
+ * selection (an item kept on screen after a ruling retired it from the queue); else the
+ * page's first item.
+ */
 export function retainedQueueSelection(
   items: ReviewQueueItem[],
   selectedId: string,
+  held: ReviewQueueItem | null = null,
 ): ReviewQueueItem | null {
   const [firstItem = null] = items;
-  return items.find((item: ReviewQueueItem): boolean => item.id === selectedId) ?? firstItem;
+  return (
+    items.find((item: ReviewQueueItem): boolean => item.id === selectedId) ??
+    (held?.id === selectedId ? held : null) ??
+    firstItem
+  );
 }
 
 /** Render the enrolled signing-key count with the correct English noun. */

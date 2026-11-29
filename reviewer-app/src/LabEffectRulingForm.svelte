@@ -1,5 +1,9 @@
 <script lang="ts">
-  /** One lab-effect ruling form: edit every field, preview the exact row, then record it. */
+  /**
+   * One lab-effect ruling form: edit every field, preview the exact row, then record it.
+   * `record` is the snapshot taken when the form opened (frozen by the panel), so a reload
+   * of the panel never changes which revision this form claims to supersede.
+   */
 
   import {
     LAB_EFFECT_DIRECTIONS,
@@ -11,23 +15,29 @@
     formToRequest,
     liveRevisionFor,
     onsetLabel,
+    onsetProblem,
+    repeatsLiveRuling,
     type LabEffectRulingForm,
   } from "./lib/labEffects";
-  import type { LabEffectRecord } from "./lib/labEffectTypes";
+  import type { CreateLabEffectRulingRequest, LabEffectRecord } from "./lib/labEffectTypes";
 
   /** Words the service's 409 uses when another revision landed on this natural key first. */
   const STALE_FORM_MESSAGE = "changed since this form was loaded";
 
   let {
     record,
+    reviewerName,
     form = $bindable(),
     onRecorded,
     onStale,
     onCancel,
   }: {
+    /** The record as it was when the form opened; never the live, reloadable one. */
     record: LabEffectRecord;
+    /** The signed-in reviewer's full name, which the service stores as `reviewed_by`. */
+    reviewerName: string;
     form: LabEffectRulingForm;
-    onRecorded: (record: LabEffectRecord) => void;
+    onRecorded: (record: LabEffectRecord, request: CreateLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
     onCancel: () => void;
   } = $props();
@@ -46,6 +56,16 @@
         }),
   );
   let request = $derived(formToRequest(form, record.targetKey, expectedRevisionId));
+  let onsetHint = $derived(onsetProblem(form));
+  let repeatsLive = $derived(
+    request !== null &&
+      repeatsLiveRuling(
+        request,
+        record.rulings.find((ruling): boolean => ruling.revisionId === expectedRevisionId),
+        reviewerName,
+        record.nextReviewedAgainst,
+      ),
+  );
   let coMedicationLabel = $derived(
     choices.find((choice): boolean => coMedicationKey(choice.value) === coMedicationKey(form.coMedication))
       ?.label ?? coMedicationKey(form.coMedication),
@@ -72,7 +92,7 @@
     try {
       const updated = await createLabEffectRuling(request);
       previewing = false;
-      onRecorded(updated);
+      onRecorded(updated, request);
     } catch (error) {
       const message = String(error);
       previewing = false;
@@ -103,7 +123,7 @@
   {/if}
   {#if errorMessage}<p class="wide form-error" role="alert">{errorMessage}</p>{/if}
   <div class="wide decision-preview-actions">
-    {#if !request}<span class="lab-form-note">Choose a role and a verdict to preview.</span>{/if}
+    {#if onsetHint}<span class="lab-form-note" role="alert">{onsetHint}</span>{:else if !request}<span class="lab-form-note">Choose a role and a verdict to preview.</span>{/if}
     <button class="secondary-button" type="button" disabled={saving} onclick={onCancel}>Cancel</button>
     <button class="secondary-button" type="submit" disabled={!request || previewing || saving}>Preview ruling</button>
   </div>
@@ -118,7 +138,7 @@
     {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
     <small><b>Reviewed against</b> {record.nextReviewedAgainst ?? "the live ruling's release (this pair has no label readings left)"}</small>
     <small><b>Question</b> {record.questionUuid}</small>
-    <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
+    <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This is identical to revision #${expectedRevisionId}, so recording it writes nothing new.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
     <p><strong class="lab-preview-line">This ruling is read by consumers as soon as you submit it; signing comes after.</strong></p>
     <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>Keep editing</button><button class="primary-button primary-button--compact" type="button" disabled={saving} onclick={() => void submit()}>{saving ? "Recording…" : "Record ruling"}</button></div>
   </article>

@@ -37,7 +37,7 @@
       ],
       "impactCount": 14,
       "question": "Do spironolactone's labels state an effect on Potassium, and in which role?",
-      "provenance": "Machine-read from 14 openFDA label(s); not confirmed."
+      "provenance": "Machine-read from 14 openFDA label(s), strongest in warnings and cautions; not confirmed."
     },
     {
       "id": "interaction-e36351b9-4271638a-ci-pe",
