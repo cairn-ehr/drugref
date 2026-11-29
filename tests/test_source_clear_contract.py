@@ -89,8 +89,8 @@ EXPECTED_TABLES = {
     # label section reference the label.
     "spl_lab_evidence.LAB_TABLES": (
         spl_lab_evidence.LAB_TABLES,
-        ("spl_lab_effect_occurrence", "spl_lab_label_section", "spl_lab_label_subject",
-         "spl_lab_label", "spl_lab_wording")),
+        ("spl_lab_wording_quote", "spl_lab_effect_occurrence", "spl_lab_label_section",
+         "spl_lab_label_subject", "spl_lab_label", "spl_lab_wording")),
     "interactions.MESH_CONTRAINDICATION_TABLES": (
         interactions.MESH_CONTRAINDICATION_TABLES,
         ("moiety_condition_contraindication", "moiety_contraindication",

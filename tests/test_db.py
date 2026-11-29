@@ -409,6 +409,8 @@ def test_apply_migrations_is_idempotent(conn):
         "lab_effect_label_evidence", "lab_effect_label_statement",
         "lab_effect_open_label_statement", "lab_effect",
         "lab_effect_coverage", "gap_unconfirmed_label_lab_effect",
+        # db/094 (#294): the lab ingest's quote windows, under their own budget.
+        "spl_lab_wording_quote",
     }
 
 

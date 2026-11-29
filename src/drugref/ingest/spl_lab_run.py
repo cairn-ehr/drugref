@@ -24,9 +24,10 @@ ITS OWN SOURCE, `SPL_LAB`: rebuilding the DDI ingest (`SPL`) never deletes a lab
 reading, nor the reverse (db/091).
 
 WHAT THIS MODULE REFUSES TO DO: it reads no role and resolves no subject itself
-(`spl_lab_read.read_wording`, `spl_lab.resolve`), stores no prose and no quote
-window (quotes are the next round, under their own budget), and never retries or
-writes a partial run -- any exception once the run is open rolls back everything.
+(`spl_lab_read.read_wording`, `spl_lab.resolve`), stores no prose beyond the
+bounded quote windows `spl_lab_quote` chooses (db/094's trigger enforces their
+budget), and never retries or writes a partial run -- any exception once the run is
+open rolls back everything.
 """
 from __future__ import annotations
 
@@ -38,10 +39,11 @@ from dataclasses import dataclass, field
 
 import psycopg
 
-from drugref import provenance, questions, registry_read, spl_class_evidence
+from drugref import (provenance, questions, registry_read, spl_class_evidence,
+                     spl_evidence)
 from drugref import spl_lab_evidence as ev
-from drugref.ingest import (spl_checks, spl_lab, spl_lab_read, spl_official_names,
-                            spl_release, spl_run, spl_subject)
+from drugref.ingest import (spl_checks, spl_lab, spl_lab_quote, spl_lab_read,
+                            spl_official_names, spl_release, spl_run, spl_subject)
 from drugref.ingest.checksum import archived_checksum
 
 log = logging.getLogger(__name__)
@@ -64,13 +66,17 @@ class LabSummary:
     occurrences: int
     #: role_read -> readings (occurrence rows, per wording, not per label).
     readings_by_role: Mapping[str, int] = field(default_factory=dict)
+    #: Quote windows written, and the distinct characters they store (db/094).
+    quotes: int = 0
+    quoted_chars: int = 0
 
     def __str__(self) -> str:
         return (f"{self.labels:,} labels of {self.records_read:,} records "
                 f"(skipped {dict(self.skipped)}), {self.wordings:,} wordings, "
                 f"{self.label_sections:,} label sections; subjects "
                 f"{dict(self.labels_by_resolution)}; {self.occurrences:,} readings "
-                f"{dict(self.readings_by_role)}")
+                f"{dict(self.readings_by_role)}; {self.quotes:,} quote windows "
+                f"({self.quoted_chars:,} characters)")
 
 
 def subject_rows(
@@ -242,6 +248,9 @@ def ingest_spl_lab(
             {uuid: name for name, uuid in registry.by_name.items()}),
         progress=((lambda done, total: say(f"  {done:,}/{total:,}"))
                   if progress else None))
+    quotes = spl_lab_quote.quote_rows(
+        corpus.wordings, occurrences,
+        unquotable=spl_lab_quote.unquotable_wordings(corpus.labels))
     digest = archived_checksum(
         *spl_run.checksummed_inputs(partitions, parts, unii_names))
 
@@ -271,6 +280,9 @@ def ingest_spl_lab(
                             for section, key in label.sections),
             "spl_lab_label_section")
         put(ev.OccurrenceRow, occurrences, "spl_lab_effect_occurrence")
+        # AFTER the label sections: db/094's deferred trigger reads them at COMMIT
+        # to refuse a quote on a drug_interactions wording.
+        put(spl_evidence.QuoteRow, quotes, "spl_lab_wording_quote")
 
         # RECONCILE what landed against what was built, inside the transaction.
         stored = ev.stored_counts(conn, run_id)
@@ -284,7 +296,9 @@ def ingest_spl_lab(
             dailymed_found=len(scan.found), labels_by_resolution=dict(by_resolution),
             occurrences=len(occurrences),
             readings_by_role=dict(
-                collections.Counter(o.role_read for o in occurrences)))
+                collections.Counter(o.role_read for o in occurrences)),
+            quotes=len(quotes),
+            quoted_chars=sum(q.char_end - q.char_start for q in quotes))
         # This run feeds gap kind 21 (unconfirmed_label_lab_effect).
         questions.register_from_gaps(conn, run_id)
         provenance.finish_run(conn, run_id)
