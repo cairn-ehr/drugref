@@ -1,0 +1,462 @@
+/**
+ * Lab-effect review (#294 step 4): the native adapter, an isolated browser preview, and the
+ * pure helpers the panel's decisions rest on. The database alone decides which readings a ruling
+ * answers (`lab_effect_open_label_statement`); nothing here computes that for real data.
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  CoMedication,
+  CreateLabEffectRulingRequest,
+  LabEffectDirection,
+  LabEffectEvidence,
+  LabEffectReading,
+  LabEffectRecord,
+  LabEffectRole,
+  LabEffectRuling,
+  LabEffectVerdict,
+} from "./labEffectTypes";
+import type { CanonicalField, PendingReviewSignature, ReviewSignatureQuery } from "./types";
+
+/** Whether calls may cross the protected native trust boundary. */
+const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** The fields that say which claim a ruling answers within one (drug, analyte) pair. */
+export interface LabEffectKey {
+  /** Direction ruled on. */
+  direction: LabEffectDirection;
+  /** Role ruled on. */
+  role: LabEffectRole;
+  /** Co-medication condition ruled on. */
+  coMedication: CoMedication;
+}
+
+/** The editable ruling form. `role` and `verdict` start null so the reviewer must choose them. */
+export interface LabEffectRulingForm {
+  /** Direction ruled on. */
+  direction: LabEffectDirection;
+  /** Role ruled on; null until the reviewer picks one. */
+  role: LabEffectRole | null;
+  /** Co-medication condition ruled on. */
+  coMedication: CoMedication;
+  /** The finding; null until the reviewer picks one. */
+  verdict: LabEffectVerdict | null;
+  /** Earliest onset in days, or null when not stated. */
+  onsetMinDays: number | null;
+  /** Latest onset in days, or null when not stated. */
+  onsetMaxDays: number | null;
+  /** Assay method; sent only for an `interferes` ruling. */
+  method: string;
+}
+
+/** One option of the form's co-medication select. */
+export interface CoMedicationChoice {
+  /** Text shown to the reviewer. */
+  label: string;
+  /** Wire value sent when chosen. */
+  value: CoMedication;
+}
+
+/** A quoted label sentence split around the matched span, for highlighting. */
+export interface QuoteParts {
+  /** Text before the match. */
+  before: string;
+  /** The matched words. */
+  span: string;
+  /** Text after the match. */
+  after: string;
+}
+
+/** Evidence sorted into the open reading it supports, plus everything else. */
+export interface GroupedEvidence {
+  /** Evidence per open reading, parallel to `record.openReadings`. */
+  byReading: LabEffectEvidence[][];
+  /** Occurrences whose reading is already answered, and `not_an_effect` preconditions. */
+  other: LabEffectEvidence[];
+}
+
+/** The four roles a reading or ruling can carry, in display order. */
+export const LAB_EFFECT_ROLES: LabEffectRole[] = [
+  "causes",
+  "more_dangerous",
+  "monitoring",
+  "interferes",
+];
+
+/** The three directions, in display order. */
+export const LAB_EFFECT_DIRECTIONS: LabEffectDirection[] = ["high", "low", "unspecified"];
+
+/** The three verdicts, in display order. */
+export const LAB_EFFECT_VERDICTS: LabEffectVerdict[] = [
+  "holds",
+  "does_not_hold",
+  "cannot_establish",
+];
+
+/** Return a stable string for a co-medication, usable as a select value or list key. */
+export function coMedicationKey(coMedication: CoMedication): string {
+  return coMedication.kind === "none" ? "none" : `${coMedication.kind}:${coMedication.uuid}`;
+}
+
+/** Return whether two co-medication conditions are the same. */
+export function sameCoMedication(a: CoMedication, b: CoMedication): boolean {
+  return coMedicationKey(a) === coMedicationKey(b);
+}
+
+/** Return whether a ruling sits on the given natural key. */
+function onKey(ruling: LabEffectRuling, key: LabEffectKey): boolean {
+  return (
+    ruling.direction === key.direction &&
+    ruling.role === key.role &&
+    sameCoMedication(ruling.coMedication, key.coMedication)
+  );
+}
+
+/** Narrow a reader's role to a ruling role; `not_read` and `not_an_effect` give null. */
+function rulingRole(roleRead: string): LabEffectRole | null {
+  return LAB_EFFECT_ROLES.find((role): boolean => role === roleRead) ?? null;
+}
+
+/**
+ * Prefill a form from one open reading. Direction and co-medication are copied as read
+ * (`unspecified` stays `unspecified`); a `not_read` reading leaves `role` null, so no default
+ * can record "causes" by accident. Verdict always starts null.
+ */
+export function rulingFormFromReading(reading: LabEffectReading): LabEffectRulingForm {
+  return {
+    direction: reading.direction,
+    role: rulingRole(reading.roleRead),
+    coMedication: reading.coMedication,
+    verdict: null,
+    onsetMinDays: null,
+    onsetMaxDays: null,
+    method: "",
+  };
+}
+
+/** Return a usable whole-day onset, or null for an empty or non-numeric input. */
+function onsetDays(value: number | null): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Build the wire request, or null while role or verdict is still unchosen (submit stays
+ * disabled). Method is dropped unless the role is `interferes`; the service checks the rest.
+ */
+export function formToRequest(
+  form: LabEffectRulingForm,
+  targetKey: string,
+  expectedRevisionId: number | null,
+): CreateLabEffectRulingRequest | null {
+  if (form.role === null || form.verdict === null) return null;
+  const method = form.role === "interferes" ? form.method.trim() : "";
+  return {
+    targetKey,
+    direction: form.direction,
+    role: form.role,
+    // A plain copy: the form may be a Svelte state proxy, which cannot be cloned or stored.
+    coMedication: { ...form.coMedication },
+    verdict: form.verdict,
+    onsetMinDays: onsetDays(form.onsetMinDays),
+    onsetMaxDays: onsetDays(form.onsetMaxDays),
+    method: method || null,
+    expectedRevisionId,
+  };
+}
+
+/**
+ * Co-medication options: "none" first, then each distinct co-medication the pair's readings,
+ * evidence or rulings name. Names come from readings or rulings; evidence carries none.
+ */
+export function coMedicationChoices(record: LabEffectRecord): CoMedicationChoice[] {
+  const choices: CoMedicationChoice[] = [{ label: "None — the drug alone", value: { kind: "none" } }];
+  const seen = new Set(["none"]);
+  for (const { coMedication } of [...record.openReadings, ...record.evidence, ...record.rulings]) {
+    const key = coMedicationKey(coMedication);
+    if (seen.has(key) || coMedication.kind === "none") continue;
+    seen.add(key);
+    const name = coMedicationName(record, coMedication) ?? coMedication.uuid;
+    choices.push({ label: `With ${name} (${coMedication.kind})`, value: coMedication });
+  }
+  return choices;
+}
+
+/** The display name a reading or ruling gives a co-medication, or null if none does. */
+export function coMedicationName(record: LabEffectRecord, coMedication: CoMedication): string | null {
+  return (
+    [...record.openReadings, ...record.rulings].find(
+      (item): boolean =>
+        item.coMedicationName !== null && sameCoMedication(item.coMedication, coMedication),
+    )?.coMedicationName ?? null
+  );
+}
+
+/** The live ruling's revision id on a natural key (the form's `expectedRevisionId`), or null. */
+export function liveRevisionFor(record: LabEffectRecord, key: LabEffectKey): number | null {
+  return (
+    record.rulings.find((ruling): boolean => ruling.supersededBy === null && onKey(ruling, key))
+      ?.revisionId ?? null
+  );
+}
+
+/**
+ * Split a quote around its matched span. Offsets count characters (Unicode code points, as
+ * the ingest does), so the quote is split by code point, not by UTF-16 unit. Null when the
+ * quote or offset is missing or the span does not fit.
+ */
+export function quoteParts(evidence: LabEffectEvidence): QuoteParts | null {
+  const start = evidence.spanStartInQuote;
+  if (evidence.quoteText === null || start === null) return null;
+  const chars = Array.from(evidence.quoteText);
+  const end = start + evidence.spanLength;
+  if (start < 0 || evidence.spanLength <= 0 || end > chars.length) return null;
+  return {
+    before: chars.slice(0, start).join(""),
+    span: chars.slice(start, end).join(""),
+    after: chars.slice(end).join(""),
+  };
+}
+
+/** Sort the flat evidence list under the open reading it supports (direction, role, co-med). */
+export function groupEvidence(record: LabEffectRecord): GroupedEvidence {
+  const byReading = record.openReadings.map((): LabEffectEvidence[] => []);
+  const other: LabEffectEvidence[] = [];
+  for (const evidence of record.evidence) {
+    const index = record.openReadings.findIndex(
+      (reading): boolean =>
+        reading.direction === evidence.direction &&
+        reading.roleRead === evidence.roleRead &&
+        sameCoMedication(reading.coMedication, evidence.coMedication),
+    );
+    if (index < 0) other.push(evidence);
+    else byReading[index].push(evidence);
+  }
+  return { byReading, other };
+}
+
+/** Group rulings by natural key: each group is the live ruling first, then older revisions newest first. */
+export function rulingGroups(record: LabEffectRecord): LabEffectRuling[][] {
+  const groups = new Map<string, LabEffectRuling[]>();
+  for (const ruling of [...record.rulings].reverse()) {
+    const key = `${ruling.direction}|${ruling.role}|${coMedicationKey(ruling.coMedication)}`;
+    groups.set(key, [...(groups.get(key) ?? []), ruling]);
+  }
+  return [...groups.values()].map((group) => [
+    ...group.filter((ruling): boolean => ruling.supersededBy === null),
+    ...group.filter((ruling): boolean => ruling.supersededBy !== null),
+  ]);
+}
+
+/** Render an onset range in words, or say none was stated. */
+export function onsetLabel(min: number | null, max: number | null): string {
+  if (min === null && max === null) return "not stated";
+  if (min === null) return `up to ${max} days`;
+  return max === null ? `from ${min} days` : `${min}–${max} days`;
+}
+
+/** Load one pair's open readings, quoted evidence and rulings. */
+export async function loadLabEffectRecord(targetKey: string): Promise<LabEffectRecord> {
+  if (isTauri) return invoke<LabEffectRecord>("load_lab_effect_record", { targetKey });
+  return structuredClone(previewRecord(targetKey));
+}
+
+/** Record one ruling; the service refuses it (409) if the natural key changed since loading. */
+export async function createLabEffectRuling(
+  input: CreateLabEffectRulingRequest,
+): Promise<LabEffectRecord> {
+  if (isTauri) return invoke<LabEffectRecord>("create_lab_effect_ruling", { input });
+  const record = previewRecord(input.targetKey);
+  const live = liveRevisionFor(record, input);
+  if (live !== input.expectedRevisionId) {
+    throw new Error("this ruling changed since this form was loaded; reload the record");
+  }
+  const reviewedAgainst =
+    record.nextReviewedAgainst ??
+    record.rulings.find((ruling): boolean => ruling.revisionId === live)?.reviewedAgainst;
+  if (!reviewedAgainst) {
+    throw new Error("this pair has no label readings left; only an existing ruling can be revised");
+  }
+  const revisionId = nextPreviewRulingId++;
+  const name = coMedicationName(record, input.coMedication);
+  record.rulings = record.rulings.map((ruling) =>
+    ruling.revisionId === live ? { ...ruling, supersededBy: revisionId } : ruling,
+  );
+  record.rulings.push({
+    revisionId,
+    direction: input.direction,
+    role: input.role,
+    coMedication: input.coMedication,
+    coMedicationName: name,
+    verdict: input.verdict,
+    onsetMinDays: input.onsetMinDays,
+    onsetMaxDays: input.onsetMaxDays,
+    method: input.method,
+    reviewedBy: "Maya Chen",
+    reviewedAgainst,
+    reviewedAt: new Date().toISOString(),
+    supersededBy: null,
+    signatureStatus: "unsigned",
+  });
+  record.openReadings = record.openReadings.flatMap((reading) => {
+    const openDirections = previewOpenDirections(reading, record.rulings);
+    return openDirections.length ? [{ ...reading, openDirections }] : [];
+  });
+  return structuredClone(record);
+}
+
+/**
+ * Browser-preview stand-in for db/092 rule 1, so preview data behaves plausibly. Never used
+ * for real data. shortcut: a preview reading never reopens once closed; real data comes from the view.
+ */
+function previewOpenDirections(reading: LabEffectReading, rulings: LabEffectRuling[]): string[] {
+  return reading.openDirections.filter(
+    (query): boolean =>
+      !rulings.some(
+        (ruling): boolean =>
+          ruling.supersededBy === null &&
+          sameCoMedication(ruling.coMedication, reading.coMedication) &&
+          (ruling.direction === query || ruling.direction === "unspecified") &&
+          (ruling.verdict === "holds" ||
+            ruling.role === reading.roleRead ||
+            reading.roleRead === "not_read"),
+      ),
+  );
+}
+
+/** Browser-preview live lab-effect rulings still awaiting a signature. */
+export function previewLabEffectPendingSignatures(): PendingReviewSignature[] {
+  return [...previewRecords.values()].flatMap((record) =>
+    record.rulings
+      .filter((ruling): boolean => ruling.supersededBy === null && ruling.signatureStatus !== "signed")
+      .map((ruling): PendingReviewSignature => ({
+        kind: "lab_effect",
+        targetKey: record.targetKey,
+        revisionId: ruling.revisionId,
+        subjectName: record.subjectName,
+        objectName: record.analyteName,
+        decision: `${ruling.verdict} · ${ruling.role} · ${ruling.direction}`,
+        reviewedBy: ruling.reviewedBy,
+        reviewedAt: ruling.reviewedAt,
+        pendingReason: ruling.signatureStatus === "unsigned" ? "unsigned" : "needs_counter_signature",
+        objectedSignatureCount: ruling.signatureStatus === "unsigned" ? 0 : 1,
+      })),
+  );
+}
+
+/** Mark one browser-preview ruling signed after simulated verification. */
+export function markPreviewLabEffectSigned(query: ReviewSignatureQuery): LabEffectRecord {
+  const record = previewRecord(query.targetKey);
+  record.rulings = record.rulings.map((ruling) =>
+    ruling.revisionId === query.revisionId ? { ...ruling, signatureStatus: "signed" } : ruling,
+  );
+  return structuredClone(record);
+}
+
+/** The 22 `curated_lab_effect/v1` fields of one browser-preview ruling, in frozen order. */
+export function previewLabEffectSignatureFields(
+  query: ReviewSignatureQuery,
+  signedAt: string,
+): CanonicalField[] {
+  const record = previewRecord(query.targetKey);
+  const ruling = record.rulings.find((item): boolean => item.revisionId === query.revisionId);
+  if (!ruling) throw new Error("this lab-effect revision is not in the preview record");
+  const co = ruling.coMedication;
+  const coUuid = co.kind === "none" ? null : co.uuid;
+  const days = (value: number | null): string | null => (value === null ? null : String(value));
+  const values: [string, string | null][] = [
+    ["subject_class_uuid", null],
+    ["subject_moiety_uuid", record.moietyUuid],
+    ["analyte_code", record.analyteCode],
+    ["direction", ruling.direction],
+    ["role", ruling.role],
+    ["co_medication_moiety_uuid", co.kind === "moiety" ? coUuid : null],
+    ["co_medication_class_uuid", co.kind === "class" ? coUuid : null],
+    ["subject_kind", "moiety"],
+    ["subject_uuid", record.moietyUuid],
+    ["co_medication_kind", co.kind],
+    ["co_medication_uuid", coUuid ?? "00000000-0000-0000-0000-000000000000"],
+    ["verdict", ruling.verdict],
+    ["onset_min_days", days(ruling.onsetMinDays)],
+    ["onset_max_days", days(ruling.onsetMaxDays)],
+    ["method", ruling.method],
+    ["question_uuid", record.questionUuid],
+    ["source", "DRUGREF"],
+    ["reviewed_by", ruling.reviewedBy],
+    ["reviewed_against", ruling.reviewedAgainst],
+    ["reviewed_at", ruling.reviewedAt],
+    ["signer_key_fingerprint", query.keyFingerprint],
+    ["signed_at", signedAt],
+  ];
+  return values.map(([name, value]): CanonicalField => ({ name, value }));
+}
+
+/** Browser-preview moiety: spironolactone. */
+const PREVIEW_MOIETY = "8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168";
+
+/** Browser-preview co-medication class: ACE inhibitors. */
+const PREVIEW_ACE_CLASS: CoMedication = { kind: "class", uuid: "c4b1d2e3-5f60-5a71-8b92-a3b4c5d6e7f8" };
+
+/** Next browser-preview ruling id; deliberately overlaps decision ids, as real ids do. */
+let nextPreviewRulingId = 3;
+
+/** Build one preview occurrence, locating `span` inside `quote` so offsets stay right. */
+function previewEvidence(
+  quote: string,
+  span: string,
+  fields: Pick<LabEffectEvidence, "section" | "roleRead" | "roleRule" | "direction"> &
+    Partial<LabEffectEvidence>,
+): LabEffectEvidence {
+  return {
+    setId: "5a1c2e8e-preview",
+    version: "14",
+    termId: span.toLowerCase(),
+    coMedication: { kind: "none" },
+    quoteText: quote,
+    spanStartInQuote: quote.indexOf(span),
+    spanLength: span.length,
+    ...fields,
+  };
+}
+
+/** Browser-only lab-effect records, keyed by target key, so the panel works without a service. */
+const previewRecords = new Map<string, LabEffectRecord>([
+  [
+    `LABEFFECT:${PREVIEW_MOIETY}:potassium`,
+    {
+      targetKey: `LABEFFECT:${PREVIEW_MOIETY}:potassium`,
+      moietyUuid: PREVIEW_MOIETY,
+      subjectName: "spironolactone",
+      analyteCode: "potassium",
+      analyteName: "Potassium",
+      questionUuid: "6e2d9a41-0b7c-5d38-9f14-2a6c8e0b4d71",
+      nextReviewedAgainst: "openFDA SPL 2026-09-15 (preview)",
+      // The not_read reading's "low" half is already answered by live ruling #2 (db/092 rule 1).
+      openReadings: [
+        { direction: "high", roleRead: "causes", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 12 },
+        { direction: "high", roleRead: "more_dangerous", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 2, labelCount: 9 },
+        { direction: "high", roleRead: "causes", coMedication: PREVIEW_ACE_CLASS, coMedicationName: "Angiotensin-converting Enzyme Inhibitors [EPC]", openDirections: ["high"], sectionRank: 7, labelCount: 4 },
+        { direction: "unspecified", roleRead: "not_read", coMedication: { kind: "none" }, coMedicationName: null, openDirections: ["high"], sectionRank: 5, labelCount: 2 },
+      ],
+      evidence: [
+        previewEvidence("Spironolactone can cause hyperkalemia, which may be fatal.", "hyperkalemia", { section: "warnings_and_cautions", roleRead: "causes", roleRule: "causes.can_cause", direction: "high" }),
+        previewEvidence("Patients with elevated serum potassium are at risk of serious arrhythmia on spironolactone.", "elevated serum potassium", { section: "warnings_and_cautions", roleRead: "more_dangerous", roleRule: "more_dangerous.predisposes_to_toxicity", direction: "high" }),
+        previewEvidence("Hypokalemia may develop when it is combined with loop diuretics.", "Hypokalemia", { section: "warnings", roleRead: "causes", roleRule: "causes.may_develop", direction: "low", setId: "9b03d4f1-preview" }),
+        previewEvidence("Do not use in patients with hyperkalemia.", "hyperkalemia", { section: "precautions", roleRead: "not_an_effect", roleRule: "not_an_effect.precondition", direction: "high" }),
+        previewEvidence("See Warnings for effects on serum potassium.", "serum potassium", { section: "drug_and_or_laboratory_test_interactions", roleRead: "not_read", roleRule: null, direction: "unspecified" }),
+        previewEvidence("Concomitant use with ACE inhibitors increases the risk of hyperkalemia.", "hyperkalemia", { section: "drug_interactions", roleRead: "causes", roleRule: "causes.risk_increase", direction: "high", coMedication: PREVIEW_ACE_CLASS }),
+      ],
+      evidenceTruncated: false,
+      rulings: [
+        { revisionId: 1, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "cannot_establish", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Rowan Ellis", reviewedAgainst: "openFDA SPL 2026-08-01 (preview)", reviewedAt: "2026-11-20T10:02:00Z", supersededBy: 2, signatureStatus: "signed" },
+        { revisionId: 2, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "does_not_hold", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Maya Chen", reviewedAgainst: "openFDA SPL 2026-09-15 (preview)", reviewedAt: "2026-11-27T15:40:00Z", supersededBy: null, signatureStatus: "unsigned" },
+      ],
+    },
+  ],
+]);
+
+/** Return the preview record for a key, or refuse a key the preview does not carry. */
+function previewRecord(targetKey: string): LabEffectRecord {
+  const record = previewRecords.get(targetKey);
+  if (!record) throw new Error("browser preview has no lab-effect record for this pair");
+  return record;
+}

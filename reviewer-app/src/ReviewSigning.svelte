@@ -15,10 +15,11 @@
   import type {
     CanonicalField,
     DeviceSigningStatus,
-    ReviewDecisionRecord,
     ReviewRecordQuery,
     ReviewSignaturePreview,
     ReviewSignatureQuery,
+    SignatureStatus,
+    SignedRevisionRecord,
   } from "./lib/types";
 
   /** Human labels for the frozen canonical field names. Unknown future names remain visible. */
@@ -29,6 +30,20 @@
     relationship: "Relationship",
     applies: "Applies",
     ruling: "Ruling",
+    subject_class_uuid: "Subject class",
+    analyte_code: "Analyte",
+    direction: "Direction",
+    role: "Role",
+    co_medication_moiety_uuid: "Co-medication moiety",
+    co_medication_class_uuid: "Co-medication class",
+    subject_kind: "Subject kind",
+    subject_uuid: "Subject",
+    co_medication_kind: "Co-medication kind",
+    co_medication_uuid: "Co-medication",
+    verdict: "Verdict",
+    onset_min_days: "Earliest onset (days)",
+    onset_max_days: "Latest onset (days)",
+    method: "Assay method",
     severity: "Severity",
     mechanism: "Mechanism",
     management: "Management",
@@ -50,12 +65,13 @@
 
   let {
     item,
-    record,
+    revision,
     onSigned,
   }: {
     item: ReviewRecordQuery;
-    record: ReviewDecisionRecord;
-    onSigned: (record: ReviewDecisionRecord) => void;
+    /** The live revision to attest, or null when there is none yet. */
+    revision: { revisionId: number; signatureStatus: SignatureStatus } | null;
+    onSigned: (record: SignedRevisionRecord) => void;
   } = $props();
   let status = $state<DeviceSigningStatus | null>(null);
   let preview = $state<ReviewSignaturePreview | null>(null);
@@ -66,10 +82,7 @@
   let successMessage = $state("");
   let passphrase = $state("");
 
-  let current = $derived(
-    record.history.find((revision): boolean => revision.revisionId === record.currentRevisionId) ??
-      null,
-  );
+  let current = $derived(revision);
   let activeKey = $derived(
     status?.keys.find(
       (key): boolean =>
@@ -195,7 +208,7 @@
   {#if preview && current}
     <form class="signature-confirmation" onsubmit={complete}>
       <p class="section-label">Confirm exact attestation</p>
-      <strong>Revision #{preview.revisionId} · {current.decision.replaceAll("_", " ")}</strong>
+      <strong>Revision #{preview.revisionId}</strong>
       <section class="signed-content" aria-labelledby="signed-content-title">
         <div class="signed-content-head"><div><p class="section-label">Complete signed content</p><h3 id="signed-content-title">Review every value below</h3></div><span>{preview.fieldCount} fields</span></div>
         <p>These are the exact named values covered by the digest, in canonical order. Long clinical text is shown in full.</p>

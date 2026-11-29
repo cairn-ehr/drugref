@@ -6,12 +6,16 @@ import {
   markPreviewDecisionsObjected,
   previewPendingSignatures,
 } from "./decisions";
+import {
+  markPreviewLabEffectSigned,
+  previewLabEffectPendingSignatures,
+  previewLabEffectSignatureFields,
+} from "./labEffects";
 import type {
   AdministrativeSigningKeyStatus,
   CanonicalField,
   DeviceSigningStatus,
   PendingReviewSignature,
-  ReviewDecisionRecord,
   ReviewSignaturePreview,
   ReviewSignatureQuery,
   SigningKeyReplacement,
@@ -19,6 +23,7 @@ import type {
   SigningKeySummary,
   SigningKeyTrustStatus,
   SigningKeyTrustSummary,
+  SignedRevisionRecord,
 } from "./types";
 
 /** Whether signing calls may cross the protected native trust boundary. */
@@ -53,7 +58,7 @@ export async function loadSigningStatus(): Promise<DeviceSigningStatus> {
 /** Load current unsigned revisions that remain available after queue refresh or restart. */
 export async function loadPendingReviewSignatures(): Promise<PendingReviewSignature[]> {
   if (isTauri) return invoke<PendingReviewSignature[]>("load_pending_signatures");
-  return previewPendingSignatures();
+  return [...previewPendingSignatures(), ...previewLabEffectPendingSignatures()];
 }
 
 /** Load the administrator's public signing-key trust projection. */
@@ -133,11 +138,13 @@ export async function prepareReviewSignature(
 ): Promise<ReviewSignaturePreview> {
   if (isTauri) return invoke<ReviewSignaturePreview>("prepare_review_signature", { query });
   const signedAt = new Date().toISOString();
-  const fields = previewSignatureFields(query, signedAt);
+  const fields =
+    query.kind === "lab_effect"
+      ? previewLabEffectSignatureFields(query, signedAt)
+      : previewSignatureFields(query, signedAt);
   const preview: ReviewSignaturePreview = {
     revisionId: query.revisionId,
-    payloadContext:
-      query.kind === "interaction_rule" ? "curated_interaction/v1" : "curated_condition/v1",
+    payloadContext: PREVIEW_CONTEXTS[query.kind],
     payloadDigest: "b".repeat(64),
     keyFingerprint: query.keyFingerprint,
     signedAt,
@@ -147,6 +154,13 @@ export async function prepareReviewSignature(
   previewPending = preview;
   return preview;
 }
+
+/** Signing context per review kind, for browser-preview payloads only. */
+const PREVIEW_CONTEXTS: Readonly<Record<ReviewSignatureQuery["kind"], string>> = {
+  interaction_rule: "curated_interaction/v1",
+  condition_contradiction: "curated_condition/v1",
+  lab_effect: "curated_lab_effect/v1",
+};
 
 /** Representative complete canonical fields used only for visual workflow testing. */
 function previewSignatureFields(
@@ -189,14 +203,14 @@ function previewSignatureFields(
   ];
 }
 
-/** Sign the already-confirmed native payload and return refreshed database history. */
+/** Sign the already-confirmed native payload and return the refreshed record of its kind. */
 export async function completeReviewSignature(
   query: ReviewSignatureQuery,
   preview: ReviewSignaturePreview,
   passphrase: string,
-): Promise<ReviewDecisionRecord> {
+): Promise<SignedRevisionRecord> {
   if (isTauri) {
-    return invoke<ReviewDecisionRecord>("complete_review_signature", {
+    return invoke<SignedRevisionRecord>("complete_review_signature", {
       query,
       payloadDigest: preview.payloadDigest,
       passphrase,
@@ -206,7 +220,7 @@ export async function completeReviewSignature(
     throw new Error("prepare this exact signature again before confirming it");
   }
   previewPending = null;
-  return markPreviewDecisionSigned(query);
+  return query.kind === "lab_effect" ? markPreviewLabEffectSigned(query) : markPreviewDecisionSigned(query);
 }
 
 /** Representative public key used only by browser layout preview. */

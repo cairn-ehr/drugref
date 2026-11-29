@@ -95,7 +95,7 @@ button { color: inherit; }
 .reviewer-chip small { color: #829089; font-size: 9px; }
 .avatar { display: grid; width: 34px; height: 34px; place-items: center; color: #244a40; background: #ccded3; border-radius: 50%; font-size: 10px; font-weight: 800; }
 .icon-button { width: 31px; height: 31px; color: #6f7e76; background: transparent; border: 1px solid #d2d9d4; border-radius: 6px; cursor: pointer; }
-.metrics { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; padding: 18px 0; }
+.metrics { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; padding: 18px 0; }
 .metrics article { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 11px; padding: 14px 15px; background: rgba(255,255,255,.73); border: 1px solid #dce2dd; border-radius: 8px; box-shadow: 0 3px 14px rgba(28,51,43,.025); }
 .metric-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 7px; font-size: 17px; }
 .metric-icon--amber { color: #a6661f; background: var(--amber-pale); }
@@ -435,3 +435,14 @@ button { color: inherit; }
   .pending-list-panel { border-right: 0; border-bottom: 1px solid var(--line); }
   .pending-list { max-height: 360px; }
 }
+.lab-quote { margin: 7px 0 0; padding: 7px 9px; color: #40534a; background: #f7f8f5; border-left: 3px solid #b9cbbf; border-radius: 0 5px 5px 0; font: 9px/1.55 Georgia, serif; }
+.lab-quote mark { padding: 0 2px; color: #5b3d12; background: #f6dfae; border-radius: 2px; }
+.lab-quote footer { margin-top: 4px; color: #8c9791; font: 7px ui-sans-serif, sans-serif; }
+.lab-quote--muted, .lab-other-evidence .lab-quote { color: #7d8983; background: #f3f5f1; border-left-color: #dce1dd; }
+.lab-quote--muted mark, .lab-other-evidence .lab-quote mark { color: inherit; background: #e6e9e4; }
+.lab-ruling--history { margin-left: 14px; opacity: .8; }
+.lab-rule-button { margin-top: 8px; }
+.lab-reading p { text-transform: none; }
+.lab-ruling-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dde2de; }
+.lab-form-note { margin: 0; color: #74827a; font-size: 8px; line-height: 1.5; align-self: center; }
+.decision-preview .lab-preview-line { font: 700 9px ui-sans-serif, sans-serif; text-transform: none; }

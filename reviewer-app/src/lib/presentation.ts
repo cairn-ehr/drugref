@@ -27,9 +27,16 @@ const SIGNATURE_STATUS_LABELS: Readonly<Record<SignatureStatus, string>> = {
   signed_by_unknown_key: "Signed by unknown key",
 };
 
+/** Human labels for each review queue kind. */
+const REVIEW_KIND_LABELS: Readonly<Record<ReviewKind, string>> = {
+  interaction_rule: "Interaction rule",
+  condition_contradiction: "Condition conflict",
+  lab_effect: "Lab effect",
+};
+
 /** Return a concise human label for a review queue kind. */
 export function reviewKindLabel(kind: ReviewKind): string {
-  return kind === "interaction_rule" ? "Interaction rule" : "Condition conflict";
+  return REVIEW_KIND_LABELS[kind];
 }
 
 /** Render the published registry-level signature vocabulary for human review. */
@@ -58,7 +65,7 @@ export function reviewerInitials(fullName: string): string {
 
 /** Return the total number of unresolved records represented by a queue summary. */
 export function unresolvedQueueCount(summary: ReviewQueueSummary): number {
-  return summary.interactionRules + summary.conditionContradictions;
+  return summary.interactionRules + summary.conditionContradictions + summary.labEffects;
 }
 
 /** Keep an empty result set's page heading human-readable as "page 1 of 1". */

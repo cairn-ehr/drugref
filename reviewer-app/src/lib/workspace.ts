@@ -78,12 +78,14 @@ function previewItems(): ReviewQueueItem[] {
     targetKey: item.targetKey,
     kind: item.kind as ReviewKind,
     subjectUuid: item.subjectUuid,
-    objectUuid: item.objectUuid,
+    objectUuid: item.objectUuid ?? null,
+    objectCode: item.objectCode ?? null,
     subjectName: item.subjectName,
     objectName: item.objectName,
     relationships:
-      item.kind === "condition_contradiction" ? ["CI_with", "may_treat"] : [item.relationship],
-    candidateSources: ["MED-RT"],
+      item.relationships ??
+      (item.kind === "condition_contradiction" ? ["CI_with", "may_treat"] : [item.relationship]),
+    candidateSources: item.kind === "lab_effect" ? ["SPL_LAB"] : ["MED-RT"],
     upstreamReleases: ["2026.07.06"],
     impactCount: item.impactCount,
     question: item.question,

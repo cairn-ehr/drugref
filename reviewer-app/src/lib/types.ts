@@ -1,7 +1,9 @@
 /** Typed WebView representation of the reviewer service's queue API contract. */
 
+import type { LabEffectRecord } from "./labEffectTypes";
+
 /** Stable kinds of unresolved clinical records exposed by the review service. */
-export type ReviewKind = "interaction_rule" | "condition_contradiction";
+export type ReviewKind = "interaction_rule" | "condition_contradiction" | "lab_effect";
 
 /** Identifier schemes admitted for citation-only working references. */
 export type EvidenceReferenceScheme = "DOI" | "PMID" | "PMCID" | "NCT" | "SPL" | "URL";
@@ -50,6 +52,8 @@ export interface ReviewQueueSummary {
   interactionRules: number;
   /** Number of drug-condition pairs with contradictory projections. */
   conditionContradictions: number;
+  /** Number of (drug, analyte) pairs with unconfirmed label lab-effect readings. */
+  labEffects: number;
   /** Number of concrete DDI pairs expanded from curated rules. */
   reviewedPairs: number;
 }
@@ -74,8 +78,10 @@ export interface ReviewQueueItem {
   kind: ReviewKind;
   /** Stable Drugref UUID for the subject moiety. */
   subjectUuid: string;
-  /** Stable Drugref UUID for the object class or condition. */
-  objectUuid: string;
+  /** Stable Drugref UUID for the object class or condition; null for lab effects. */
+  objectUuid: string | null;
+  /** Analyte code for lab effects; null for every other kind. */
+  objectCode: string | null;
   /** Human-readable subject name. */
   subjectName: string;
   /** Human-readable class or condition name. */
@@ -217,6 +223,9 @@ export interface ReviewDecisionRecord {
   /** Immutable revisions in insertion order. */
   history: ReviewDecisionRevision[];
 }
+
+/** The record returned after a signature, whichever kind of ruling it covered. */
+export type SignedRevisionRecord = ReviewDecisionRecord | LabEffectRecord;
 
 /** One current public signing key enrolled to the authenticated reviewer. */
 export interface SigningKeySummary {

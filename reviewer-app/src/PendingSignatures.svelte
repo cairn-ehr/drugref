@@ -4,19 +4,24 @@
   import { onMount } from "svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
   import { loadReviewDecision } from "./lib/decisions";
+  import { loadLabEffectRecord } from "./lib/labEffects";
   import { workingRecordDate } from "./lib/presentation";
   import { loadPendingReviewSignatures } from "./lib/signing";
-  import type {
-    PendingReviewSignature,
-    ReviewDecisionRecord,
-  } from "./lib/types";
+  import type { PendingReviewSignature, SignedRevisionRecord } from "./lib/types";
 
   let pending = $state<PendingReviewSignature[]>([]);
   let selected = $state<PendingReviewSignature | null>(null);
-  let record = $state<ReviewDecisionRecord | null>(null);
+  let record = $state<SignedRevisionRecord | null>(null);
   let loading = $state(true);
   let recordLoading = $state(false);
   let errorMessage = $state("");
+
+  /** The selected row's revision inside its record; revision ids are unique only within a kind. */
+  let revision = $derived.by(() => {
+    if (!record || !selected) return null;
+    const revisions = "history" in record ? record.history : record.rulings;
+    return revisions.find((item): boolean => item.revisionId === selected?.revisionId) ?? null;
+  });
 
   onMount((): void => void refresh());
 
@@ -27,7 +32,10 @@
     try {
       pending = await loadPendingReviewSignatures();
       selected =
-        pending.find((item): boolean => item.targetKey === selected?.targetKey) ??
+        pending.find(
+          (item): boolean =>
+            `${item.kind}-${item.revisionId}` === `${selected?.kind}-${selected?.revisionId}`,
+        ) ??
         pending[0] ??
         null;
       if (selected) await loadSelected(selected);
@@ -46,7 +54,10 @@
     recordLoading = true;
     errorMessage = "";
     try {
-      record = await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
+      record =
+        item.kind === "lab_effect"
+          ? await loadLabEffectRecord(item.targetKey)
+          : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
     } catch (error) {
       errorMessage = String(error);
     } finally {
@@ -55,7 +66,7 @@
   }
 
   /** Remove a newly signed row by refreshing the authoritative resume queue. */
-  function signed(updated: ReviewDecisionRecord): void {
+  function signed(updated: SignedRevisionRecord): void {
     record = updated;
     void refresh();
   }
@@ -90,9 +101,9 @@
       {#if selected.pendingReason === "needs_counter_signature"}
         <p class="counter-sign-notice"><strong>Counter-signature required.</strong> The registry objects to {selected.objectedSignatureCount} existing {selected.objectedSignatureCount === 1 ? "signature" : "signatures"}. Confirm the complete current payload before adding an independent signature.</p>
       {/if}
-      <ReviewSigning item={selected} {record} onSigned={signed} />
+      <ReviewSigning item={selected} {revision} onSigned={signed} />
     {:else if recordLoading}
-      <p class="admin-empty">Loading decision history…</p>
+      <p class="admin-empty">Loading revision history…</p>
     {:else}
       <p class="admin-empty">Choose a revision to resume signing.</p>
     {/if}
