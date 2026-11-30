@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{LabEffectRecord, ReviewDecisionRecord};
+use crate::{ClassLabEffectRecord, LabEffectRecord, ReviewDecisionRecord};
 
 /// Frozen field order for a version-one curated lab-effect signature; the Python
 /// reference is `CURATED_LAB_EFFECT_V1` in `src/drugref/signing_contexts.py`.
@@ -42,6 +42,8 @@ pub enum SignedRevisionRecord {
     Decision(ReviewDecisionRecord),
     /// A lab-effect ruling history.
     LabEffect(LabEffectRecord),
+    /// A class lab-effect ruling history; last so the older shapes decode first.
+    ClassLabEffect(ClassLabEffectRecord),
 }
 
 #[cfg(test)]

@@ -484,7 +484,9 @@ fn validate_challenge_binding(
     let expected_kind = match query.kind {
         reviewer_domain::ReviewKind::InteractionRule => "curated_interaction",
         reviewer_domain::ReviewKind::ConditionContradiction => "curated_condition",
-        reviewer_domain::ReviewKind::LabEffect => "curated_lab_effect",
+        reviewer_domain::ReviewKind::LabEffect | reviewer_domain::ReviewKind::ClassLabEffect => {
+            "curated_lab_effect"
+        }
     };
     if challenge.target_kind != expected_kind || challenge.target_id != query.revision_id {
         return Err("review service returned a signing challenge for another revision".into());

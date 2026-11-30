@@ -56,6 +56,9 @@ pub(super) async fn read_target_connection(
     Ok(target)
 }
 
+/// Message for the placeholder arms that class keys have not reached yet.
+const CLASS_KEYS_UNSUPPORTED: &str = "class lab-effect keys are not supported here";
+
 /// Parse UUIDs and the relationship from the frozen registry key.
 pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, AppError> {
     if kind == ReviewKind::LabEffect {
@@ -96,6 +99,8 @@ pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, 
             })
         }
         ReviewKind::LabEffect => Err(AppError::bad_request("targetKey is not canonical")),
+        // Placeholder until class keys are routed (a later task replaces it).
+        ReviewKind::ClassLabEffect => Err(AppError::bad_request(CLASS_KEYS_UNSUPPORTED)),
     }
 }
 
@@ -138,7 +143,7 @@ fn gap_kind(kind: ReviewKind) -> &'static str {
     match kind {
         ReviewKind::InteractionRule => "uncurated_interaction_rule",
         ReviewKind::ConditionContradiction => "uncurated_condition_contradiction",
-        ReviewKind::LabEffect => "unconfirmed_label_lab_effect",
+        ReviewKind::LabEffect | ReviewKind::ClassLabEffect => "unconfirmed_label_lab_effect",
     }
 }
 

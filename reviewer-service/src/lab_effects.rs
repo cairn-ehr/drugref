@@ -228,6 +228,7 @@ pub(crate) async fn load_in(
     .await?;
 
     Ok(LabEffectRecord {
+        class_rulings: Vec::new(), // filled by the class-reach loader (a later task)
         target_key: target_key.to_string(),
         moiety_uuid: target.moiety_uuid,
         subject_name,

@@ -167,6 +167,11 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
                 .into(),
         )
         }
+        ReviewKind::ClassLabEffect => {
+            return Err(AppError::bad_request(
+                "class lab-effect keys are not supported here",
+            ))
+        }
         ReviewKind::LabEffect => {
             let code = required(object_code.as_deref(), "object code")?;
             let section = required(row.strongest_section, "strongest section")?.replace('_', " ");

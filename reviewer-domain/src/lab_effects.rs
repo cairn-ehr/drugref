@@ -71,6 +71,8 @@ vocabulary! {
         DoesNotHold => "does_not_hold",
         /// The label cannot settle the question.
         CannotEstablish => "cannot_establish",
+        /// A class-level ruling the reviewer has taken back (class rows only).
+        Withdrawn => "withdrawn",
     }
 }
 
@@ -129,6 +131,33 @@ impl LabEffectTarget {
     }
 }
 
+/// Trim `method` (blank = none, prose-bounded) and check the method and onset rules the
+/// database enforces; shared by the drug and class ruling requests.
+pub(crate) fn check_method_and_onset(
+    role: LabEffectRole,
+    method: &mut Option<String>,
+    onset_min_days: Option<i32>,
+    onset_max_days: Option<i32>,
+) -> Result<(), ValidationError> {
+    *method = normalised_optional("method", method.take())?;
+    if method.is_some() && role != LabEffectRole::Interferes {
+        return Err(ValidationError(
+            "method applies only to an interferes ruling".into(),
+        ));
+    }
+    if onset_min_days.is_some_and(|d| d < 0) || onset_max_days.is_some_and(|d| d < 0) {
+        return Err(ValidationError("onset days must not be negative".into()));
+    }
+    if let (Some(min), Some(max)) = (onset_min_days, onset_max_days) {
+        if min > max {
+            return Err(ValidationError(
+                "onsetMinDays must not exceed onsetMaxDays".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A reviewer's ruling on one lab-effect claim.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,23 +188,17 @@ impl CreateLabEffectRulingRequest {
     pub fn validate(mut self) -> Result<Self, ValidationError> {
         self.target_key = self.target_key.trim().to_string();
         LabEffectTarget::parse_target_key(&self.target_key)?;
-        self.method = normalised_optional("method", self.method)?;
-        if self.method.is_some() && self.role != LabEffectRole::Interferes {
+        if self.verdict == LabEffectVerdict::Withdrawn {
             return Err(ValidationError(
-                "method applies only to an interferes ruling".into(),
+                "withdrawn applies only to class rulings".into(),
             ));
         }
-        if self.onset_min_days.is_some_and(|d| d < 0) || self.onset_max_days.is_some_and(|d| d < 0)
-        {
-            return Err(ValidationError("onset days must not be negative".into()));
-        }
-        if let (Some(min), Some(max)) = (self.onset_min_days, self.onset_max_days) {
-            if min > max {
-                return Err(ValidationError(
-                    "onsetMinDays must not exceed onsetMaxDays".into(),
-                ));
-            }
-        }
+        check_method_and_onset(
+            self.role,
+            &mut self.method,
+            self.onset_min_days,
+            self.onset_max_days,
+        )?;
         Ok(self)
     }
 }
@@ -298,6 +321,9 @@ pub struct LabEffectRecord {
     pub evidence_truncated: bool,
     /// Ruling history, oldest first.
     pub rulings: Vec<LabEffectRuling>,
+    /// Class rulings that reach this drug (#311); empty when none or from an older service.
+    #[serde(default)]
+    pub class_rulings: Vec<crate::ReachingClassRuling>,
 }
 
 #[cfg(test)]
@@ -409,6 +435,27 @@ mod tests {
             .expect("valid key");
         assert_eq!(key, format!("LABEFFECT:{MOIETY}:inr"));
         assert!(validated_target_key(ReviewKind::LabEffect, "MOIETY:a/CONDITION:b").is_err());
+    }
+
+    /// A drug ruling cannot be `withdrawn`; only class rows carry that verdict.
+    #[test]
+    fn drug_request_refuses_withdrawn() {
+        let mut input = request();
+        input.verdict = LabEffectVerdict::Withdrawn;
+        assert!(input.validate().is_err());
+    }
+
+    /// JSON from before `classRulings` existed still parses.
+    #[test]
+    fn lab_effect_record_without_class_rulings_still_parses() {
+        let record: LabEffectRecord = serde_json::from_value(json!({
+            "targetKey": "k", "moietyUuid": MOIETY, "subjectName": "D",
+            "analyteCode": "inr", "analyteName": "INR", "questionUuid": MOIETY,
+            "nextReviewedAgainst": null, "openReadings": [], "evidence": [],
+            "evidenceTruncated": false, "rulings": []
+        }))
+        .expect("old shape");
+        assert!(record.class_rulings.is_empty());
     }
 
     /// Wire spellings are frozen.
