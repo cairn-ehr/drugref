@@ -205,8 +205,16 @@ pub(crate) async fn load_in(
     let evidence_truncated = evidence.len() as i64 > EVIDENCE_LIMIT;
     evidence.truncate(EVIDENCE_LIMIT as usize);
 
+    // #311: live class `holds` rulings reaching this drug, shown read-only in its panel.
+    let class_rulings = crate::class_lab_effect_members::reaching_class_rulings(
+        &mut *connection,
+        target.moiety_uuid,
+        &target.analyte_code,
+    )
+    .await?;
+
     Ok(LabEffectRecord {
-        class_rulings: Vec::new(), // filled by the class-reach loader (a later task)
+        class_rulings,
         target_key: target_key.to_string(),
         moiety_uuid: target.moiety_uuid,
         subject_name,

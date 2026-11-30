@@ -273,3 +273,51 @@ async fn live_class_record_unknown_analyte_is_not_found() {
     let record = load_class(&pool, &empty).await.expect("empty class");
     assert_eq!((record.member_count, record.members.len()), (0, 0));
 }
+
+/// #311: the drug panel's record lists the live class `holds` rulings that reach the drug
+/// on its analyte (naming the class and its source), and marks one carved out once the
+/// drug's own `does_not_hold` sits on the same direction, role and co-medication.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_drug_record_lists_reaching_class_rulings() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let key = format!("LABEFFECT:{}:{}", seed.reading_member, seed.analyte_code);
+    let before = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(before.class_rulings.is_empty());
+
+    let ruling = insert_ruling(
+        &pool,
+        (Some(seed.class_uuid), None),
+        seed.analyte_code,
+        "holds",
+    )
+    .await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert_eq!(record.class_rulings.len(), 1);
+    let class = &record.class_rulings[0];
+    assert_eq!(
+        (
+            class.revision_id,
+            class.class_uuid,
+            class.class_name.as_str()
+        ),
+        (ruling, seed.class_uuid, seed.class_name.as_str())
+    );
+    assert_eq!(class.class_source, "MED-RT");
+    assert_eq!(class.direction, LabEffectDirection::High);
+    assert!(!class.carved_out);
+
+    insert_ruling(
+        &pool,
+        (None, Some(seed.reading_member)),
+        seed.analyte_code,
+        "does_not_hold",
+    )
+    .await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(
+        record.class_rulings[0].carved_out,
+        "own does_not_hold carves it out"
+    );
+}

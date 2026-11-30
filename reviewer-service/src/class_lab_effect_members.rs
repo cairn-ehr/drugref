@@ -223,13 +223,6 @@ async fn reaching_rows(
 
 /// Every live class `holds` ruling on the analyte whose class reaches the drug (the
 /// drug panel's "class rulings" list, #311).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the drug panel's class-rulings read (#311) calls it next"
-    )
-)]
 pub(crate) async fn reaching_class_rulings(
     connection: &mut PgConnection,
     moiety_uuid: Uuid,
