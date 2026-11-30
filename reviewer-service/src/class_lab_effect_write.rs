@@ -12,32 +12,20 @@ use axum::{extract::State, http::HeaderMap, http::StatusCode, Json};
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectTarget, CreateClassLabEffectRulingRequest, LabEffectVerdict,
 };
-use sqlx::{PgConnection, PgPool};
-use uuid::Uuid;
+use sqlx::PgPool;
 
 use crate::{
     authenticate_headers,
-    class_lab_effects::{digest_of, load_class_in},
+    class_lab_effects::{digest_of, load_class_in, members_of},
     decision_targets::lock_target,
     lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
     lab_effects::label_release_of,
     AppError, AppState,
 };
 
-/// The class's members, sorted, in ONE statement: the array Python's `snapshot_reach`
-/// would store (empty when the class reaches no one).
-pub(crate) async fn members_of(
-    connection: &mut PgConnection,
-    class_uuid: Uuid,
-) -> Result<Vec<Uuid>, AppError> {
-    Ok(sqlx::query_scalar(
-        "SELECT coalesce(array_agg(moiety_uuid ORDER BY moiety_uuid), '{}') \
-         FROM drugref.lab_effect_class_member WHERE class_uuid = $1",
-    )
-    .bind(class_uuid)
-    .fetch_one(connection)
-    .await?)
-}
+/// No member has a reading to cite, and no live ruling's citation to carry over.
+const NO_EVIDENCE: &str =
+    "no member has a label reading on this analyte; a new class ruling needs evidence";
 
 /// Append a class ruling (or revise or withdraw the live one) atomically, then return
 /// the refreshed class record. Idempotent: an identical live row is left alone.
@@ -48,7 +36,7 @@ pub async fn create_class(
 ) -> Result<ClassLabEffectRecord, AppError> {
     let target = ClassLabEffectTarget {
         class_uuid: input.class_uuid,
-        analyte_code: input.analyte_code.trim().to_string(),
+        analyte_code: input.analyte_code.clone(), // `validate()` checked its shape
     };
     let mut transaction = pool.begin().await?;
     // 1. Serialise on the class key (`LABCLASS:<class>:<analyte>`).
@@ -78,17 +66,14 @@ pub async fn create_class(
         return Err(AppError::conflict(STALE));
     }
     // 4. The releases behind the members' readings; failing that, the live row's.
-    let reviewed_against = match label_release_of(&mut transaction, &members, &target.analyte_code).await? {
-        Some(value) => value,
-        None => live
-            .as_ref()
-            .map(|l| l.reviewed_against.clone())
-            .ok_or_else(|| {
-                AppError::conflict(
-                    "no member has a label reading on this analyte; a new class ruling needs evidence",
-                )
-            })?,
-    };
+    let reviewed_against =
+        match label_release_of(&mut transaction, &members, &target.analyte_code).await? {
+            Some(value) => value,
+            None => live
+                .as_ref()
+                .map(|l| l.reviewed_against.clone())
+                .ok_or_else(|| AppError::conflict(NO_EVIDENCE))?,
+        };
     // 5. Same compared fields as the Python `_COMPARED` (a class cites no question).
     if let Some(l) = &live {
         if l.verdict == input.verdict.as_str()

@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::lab_effects::check_method_and_onset;
+use crate::lab_effects::{check_method_and_onset, is_analyte_code};
 use crate::{
     CoMedication, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
     ValidationError,
@@ -34,13 +34,9 @@ impl ClassLabEffectTarget {
             .strip_prefix(CLASS_LAB_EFFECT_KEY_PREFIX)
             .ok_or_else(invalid)?;
         let (uuid, code) = body.split_once(':').ok_or_else(invalid)?;
-        let code_ok = !code.is_empty()
-            && code
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
         let class_uuid = Uuid::parse_str(uuid).map_err(|_| invalid())?;
         // Only the lowercase hyphenated form matches the registered key and its signing lock.
-        if !code_ok || class_uuid.to_string() != uuid {
+        if !is_analyte_code(code) || class_uuid.to_string() != uuid {
             return Err(invalid());
         }
         Ok(Self {
@@ -261,10 +257,16 @@ pub struct CreateClassLabEffectRulingRequest {
 }
 
 impl CreateClassLabEffectRulingRequest {
-    /// Check the verdict and the fields it needs, then the method and onset rules shared
-    /// with drug rulings. `holds` needs the reach digest; `withdrawn` needs the revision
-    /// being taken back and carries no onset or method.
+    /// Check the analyte code's shape (as the class key does), the verdict and the fields
+    /// it needs, then the method and onset rules shared with drug rulings. `holds` needs
+    /// the reach digest; `withdrawn` needs the revision being taken back and carries no
+    /// onset or method.
     pub fn validate(mut self) -> Result<Self, ValidationError> {
+        if !is_analyte_code(&self.analyte_code) {
+            return Err(ValidationError(
+                "analyteCode must be a lowercase [a-z0-9_] vocabulary code".into(),
+            ));
+        }
         match self.verdict {
             LabEffectVerdict::Holds => {
                 if self
@@ -397,6 +399,18 @@ mod tests {
         assert!(input.clone().validate().is_err());
         input.expected_reach_digest = Some(String::new());
         assert!(input.validate().is_err());
+    }
+
+    #[test]
+    fn class_request_needs_a_canonical_analyte_code() {
+        for code in ["", "Potassium", "potassium ", "k+", "po-tassium"] {
+            let mut input = request();
+            input.analyte_code = code.into();
+            assert!(input.validate().is_err(), "{code:?} accepted");
+        }
+        let mut input = request();
+        input.analyte_code = "inr_2".into();
+        assert!(input.validate().is_ok());
     }
 
     #[test]

@@ -1,11 +1,9 @@
 //! Live (`#[ignore]`) tests for `class_lab_effect_write`: each seeds its own fresh class.
 
-use crate::class_lab_effect_write::{create_class, members_of};
-use crate::class_lab_effects::{digest_of, reach_digest};
-use crate::class_lab_effects_tests::pool;
-use crate::live_class_seed::{
-    insert_class, insert_membership, insert_moiety, seed_class, ClassSeed,
-};
+use crate::class_lab_effect_write::create_class;
+use crate::class_lab_effects::{digest_of, members_of};
+use crate::class_lab_effects_tests::{digest, pool};
+use crate::live_class_seed::{insert_class, insert_membership, seed_class, ClassSeed};
 use axum::http::StatusCode;
 use reviewer_domain::{
     ClassLabEffectRecord, CoMedication, CreateClassLabEffectRulingRequest, LabEffectDirection,
@@ -13,14 +11,6 @@ use reviewer_domain::{
 };
 use sqlx::PgPool;
 use uuid::Uuid;
-
-/// The membership digest of a class, as its record would show it.
-async fn digest(pool: &PgPool, class_uuid: Uuid) -> String {
-    let mut connection = pool.acquire().await.expect("connection");
-    reach_digest(&mut connection, class_uuid)
-        .await
-        .expect("digest")
-}
 
 /// A `holds` / `causes` / `high` potassium ruling on `class_uuid`, no co-medication,
 /// carrying the class's current digest and no expected revision (a new key).
@@ -332,10 +322,11 @@ async fn live_class_ruling_is_idempotent() {
     assert_eq!(snapshots, 1);
 }
 
-/// A stale form (expected none, but a live row exists) is the drug path's conflict.
+/// A stale form at step 3 (it expected no live row, but one exists) is the drug path's
+/// stale-revision 409; the supersede-lost branch shares that code in `lab_effect_rows`.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
-async fn live_class_ruling_race_is_a_conflict() {
+async fn live_class_stale_revision_is_a_conflict() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
     create_class(&pool, &holds(&pool, seed.class_uuid).await, "tester")
@@ -372,36 +363,28 @@ async fn live_class_check_violation_is_a_bad_request() {
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
 }
 
-/// The write's digest (of its once-read member array) equals the record's
-/// `reach_digest` for the same membership: four members (one reached by two paths), two,
-/// none, and again after a member joins.
+/// The one digest spelling, pinned: md5 of the sorted UUIDs joined by `,` (Python
+/// `hashlib.md5(",".join(uuids).encode())`), md5 of "" for no member; and `members_of`
+/// lists the seeded class's four members sorted, the two-path member once.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
-async fn live_class_write_digest_equals_reach_digest() {
+async fn live_class_digest_of_known_members() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
     let mut connection = pool.acquire().await.expect("connection");
-    let fifth = insert_moiety(&pool, seed.run_id, &format!("{}-e-fifth", seed.class_name)).await;
-    for (step, class) in [
-        seed.class_uuid,
-        seed.subclass_uuid,
-        seed.empty_class_uuid,
-        seed.class_uuid,
+    let known: Vec<Uuid> = [
+        "00000000-0000-0000-0000-00000000000a",
+        "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
     ]
-    .into_iter()
-    .enumerate()
-    {
-        if step == 3 {
-            insert_membership(&pool, seed.run_id, fifth, class).await;
-        }
-        let members = members_of(&mut connection, class).await.expect("members");
-        assert_eq!(members.len(), [4, 2, 0, 5][step]);
-        assert_eq!(
-            digest_of(&mut connection, &members)
-                .await
-                .expect("write digest"),
-            digest(&pool, class).await,
-            "step {step}"
-        );
-    }
+    .iter()
+    .map(|u| u.parse().expect("uuid"))
+    .collect();
+    let digest_of_known = digest_of(&mut connection, &known).await.expect("digest");
+    assert_eq!(digest_of_known, "fc3afe3d8b077d9cfc5017c3221bf669");
+    let empty = digest_of(&mut connection, &[]).await.expect("digest");
+    assert_eq!(empty, "d41d8cd98f00b204e9800998ecf8427e");
+    let members = members_of(&mut connection, seed.class_uuid)
+        .await
+        .expect("members");
+    assert_eq!(members, sorted_members(&seed));
 }

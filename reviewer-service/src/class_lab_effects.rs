@@ -93,14 +93,14 @@ pub(crate) async fn search(pool: &PgPool, q: &str) -> Result<ClassSearchResponse
     Ok(ClassSearchResponse { classes, truncated })
 }
 
-/// A digest of the class's sorted member UUIDs. A `holds` write echoes it back, so a
-/// membership change between read and write is caught (spec §5.3).
-pub(crate) async fn reach_digest(
+/// The class's members, sorted, in ONE statement: the array Python's `snapshot_reach`
+/// would store (empty when the class reaches no one).
+pub(crate) async fn members_of(
     connection: &mut PgConnection,
     class_uuid: Uuid,
-) -> Result<String, AppError> {
+) -> Result<Vec<Uuid>, AppError> {
     Ok(sqlx::query_scalar(
-        "SELECT md5(coalesce(string_agg(moiety_uuid::text, ',' ORDER BY moiety_uuid), '')) \
+        "SELECT coalesce(array_agg(moiety_uuid ORDER BY moiety_uuid), '{}') \
          FROM drugref.lab_effect_class_member WHERE class_uuid = $1",
     )
     .bind(class_uuid)
@@ -108,9 +108,10 @@ pub(crate) async fn reach_digest(
     .await?)
 }
 
-/// `reach_digest` of an already-read member array: the write checks the digest of the
-/// very array it snapshots. Same text as `reach_digest` (sorted UUIDs joined by `,`, the
-/// empty string for no member), so the two agree for the same membership.
+/// A digest of the class's sorted member UUIDs (`members_of`): the md5 of the UUIDs
+/// joined by `,` (the empty string for no member). The record shows it and a `holds`
+/// write echoes it back, so a membership change between read and write is caught (spec
+/// §5.3). The ONE digest spelling: the record and the write both call it.
 pub(crate) async fn digest_of(
     connection: &mut PgConnection,
     sorted_members: &[Uuid],
@@ -197,6 +198,8 @@ pub(crate) async fn load_class_in(
         analyte,
     );
 
+    let sorted_members = members_of(&mut *conn, target.class_uuid).await?;
+    let reach_digest = digest_of(&mut *conn, &sorted_members).await?;
     Ok(ClassLabEffectRecord {
         target_key: target.target_key(),
         class_uuid: target.class_uuid,
@@ -208,7 +211,7 @@ pub(crate) async fn load_class_in(
         analytes,
         member_count: members.len() as i64,
         members,
-        reach_digest: reach_digest(&mut *conn, target.class_uuid).await?,
+        reach_digest,
         next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
         rulings: ruling_history(&mut *conn, "class", target.class_uuid, analyte).await?,
     })

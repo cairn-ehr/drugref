@@ -111,11 +111,7 @@ impl LabEffectTarget {
             .strip_prefix(LAB_EFFECT_KEY_PREFIX)
             .ok_or_else(invalid)?;
         let (uuid, code) = body.split_once(':').ok_or_else(invalid)?;
-        let code_ok = !code.is_empty()
-            && code
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-        if !code_ok {
+        if !is_analyte_code(code) {
             return Err(invalid());
         }
         let moiety_uuid = Uuid::parse_str(uuid).map_err(|_| invalid())?;
@@ -129,6 +125,15 @@ impl LabEffectTarget {
             analyte_code: code.into(),
         })
     }
+}
+
+/// Whether `code` has the analyte vocabulary's shape, non-empty `[a-z0-9_]+`: the one
+/// check behind both target keys and the class ruling request.
+pub(crate) fn is_analyte_code(code: &str) -> bool {
+    !code.is_empty()
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Trim `method` (blank = none, prose-bounded) and check the method and onset rules the

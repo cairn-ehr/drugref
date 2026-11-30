@@ -1,8 +1,7 @@
 //! Live (`#[ignore]`) tests for `class_lab_effects`: each seeds its own fresh class.
 
 use crate::class_lab_effect_members::reaching_class_rulings;
-use crate::class_lab_effect_write::members_of;
-use crate::class_lab_effects::{load_class, reach_digest, search};
+use crate::class_lab_effects::{digest_of, load_class, members_of, search};
 use crate::lab_effects::label_release_of;
 use crate::live_class_seed::{
     insert_class, insert_membership, insert_moiety, insert_ruling, seed_class,
@@ -25,6 +24,15 @@ pub(crate) async fn pool() -> PgPool {
         .connect(&url)
         .await
         .expect("class lab-effect test database")
+}
+
+/// The membership digest of a class, as its record shows it (the write tests share it).
+pub(crate) async fn digest(pool: &PgPool, class_uuid: Uuid) -> String {
+    let mut connection = pool.acquire().await.expect("connection");
+    let members = members_of(&mut connection, class_uuid)
+        .await
+        .expect("members");
+    digest_of(&mut connection, &members).await.expect("digest")
 }
 
 /// The seeded class's potassium record.
@@ -168,31 +176,20 @@ async fn live_class_record_member_states() {
     );
 }
 
-/// The record's digest is `reach_digest`, and a new member changes it.
+/// The record's digest is the members' digest, and a new member changes it.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn live_class_record_digest_matches_membership() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
     let before = record(&pool, &seed).await;
-    let mut connection = pool.acquire().await.expect("connection");
-    assert_eq!(
-        before.reach_digest,
-        reach_digest(&mut connection, seed.class_uuid)
-            .await
-            .expect("digest")
-    );
+    assert_eq!(before.reach_digest, digest(&pool, seed.class_uuid).await);
     let fifth = insert_moiety(&pool, seed.run_id, &format!("{}-e-fifth", seed.class_name)).await;
     insert_membership(&pool, seed.run_id, fifth, seed.class_uuid).await;
     let after = record(&pool, &seed).await;
     assert_eq!(after.member_count, 5);
     assert_ne!(after.reach_digest, before.reach_digest);
-    assert_eq!(
-        after.reach_digest,
-        reach_digest(&mut connection, seed.class_uuid)
-            .await
-            .expect("digest")
-    );
+    assert_eq!(after.reach_digest, digest(&pool, seed.class_uuid).await);
 }
 
 /// Another class's live `holds` reaching a member is listed on that member; the record's
