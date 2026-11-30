@@ -180,3 +180,14 @@ def test_an_unspecified_reading_states_both_directions(world):
     lw.reading(conn, run, "k", "inr_increased", direction_read="unspecified")
     assert (_state(conn, a, "inr", "high"), _state(conn, a, "inr", "low")) == (
         "stated", "stated")
+
+
+def test_a_withdrawn_class_ruling_is_not_no_effect(world):
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule_out(conn, subject_class_uuid=p)
+    assert _state(conn, a) == "ruled_no_effect"
+    for role in ROLES:
+        _rule(conn, subject_class_uuid=p, role=role, verdict="withdrawn")
+    assert _state(conn, a) != "ruled_no_effect"

@@ -3,6 +3,7 @@
 
   import { onMount } from "svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
+  import { classKeyParts, loadClassRecord } from "./lib/classLabEffects";
   import { loadReviewDecision } from "./lib/decisions";
   import { loadLabEffectRecord } from "./lib/labEffects";
   import { workingRecordDate } from "./lib/presentation";
@@ -54,10 +55,13 @@
     recordLoading = true;
     errorMessage = "";
     try {
+      const { classUuid, analyteCode } = classKeyParts(item.targetKey);
       const loaded =
         item.kind === "lab_effect"
           ? await loadLabEffectRecord(item.targetKey)
-          : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
+          : item.kind === "class_lab_effect"
+            ? await loadClassRecord(classUuid, analyteCode)
+            : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
       // A slower load for an earlier click must not show its record under a newer selection.
       if (selected === item) record = loaded;
     } catch (error) {
@@ -91,7 +95,7 @@
           <span><b>{item.pendingReason === "needs_counter_signature" ? "Counter-sign" : label(item.decision)}</b><small>#{item.revisionId} · {workingRecordDate(item.reviewedAt)}</small></span>
         </button>
       {:else}
-        {#if !loading}<p class="admin-empty">Every current GUI revision has a registry-unobjected detached signature.</p>{/if}
+        {#if !loading && !errorMessage}<p class="admin-empty">Every current GUI revision has a registry-unobjected detached signature.</p>{/if}
       {/each}
     </div>
   </div>

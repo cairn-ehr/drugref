@@ -10,6 +10,7 @@
   import WorkingRecords from "./WorkingRecords.svelte";
   import ClinicalDecision from "./ClinicalDecision.svelte";
   import LabEffectReview from "./LabEffectReview.svelte";
+  import ClassLabEffects from "./ClassLabEffects.svelte";
   import {
     accountMode,
     bootstrapAdmin,
@@ -49,7 +50,7 @@
   type Screen = "checking" | "bootstrap" | "login" | "workspace" | "unavailable";
 
   /** Authenticated workspace sections selectable from the sidebar. */
-  type View = "queue" | "pending" | "departures" | "users" | "signing" | "trust";
+  type View = "queue" | "pending" | "departures" | "classes" | "users" | "signing" | "trust";
 
   /** Initial sequence number used to reject stale overlapping queue responses. */
   const INITIAL_QUEUE_REQUEST = 0;
@@ -357,6 +358,7 @@
           type="button"
           onclick={showDepartures}
         ><span class="nav-icon" aria-hidden="true">↯</span>Departed grades</button>
+        <button class="nav-item" class:active={activeView === "classes"} type="button" onclick={() => (activeView = "classes")}><span class="nav-icon" aria-hidden="true">⚗</span>Class rulings</button>
         <p class="nav-label nav-label--spaced">Administration</p>
         {#if currentUser.role === "administrator"}<button class="nav-item" class:active={activeView === "users"} type="button" onclick={showUsers}><span class="nav-icon" aria-hidden="true">♙</span>Reviewers</button><button class="nav-item" class:active={activeView === "trust"} type="button" onclick={showKeyTrust}><span class="nav-icon" aria-hidden="true">◈</span>Key trust</button>{/if}
         <button class="nav-item" class:active={activeView === "signing"} type="button" onclick={showSigningKeys}><span class="nav-icon" aria-hidden="true">◇</span>Signing keys</button>
@@ -365,7 +367,7 @@
     </aside>
 
     <main class="workspace-shell">
-      <header class="topbar"><div><p class="eyebrow eyebrow--ink">{activeView === "queue" || activeView === "pending" || activeView === "departures" ? "Clinical curation" : "Administration"}</p><h1>{activeView === "users" ? "Reviewer accounts" : activeView === "signing" ? "Signing keys" : activeView === "trust" ? "Key trust" : activeView === "pending" ? "Pending signatures" : activeView === "departures" ? "Departed grades" : "Review queue"}</h1></div><div class="topbar-actions"><span class="preview-pill"><span></span>{accountMode() === "browser-preview" ? "Browser queue preview" : "Live review service"}</span><div class="reviewer-chip"><span class="avatar">{reviewerInitials(currentUser.fullName)}</span><span><strong>{currentUser.fullName}</strong><small>{currentUser.qualifications || currentUser.role}</small></span></div><button class="icon-button" type="button" aria-label="Sign out" onclick={signOut}>↗</button></div></header>
+      <header class="topbar"><div><p class="eyebrow eyebrow--ink">{activeView === "queue" || activeView === "pending" || activeView === "departures" || activeView === "classes" ? "Clinical curation" : "Administration"}</p><h1>{activeView === "users" ? "Reviewer accounts" : activeView === "signing" ? "Signing keys" : activeView === "trust" ? "Key trust" : activeView === "pending" ? "Pending signatures" : activeView === "departures" ? "Departed grades" : activeView === "classes" ? "Class rulings" : "Review queue"}</h1></div><div class="topbar-actions"><span class="preview-pill"><span></span>{accountMode() === "browser-preview" ? "Browser queue preview" : "Live review service"}</span><div class="reviewer-chip"><span class="avatar">{reviewerInitials(currentUser.fullName)}</span><span><strong>{currentUser.fullName}</strong><small>{currentUser.qualifications || currentUser.role}</small></span></div><button class="icon-button" type="button" aria-label="Sign out" onclick={signOut}>↗</button></div></header>
 
       {#if activeView === "users"}
         <UserManagement {currentUser} onCurrentUserUpdated={updateCurrentUser} onCurrentSessionRevoked={clearWorkspaceSession} />
@@ -377,6 +379,8 @@
         <PendingSignatures />
       {:else if activeView === "departures"}
         <Departures />
+      {:else if activeView === "classes"}
+        <ClassLabEffects reviewerName={currentUser.fullName} />
       {:else}
         <section class="metrics" aria-label="Review queue summary"><article><span class="metric-icon metric-icon--amber" aria-hidden="true">↔</span><div><strong>{workspace.summary.interactionRules}</strong><span>Interaction rules</span></div><small>Awaiting judgement</small></article><article><span class="metric-icon metric-icon--rose" aria-hidden="true">±</span><div><strong>{workspace.summary.conditionContradictions}</strong><span>Condition conflicts</span></div><small>Need clinical context</small></article><article><span class="metric-icon metric-icon--amber" aria-hidden="true">⚗</span><div><strong>{workspace.summary.labEffects}</strong><span>Lab effects</span></div><small>Machine-read, unconfirmed</small></article><article><span class="metric-icon metric-icon--green" aria-hidden="true">✓</span><div><strong>{workspace.summary.reviewedPairs}</strong><span>Curated DDI pairs</span></div><small>Expanded from live rules</small></article></section>
         <section class="review-layout">

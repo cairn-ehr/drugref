@@ -12,29 +12,27 @@ use reviewer_domain::{
     LabEffectReading, LabEffectRecord, LabEffectRole, LabEffectRuling, LabEffectTarget,
     LabEffectVerdict, ReviewKind, SignatureStatus,
 };
-use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
     decision_targets::{lock_target, parse_target, resolve_question, ReviewTarget},
+    lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
     AppError,
 };
 
 /// Most evidence rows one record carries; a common drug has hundreds of occurrences.
 pub const EVIDENCE_LIMIT: i64 = 200;
 
-/// The nil UUID the database uses for "no co-medication" in its generated key column.
-const NO_CO_MEDICATION: Uuid = Uuid::nil();
-
 /// Parse a direction read from the gap or evidence views; an unknown spelling is a 500
 /// rather than a string the form would echo back into a request the service refuses.
-fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
+pub(crate) fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
     LabEffectDirection::parse(value)
         .ok_or_else(|| AppError::internal(format!("unknown direction {value}")))
 }
 
 /// Rebuild the wire co-medication from the database's `(kind, uuid)` key columns.
-fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppError> {
+pub(crate) fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppError> {
     match kind {
         "none" => Ok(CoMedication::None),
         "moiety" => Ok(CoMedication::Moiety { uuid }),
@@ -92,7 +90,7 @@ struct EvidenceRow {
 
 /// One `curated_lab_effect` row (live or superseded) with its signature status.
 #[derive(FromRow)]
-struct RulingRow {
+pub(crate) struct RulingRow {
     revision_id: i64,
     direction: String,
     role: String,
@@ -207,27 +205,16 @@ pub(crate) async fn load_in(
     let evidence_truncated = evidence.len() as i64 > EVIDENCE_LIMIT;
     evidence.truncate(EVIDENCE_LIMIT as usize);
 
-    let rulings: Vec<RulingRow> = sqlx::query_as(
-        "SELECT c.curated_lab_effect_id AS revision_id, c.direction, c.role, \
-                c.co_medication_kind, c.co_medication_uuid, \
-                coalesce(m.display_name, k.class_name) AS co_medication_name, \
-                c.verdict, c.onset_min_days, c.onset_max_days, c.method, c.reviewed_by, \
-                c.reviewed_against, c.reviewed_at, c.superseded_by, \
-                coalesce(s.signature_status, 'unsigned') AS signature_status \
-         FROM drugref.curated_lab_effect c \
-         LEFT JOIN drugref.curated_signature_status s \
-                ON s.target_kind = 'curated_lab_effect' AND s.target_id = c.curated_lab_effect_id \
-         LEFT JOIN drugref.substance_moiety m ON m.moiety_uuid = c.co_medication_moiety_uuid \
-         LEFT JOIN drugref.substance_class k ON k.class_uuid = c.co_medication_class_uuid \
-         WHERE c.subject_kind = 'moiety' AND c.subject_uuid = $1 AND c.analyte_code = $2 \
-         ORDER BY c.reviewed_at, c.curated_lab_effect_id",
+    // #311: live class `holds` rulings reaching this drug, shown read-only in its panel.
+    let class_rulings = crate::class_lab_effect_members::reaching_class_rulings(
+        &mut *connection,
+        target.moiety_uuid,
+        &target.analyte_code,
     )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .fetch_all(&mut *connection)
     .await?;
 
     Ok(LabEffectRecord {
+        class_rulings,
         target_key: target_key.to_string(),
         moiety_uuid: target.moiety_uuid,
         subject_name,
@@ -269,11 +256,44 @@ pub(crate) async fn load_in(
             })
             .collect::<Result<_, AppError>>()?,
         evidence_truncated,
-        rulings: rulings
-            .into_iter()
-            .map(LabEffectRuling::try_from)
-            .collect::<Result<_, _>>()?,
+        rulings: ruling_history(
+            &mut *connection,
+            RulingSubject::Moiety(target.moiety_uuid),
+            &target.analyte_code,
+        )
+        .await?,
     })
+}
+
+/// Every `curated_lab_effect` row (live and superseded) on one subject and analyte,
+/// oldest first, with signature status.
+pub(crate) async fn ruling_history(
+    connection: &mut PgConnection,
+    subject: RulingSubject,
+    analyte_code: &str,
+) -> Result<Vec<LabEffectRuling>, AppError> {
+    let (subject_kind, subject_uuid) = subject.key();
+    let rows: Vec<RulingRow> = sqlx::query_as(
+        "SELECT c.curated_lab_effect_id AS revision_id, c.direction, c.role, \
+                c.co_medication_kind, c.co_medication_uuid, \
+                coalesce(m.display_name, k.class_name) AS co_medication_name, \
+                c.verdict, c.onset_min_days, c.onset_max_days, c.method, c.reviewed_by, \
+                c.reviewed_against, c.reviewed_at, c.superseded_by, \
+                coalesce(s.signature_status, 'unsigned') AS signature_status \
+         FROM drugref.curated_lab_effect c \
+         LEFT JOIN drugref.curated_signature_status s \
+                ON s.target_kind = 'curated_lab_effect' AND s.target_id = c.curated_lab_effect_id \
+         LEFT JOIN drugref.substance_moiety m ON m.moiety_uuid = c.co_medication_moiety_uuid \
+         LEFT JOIN drugref.substance_class k ON k.class_uuid = c.co_medication_class_uuid \
+         WHERE c.subject_kind = $1 AND c.subject_uuid = $2 AND c.analyte_code = $3 \
+         ORDER BY c.reviewed_at, c.curated_lab_effect_id",
+    )
+    .bind(subject_kind)
+    .bind(subject_uuid)
+    .bind(analyte_code)
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter().map(LabEffectRuling::try_from).collect()
 }
 
 /// The upstream releases of the label runs behind the pair's readings, joined for the
@@ -284,39 +304,30 @@ async fn label_release(
     connection: &mut PgConnection,
     target: &LabEffectTarget,
 ) -> Result<Option<String>, AppError> {
+    label_release_of(connection, &[target.moiety_uuid], &target.analyte_code).await
+}
+
+/// `label_release` over several drugs at once (a class ruling cites its members'
+/// readings), so the drug and class citations share one query and cannot drift. The
+/// drugs go in as a bound array: a 3,626-member class took 0.17-0.36 s this way
+/// (cache-dependent) against 2.1 s joining the class view (`drugref_quote294`,
+/// 2026-12-01).
+pub(crate) async fn label_release_of(
+    connection: &mut PgConnection,
+    moieties: &[Uuid],
+    analyte_code: &str,
+) -> Result<Option<String>, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT string_agg(DISTINCT r.upstream_release, ' / ' ORDER BY r.upstream_release) \
          FROM (SELECT DISTINCT ingest_run FROM drugref.lab_effect_label_evidence \
-               WHERE subject_moiety = $1 AND analyte_code = $2 \
+               WHERE subject_moiety = ANY($1) AND analyte_code = $2 \
                  AND role_read <> 'not_an_effect') e \
          JOIN drugref.ingest_run r ON r.ingest_run_id = e.ingest_run",
     )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
+    .bind(moieties)
+    .bind(analyte_code)
     .fetch_one(connection)
     .await?)
-}
-
-/// The live row on the ruling's natural key: what the Python writer compares against.
-#[derive(FromRow)]
-struct LiveRow {
-    curated_lab_effect_id: i64,
-    verdict: String,
-    onset_min_days: Option<i32>,
-    onset_max_days: Option<i32>,
-    method: Option<String>,
-    question_uuid: Option<Uuid>,
-    reviewed_by: String,
-    reviewed_against: String,
-}
-
-/// Split a wire co-medication into the `(kind, uuid)` pair of the key columns.
-fn co_key(value: CoMedication) -> (&'static str, Uuid) {
-    match value {
-        CoMedication::None => ("none", NO_CO_MEDICATION),
-        CoMedication::Moiety { uuid } => ("moiety", uuid),
-        CoMedication::Class { uuid } => ("class", uuid),
-    }
 }
 
 /// Append a ruling (or revise the live one) atomically, then return the refreshed
@@ -333,27 +344,11 @@ pub async fn create(
     let question_uuid =
         resolve_question(&mut transaction, ReviewKind::LabEffect, &input.target_key).await?;
     // 2. The live row on the natural key must be the one the form was loaded with.
-    let (co_kind, co_uuid) = co_key(input.co_medication);
-    let live: Option<LiveRow> = sqlx::query_as(
-        "SELECT curated_lab_effect_id, verdict, onset_min_days, onset_max_days, method, \
-                question_uuid, reviewed_by, reviewed_against \
-         FROM drugref.curated_lab_effect \
-         WHERE superseded_by IS NULL AND subject_kind = 'moiety' AND subject_uuid = $1 \
-           AND analyte_code = $2 AND direction = $3 AND role = $4 \
-           AND co_medication_kind = $5 AND co_medication_uuid = $6",
-    )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .bind(input.direction.as_str())
-    .bind(input.role.as_str())
-    .bind(co_kind)
-    .bind(co_uuid)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    let subject = RulingSubject::Moiety(target.moiety_uuid);
+    let values = RulingValues::of_drug(input, &target.analyte_code);
+    let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
-        return Err(AppError::conflict(
-            "ruling changed since this form was loaded; reload the record",
-        ));
+        return Err(AppError::conflict(STALE));
     }
     // The release the labels came from; failing that, the one the live ruling cited.
     let reviewed_against = match label_release(&mut transaction, &target).await? {
@@ -383,83 +378,18 @@ pub async fn create(
     // 4. Insert, then point the old live row at it.
     let new_id = insert_ruling(
         &mut transaction,
-        &target,
-        input,
-        question_uuid,
+        subject,
+        &values,
+        Some(question_uuid),
         reviewed_by,
         &reviewed_against,
     )
     .await?;
     if let Some(l) = live {
-        let result = sqlx::query(
-            "UPDATE drugref.curated_lab_effect SET superseded_by = $1 \
-             WHERE curated_lab_effect_id = $2 AND superseded_by IS NULL",
-        )
-        .bind(new_id)
-        .bind(l.curated_lab_effect_id)
-        .execute(&mut *transaction)
-        .await?;
-        // Someone else (e.g. the Python CLI) superseded it first.
-        if result.rows_affected() != 1 {
-            return Err(AppError::conflict(
-                "ruling changed since this form was loaded; reload the record",
-            ));
-        }
+        supersede(&mut transaction, l.curated_lab_effect_id, new_id).await?;
     }
     // 5. The refreshed record, read before commit so it shows the new row.
     let record = load_in(&mut transaction, &input.target_key).await?;
     transaction.commit().await?;
     Ok(record)
-}
-
-/// INSERT one `curated_lab_effect` row and return its id. Does no domain validation
-/// (the request's `validate()` does); a CHECK violation (SQLSTATE 23514) or a
-/// foreign-key violation (23503, e.g. an unknown co-medication) becomes a 400 naming the
-/// constraint, and every other database error stays a 500.
-pub(crate) async fn insert_ruling(
-    transaction: &mut Transaction<'_, Postgres>,
-    target: &LabEffectTarget,
-    input: &CreateLabEffectRulingRequest,
-    question_uuid: Uuid,
-    reviewed_by: &str,
-    reviewed_against: &str,
-) -> Result<i64, AppError> {
-    let (moiety, class) = match input.co_medication {
-        CoMedication::None => (None, None),
-        CoMedication::Moiety { uuid } => (Some(uuid), None),
-        CoMedication::Class { uuid } => (None, Some(uuid)),
-    };
-    sqlx::query_scalar(
-        "INSERT INTO drugref.curated_lab_effect \
-         (subject_moiety_uuid, analyte_code, direction, role, co_medication_moiety_uuid, \
-          co_medication_class_uuid, verdict, onset_min_days, onset_max_days, method, \
-          question_uuid, source, reviewed_by, reviewed_against) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'DRUGREF', $12, $13) \
-         RETURNING curated_lab_effect_id",
-    )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .bind(input.direction.as_str())
-    .bind(input.role.as_str())
-    .bind(moiety)
-    .bind(class)
-    .bind(input.verdict.as_str())
-    .bind(input.onset_min_days)
-    .bind(input.onset_max_days)
-    .bind(&input.method)
-    .bind(question_uuid)
-    .bind(reviewed_by)
-    .bind(reviewed_against)
-    .fetch_one(&mut **transaction)
-    .await
-    .map_err(|error| match &error {
-        // 23514 = CHECK violation, 23503 = foreign-key violation (e.g. unknown co-medication).
-        sqlx::Error::Database(db) if matches!(db.code().as_deref(), Some("23514" | "23503")) => {
-            AppError::bad_request(format!(
-                "{}: the ruling violates a database rule",
-                db.constraint().unwrap_or("database constraint")
-            ))
-        }
-        _ => AppError::from(error),
-    })
 }

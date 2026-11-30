@@ -192,6 +192,7 @@ pub(crate) fn validated_target_key(
             value.starts_with("MOIETY:") && value.contains("/CONDITION:")
         }
         ReviewKind::LabEffect => LabEffectTarget::parse_target_key(value).is_ok(),
+        ReviewKind::ClassLabEffect => crate::ClassLabEffectTarget::parse_target_key(value).is_ok(),
     };
     if value.is_empty() || value.chars().count() > TARGET_KEY_MAX_LENGTH || !shape_is_valid {
         return Err(ValidationError(

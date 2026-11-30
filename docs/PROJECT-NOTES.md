@@ -7499,14 +7499,14 @@ byte-identical to the Python vectors, including a null-heavy vector added throug
 **Traps.**
 - **A ruling takes effect when SAVED, not when signed.** That is db/092's standing rule: a signature never gates
   a read. ReportTriage sees a GUI `holds` as confirmed at once.
-- **The Rust service still writes NO class-subject lab ruling, so it writes no `curated_lab_effect_reach`
-  snapshot.** The round that adds class rulings must add BOTH the snapshot and the "class reaches no drug"
-  refusal; `curation_lab_effect.py` is the spec. Do not add one without the other.
+- **Class-subject rulings came in the next round** (§ "Lab effects: class rulings", 2026-12-01). The Rust service
+  writes the `curated_lab_effect_reach` snapshot and the "class reaches no drug" refusal together, as
+  `curation_lab_effect.py` does; do not add a class write path without both.
 - **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
   evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
   pair's question?
-- **The live tests need `db/094`; `drugref_test` is at `db/078`.** Recipe in § "How to run / test" and
-  `reviewer-service/README.md`.
+- **The live tests need `db/095` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
+  § "How to run / test" and `reviewer-service/README.md`.
 
 **Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
 and rulings (no free search). The preview does not predict which readings a ruling closes. `reviewed_by` stores the
@@ -7516,10 +7516,100 @@ Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
 
 **Filed from the final review (2026-11-29):** **#310** a "revise this ruling" action (**FIXED by PR #316**: the
 owner ruled to keep a "Revise this ruling" button on each live ruling, prefilled from it; a mistaken `holds` that
-closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the drug
-in the panel; **#312** the duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px quote
-footer and the metrics grid at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0);
-**#315** the ruling form's residual wording and input edge cases.
+closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the
+drug in the panel (**addressed by the class-rulings branch**, § "Lab effects: class rulings"); **#312** the
+duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px quote footer and the metrics grid
+at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0); **#315** the ruling form's
+residual wording and input edge cases.
+
+## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
+
+[Design](superpowers/specs/2026-11-30-drugref-lab-effect-class-rulings-design.md),
+[plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md). **Owner rulings 2026-11-30:** a class
+screen of its own (not a class picker in the drug panel), evidence from the members' label readings, **`holds`
+only** from the GUI, a `withdrawn` state to take a class ruling back, a typed member count above 200 members. **The
+schema now ends at `db/095`.**
+
+**What was built.**
+- **`db/095`:** `curated_lab_effect.verdict` gains `withdrawn`, **class subjects only** (a CHECK refuses a moiety
+  `withdrawn`); no view changes. The Python writer `curation_lab_effect.py` skips its "class reaches no drug"
+  refusal for `withdrawn`, so a class that lost every member can still be taken back.
+- **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`,
+  with member counts; `q` at least 2 characters, `%` `_` `\` matched literally, 50 shown);
+  `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` (members with their readings, own rulings and other
+  class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
+  `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
+  Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
+  a withdrawal is never refused for membership); no member has a reading on the analyte 409 (a new key only: a
+  revision or withdrawal carries the live row's citation); stale revision 409 (the drug path's text). Each write
+  inserts the `curated_lab_effect_reach` snapshot, a withdrawal included. **`create_class` validates its own
+  request** (not the route), so no caller can write a class `does_not_hold`, which the database allows.
+- **Signing:** pending kind `class_lab_effect`, target key `LABCLASS:<class uuid>:<analyte code>`, signed under
+  `curated_lab_effect/v1` like a drug ruling; the Rust payload reproduces two new Python vectors (a class `holds`
+  with a class co-medication, a class `withdrawn`). **Signing is never gated on membership.**
+- **#311:** the drug record carries the live class `holds` rulings reaching its drug on its analyte (class name,
+  source, direction, role, co-medication, `carved_out`), shown read-only under "From a class ruling".
+- **Reviewer app:** a "Class rulings" sidebar screen: search, analyte picker, per-member evidence with a supports /
+  contradicts / neither summary, a two-step ruling form whose preview lists every member and marks carve-outs,
+  **Withdraw** on a live `holds`, **Re-assert** on a live `withdrawn`, **Revise to holds** and **Withdraw** on a
+  live class `does_not_hold` (written by the Python CLI). A reload that finds a changed `reach_digest` resets the
+  draft and says so.
+
+**Rulings that matter.**
+- **`withdrawn` is class-only.** Every view reads a verdict by exact value and class rulings never answer readings
+  (db/092 rule 4), so a live class `withdrawn` is read by nothing: members lose the class row and gain no
+  `ruled_no_effect`. A moiety `withdrawn` would answer readings under rule 1 and hide label statements nobody ruled
+  on. A drug ruling is corrected by revising it to another verdict.
+- **A class ruling never closes a drug's own readings** (rule 4, owner-confirmed 2026-11-30): each member's
+  worklist item stays open. It saves the consumer a lookup, not the curator a drug-by-drug review.
+- **Holds only in the GUI.** A class `does_not_hold` gives `ruled_no_effect`, drugref's only "no effect", to every
+  member with no statement of its own, including members whose labels were never read: **#321**.
+- **The 200-member typed count** (`COUNT_CONFIRMATION_THRESHOLD` in `reviewer-app/src/lib/classLabEffects.ts`, its
+  one home): strictly more than 200 members means typing the count to submit; it applies to withdrawals too. The
+  service does not enforce it (a screen slip guard; the Python writer has none). No class is refused for size.
+- **One member read in the write.** The digest check and the reach snapshot come from the same member read, taken
+  once inside the write transaction, so the snapshot equals the membership the digest check approved (under READ
+  COMMITTED, an ingest that commits after that read and before ours is not in it; Python's `snapshot_reach` has
+  the same window). **The record does the same:** `load_class_in` reads membership once (`member_rows`) and the
+  member list, the per-member reads and `reach_digest` all come from that array (`digest_of` sorts in SQL). The
+  write and signing return a record read under READ COMMITTED, where a second membership read could pair an old
+  member list with a new digest, and the next `holds` would pass the digest check for members nobody previewed.
+- **Absence is never contradiction.** A member's stance on a draft is "contradicts" only for its own
+  `does_not_hold` on the drafted key or readings (same co-medication) all in the opposite direction; "labels read,
+  nothing found" and "no label read" count as neither. So does a member whose readings are all under another
+  co-medication. "Supports" counts a reading in the drafted direction in ANY role (spec §5.2). The rule's one
+  home is `memberStance` in `reviewer-app/src/lib/classLabEffects.ts`.
+- **A lost reply is not "nothing saved".** The service commits before it replies. When the shell reports "cannot
+  reach the review service" or "returned invalid JSON" for a class write, the screen reloads the record and says
+  the ruling may or may not have been recorded (`UNCONFIRMED_PATTERN` in `ClassRulingForm.svelte`). The drug
+  form has no such branch yet (#322).
+- **The Python writer refuses a class `withdrawn` on a key with no live ruling** (`ValueError`): a slip in the
+  direction or role would otherwise report a write and leave the real ruling live. The Rust request already
+  required `expectedRevisionId` to withdraw.
+
+**Measured** (`EXPLAIN ANALYZE`, read-only, on `drugref_quote294`): the class record for "Cellular or Molecular
+Interactions [MoA]" (**3,626 members**) and potassium loads in **~1–2.3 s** (2.05–2.28 s on a colder cache,
+0.94–1.01 s on a warmer one; the first version took 4.3 s, until the member list was read once and bound as a
+`uuid[]`). The all-analyte picker count dominates (~1.1–1.3 s cold). The drug panel's reaching-class-rulings
+query took **22.8 ms** with four live class roots, including the 3,626-member "Cellular or Molecular Interactions
+[MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
+
+**Traps.**
+- **The live Rust tests need `db/095`:** a `drugref_test` copy migrated forward (`reviewer-service/README.md`; this
+  round used `drugref_review_class_scratch`). Never a lab database.
+- **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
+  browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
+- **An unknown analyte on a `holds` write is a 409, not a 404** (accepted: nothing is written and the GUI only
+  sends codes from a loaded record).
+- Files over the cap, tracked: `reviewer-service/src/signing.rs` 1,305 and `reviewer-app/src-tauri/src/signing.rs`
+  902 grew by dispatch lines only (#295); `reviewer-service/src/decisions.rs` 652 is unchanged in size.
+
+Code map: `db/095_lab_effect_withdrawn.sql` · `reviewer-domain/src/class_lab_effects.rs` (wire types, key parse,
+request validation) · `reviewer-service/src/class_lab_effects.rs` (search, record), `class_lab_effect_members.rs`
+(per-member reads, `reaching_class_rulings`), `class_lab_effect_write.rs`, `class_lab_effect_signing.rs`,
+`lab_effect_rows.rs` (insert, live row and supersede shared with the drug path), `live_class_seed.rs` (test seed) ·
+`reviewer-app/src/ClassLabEffects.svelte`, `ClassRulingForm.svelte`, `ClassMemberTable.svelte`,
+`lib/classLabEffects.ts` (stance, summary, the 200 threshold).
 
 ## The standing open-issue ledger
 
@@ -7862,10 +7952,12 @@ effects on laboratory values"). Its fourth role's
 consumer side is ReportTriage#36.
 **Lab effects, open:** **#307** a `not_read` reading does not record which decline rule fired · **#308** term
 patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
-**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling) (§ "Lab effects: reviewer review and signing") · from the PR #316
-review: **#317** CI runs no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers ·
-**#319** no router-level authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by
-message text.
+**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 addressed by the
+class-rulings branch**) (§ "Lab effects: reviewer review and signing") · from the PR #316 review: **#317** CI runs
+no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#319** no router-level
+authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
+class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give
+"no effect" (§ "Lab effects: class rulings") · **#322** that round's deferred review minors (class screen and flow).
 
 ## Verify before the first production load
 
@@ -7945,7 +8037,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4068 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4074 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8228,7 +8320,7 @@ npm run check
 npm run build
 npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
-# The reviewer-service live tests need a database at db/094 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/095 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.

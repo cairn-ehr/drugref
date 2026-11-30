@@ -86,7 +86,9 @@ def test_only_interactions_reads_the_policy_table_from_python():
 # `withdrawn` is a member of db/027's CHECK, which is that vocabulary's one home. It
 # has to appear in Python at all only because withdraw_expansion_decision must name the
 # value it writes and the CLI must be able to refuse it -- so interactions.WITHDRAWN
-# exists to keep that at ONE name rather than a literal at each site.
+# exists to keep that at ONE name rather than a literal at each site. db/095's lab-effect
+# verdict `withdrawn` is a SECOND vocabulary with the same spelling and its own constant,
+# curation_lab_effect.WITHDRAWN, pinned here the same way.
 #
 # PINNED BY GREP, because the constant cannot pin itself: asserting
 # `interactions.WITHDRAWN == "withdrawn"` (test_expansion_policy_writer) says what the
@@ -104,13 +106,17 @@ WITHDRAWN_SPELLINGS = {
     # value, so renaming the value in db/027 leaves this sentence wrong too. Exactly
     # the reason medrt_run.py's prose is counted in POLICY_TABLE_NAMINGS above.
     "cli_policy.py": 1,
+    # db/095's class-only lab-effect verdict: the writer's one constant.
+    "curation_lab_effect.py": 1,
 }
 
 _WITHDRAWN = re.compile(r"""["']withdrawn["']""")
 
 
-def test_the_withdrawn_value_is_spelled_in_exactly_two_places():
-    """One constant, one legend -- and no third site comparing against a literal.
+def test_the_withdrawn_value_is_spelled_in_exactly_the_pinned_places():
+    """Exactly the pinned count per file (a constant in interactions.py and in
+    curation_lab_effect.py, one legend in cli_policy.py) -- and no other site comparing
+    against a literal.
 
     A handler that wrote `if args.decision == "withdrawn"` instead of comparing to
     interactions.WITHDRAWN would be a second copy of a vocabulary db/027 owns, and

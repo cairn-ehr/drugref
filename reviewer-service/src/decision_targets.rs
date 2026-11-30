@@ -1,12 +1,17 @@
 //! Canonical target parsing, locking, question resolution, and release provenance.
 
-use reviewer_domain::{LabEffectTarget, ReviewKind, ReviewRecordQuery};
+use reviewer_domain::{ClassLabEffectTarget, LabEffectTarget, ReviewKind, ReviewRecordQuery};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppError;
 
 const DECISION_LOCK_NAMESPACE: &str = "drugref reviewer decision";
+
+/// The refusal a lab-effect target gets on the decision endpoints: lab effects have
+/// their own write routes, one per subject.
+pub(super) const LAB_EFFECT_ROUTES: &str = "lab effects are ruled through \
+     /v1/lab-effect-rulings (a drug) or /v1/lab-effect-class-rulings (a class)";
 
 /// Parsed natural key carried by a canonical queue target.
 pub(super) enum ReviewTarget {
@@ -26,6 +31,11 @@ pub(super) enum ReviewTarget {
         moiety_uuid: Uuid,
         analyte_code: String,
     },
+    /// Class-and-analyte lab-effect ruling (no worklist question behind it).
+    ClassLabEffect {
+        class_uuid: Uuid,
+        analyte_code: String,
+    },
 }
 
 /// Resolve and validate a target for a read-only history request.
@@ -43,13 +53,30 @@ pub(super) async fn read_target_connection(
     query: &ReviewRecordQuery,
 ) -> Result<ReviewTarget, AppError> {
     let target = parse_target(query.kind, &query.target_key)?;
-    let found: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM drugref.open_question WHERE gap_kind = $1 AND gap_key = $2)",
-    )
-    .bind(gap_kind(query.kind))
-    .bind(&query.target_key)
-    .fetch_one(connection)
-    .await?;
+    // A class ruling answers no worklist question: its class and analyte only have to exist.
+    let found: bool = if let ReviewTarget::ClassLabEffect {
+        class_uuid,
+        analyte_code,
+    } = &target
+    {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM drugref.substance_class WHERE class_uuid = $1) \
+                AND EXISTS (SELECT 1 FROM drugref.lab_analyte WHERE analyte_code = $2)",
+        )
+        .bind(class_uuid)
+        .bind(analyte_code)
+        .fetch_one(connection)
+        .await?
+    } else {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM drugref.open_question \
+             WHERE gap_kind = $1 AND gap_key = $2)",
+        )
+        .bind(gap_kind(query.kind))
+        .bind(&query.target_key)
+        .fetch_one(connection)
+        .await?
+    };
     if !found {
         return Err(AppError::not_found("review target is not registered"));
     }
@@ -63,6 +90,14 @@ pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, 
             .map_err(|_| AppError::bad_request("targetKey is not canonical"))?;
         return Ok(ReviewTarget::LabEffect {
             moiety_uuid: target.moiety_uuid,
+            analyte_code: target.analyte_code,
+        });
+    }
+    if kind == ReviewKind::ClassLabEffect {
+        let target = ClassLabEffectTarget::parse_target_key(key)
+            .map_err(|_| AppError::bad_request("targetKey is not canonical"))?;
+        return Ok(ReviewTarget::ClassLabEffect {
+            class_uuid: target.class_uuid,
             analyte_code: target.analyte_code,
         });
     }
@@ -95,7 +130,9 @@ pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, 
                 object_uuid: parse_uuid(object)?,
             })
         }
-        ReviewKind::LabEffect => Err(AppError::bad_request("targetKey is not canonical")),
+        ReviewKind::LabEffect | ReviewKind::ClassLabEffect => {
+            Err(AppError::bad_request("targetKey is not canonical"))
+        }
     }
 }
 
@@ -123,22 +160,27 @@ pub(super) async fn resolve_question(
     kind: ReviewKind,
     target_key: &str,
 ) -> Result<Uuid, AppError> {
+    let gap_kind = gap_kind(kind).ok_or_else(|| {
+        AppError::bad_request("class lab-effect rulings carry no worklist question")
+    })?;
     sqlx::query_scalar(
         "SELECT question_uuid FROM drugref.open_question WHERE gap_kind = $1 AND gap_key = $2",
     )
-    .bind(gap_kind(kind))
+    .bind(gap_kind)
     .bind(target_key)
     .fetch_optional(&mut **transaction)
     .await?
     .ok_or_else(|| AppError::not_found("review target is not registered"))
 }
 
-/// Return the open-question vocabulary associated with a GUI review kind.
-fn gap_kind(kind: ReviewKind) -> &'static str {
+/// Return the open-question vocabulary associated with a GUI review kind; `None` for a
+/// class lab-effect ruling, which no worklist question asks for.
+fn gap_kind(kind: ReviewKind) -> Option<&'static str> {
     match kind {
-        ReviewKind::InteractionRule => "uncurated_interaction_rule",
-        ReviewKind::ConditionContradiction => "uncurated_condition_contradiction",
-        ReviewKind::LabEffect => "unconfirmed_label_lab_effect",
+        ReviewKind::InteractionRule => Some("uncurated_interaction_rule"),
+        ReviewKind::ConditionContradiction => Some("uncurated_condition_contradiction"),
+        ReviewKind::LabEffect => Some("unconfirmed_label_lab_effect"),
+        ReviewKind::ClassLabEffect => None,
     }
 }
 
@@ -179,9 +221,9 @@ pub(super) async fn reviewed_against(
         .bind(object_uuid)
         .fetch_one(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -217,9 +259,9 @@ pub(super) async fn predecessor_release(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -249,5 +291,17 @@ mod tests {
             .expect("lab-effect target");
         assert!(matches!(lab_effect, ReviewTarget::LabEffect { .. }));
         assert!(parse_target(ReviewKind::LabEffect, &format!("MOIETY:{subject}")).is_err());
+        let class = parse_target(
+            ReviewKind::ClassLabEffect,
+            &format!("LABCLASS:{object}:potassium"),
+        )
+        .expect("class lab-effect target");
+        assert!(matches!(class, ReviewTarget::ClassLabEffect { .. }));
+        assert!(parse_target(
+            ReviewKind::ClassLabEffect,
+            &format!("LABEFFECT:{subject}:inr")
+        )
+        .is_err());
+        assert_eq!(super::gap_kind(ReviewKind::ClassLabEffect), None);
     }
 }

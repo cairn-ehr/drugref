@@ -416,10 +416,17 @@ fn signed_record(
     kind: reviewer_domain::ReviewKind,
     body: serde_json::Value,
 ) -> Result<SignedRevisionRecord, String> {
-    let record = if kind == reviewer_domain::ReviewKind::LabEffect {
-        serde_json::from_value(body).map(SignedRevisionRecord::LabEffect)
-    } else {
-        serde_json::from_value(body).map(SignedRevisionRecord::Decision)
+    let record = match kind {
+        reviewer_domain::ReviewKind::LabEffect => {
+            serde_json::from_value(body).map(SignedRevisionRecord::LabEffect)
+        }
+        reviewer_domain::ReviewKind::ClassLabEffect => {
+            serde_json::from_value(body).map(SignedRevisionRecord::ClassLabEffect)
+        }
+        reviewer_domain::ReviewKind::InteractionRule
+        | reviewer_domain::ReviewKind::ConditionContradiction => {
+            serde_json::from_value(body).map(SignedRevisionRecord::Decision)
+        }
     };
     record.map_err(|error| {
         format!(
@@ -484,7 +491,9 @@ fn validate_challenge_binding(
     let expected_kind = match query.kind {
         reviewer_domain::ReviewKind::InteractionRule => "curated_interaction",
         reviewer_domain::ReviewKind::ConditionContradiction => "curated_condition",
-        reviewer_domain::ReviewKind::LabEffect => "curated_lab_effect",
+        reviewer_domain::ReviewKind::LabEffect | reviewer_domain::ReviewKind::ClassLabEffect => {
+            "curated_lab_effect"
+        }
     };
     if challenge.target_kind != expected_kind || challenge.target_id != query.revision_id {
         return Err("review service returned a signing challenge for another revision".into());
@@ -696,10 +705,18 @@ mod tests {
             revision_id: 7,
             key_fingerprint: "a".repeat(64),
         };
-        let challenge = |kind: &str, context: &str| ReviewSignatureChallenge {
-            target_kind: kind.into(),
+        assert!(validate_challenge_binding(&query, &bound_challenge("curated_lab_effect")).is_ok());
+        assert!(
+            validate_challenge_binding(&query, &bound_challenge("curated_interaction")).is_err()
+        );
+    }
+
+    /// A challenge for revision 7 of `target_kind`, bound to key `a…a`.
+    fn bound_challenge(target_kind: &str) -> ReviewSignatureChallenge {
+        ReviewSignatureChallenge {
+            target_kind: target_kind.into(),
             target_id: 7,
-            payload_context: context.into(),
+            payload_context: format!("{target_kind}/v1"),
             fields: vec![
                 CanonicalField {
                     name: "signer_key_fingerprint".into(),
@@ -712,17 +729,7 @@ mod tests {
             ],
             payload_digest: encode_hex(&[0; 32]),
             signed_at: "2026-08-18T00:00:00.000000Z".into(),
-        };
-        assert!(validate_challenge_binding(
-            &query,
-            &challenge("curated_lab_effect", "curated_lab_effect/v1")
-        )
-        .is_ok());
-        assert!(validate_challenge_binding(
-            &query,
-            &challenge("curated_interaction", "curated_interaction/v1")
-        )
-        .is_err());
+        }
     }
 
     /// Show every already-validated field without returning the canonical byte buffer.
@@ -857,5 +864,42 @@ mod tests {
             "{error}"
         );
         assert!(error.contains("missing field"), "{error}");
+    }
+
+    /// A class query's reply decodes as the class record.
+    #[test]
+    fn signed_record_decodes_a_class_record() {
+        let class = serde_json::json!({
+            "targetKey": "LABCLASS:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:potassium",
+            "classUuid": "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
+            "className": "Thiazide Diuretic",
+            "classSource": "MED-RT",
+            "conceptType": "EPC",
+            "analyteCode": "potassium",
+            "analyteName": "Potassium",
+            "analytes": [],
+            "memberCount": 0,
+            "members": [],
+            "reachDigest": "d41d8cd98f00b204e9800998ecf8427e",
+            "nextReviewedAgainst": null,
+            "rulings": []
+        });
+        assert!(matches!(
+            signed_record(ReviewKind::ClassLabEffect, class),
+            Ok(reviewer_domain::SignedRevisionRecord::ClassLabEffect(_))
+        ));
+    }
+
+    /// Bind a class lab-effect query to the lab-effect target kind it shares.
+    #[test]
+    fn challenge_binding_maps_class_lab_effect_to_curated_lab_effect() {
+        let query = ReviewSignatureQuery {
+            kind: ReviewKind::ClassLabEffect,
+            target_key: "LABCLASS:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:potassium".into(),
+            revision_id: 7,
+            key_fingerprint: "a".repeat(64),
+        };
+        assert!(validate_challenge_binding(&query, &bound_challenge("curated_lab_effect")).is_ok());
+        assert!(validate_challenge_binding(&query, &bound_challenge("curated_condition")).is_err());
     }
 }

@@ -32,6 +32,7 @@ const REVIEW_KIND_LABELS: Readonly<Record<ReviewKind, string>> = {
   interaction_rule: "Interaction rule",
   condition_contradiction: "Condition conflict",
   lab_effect: "Lab effect",
+  class_lab_effect: "Class lab effect",
 };
 
 /** Return a concise human label for a review queue kind. */

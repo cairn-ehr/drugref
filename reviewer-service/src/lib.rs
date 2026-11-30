@@ -7,10 +7,21 @@
 mod ack_signing;
 mod administration;
 mod auth;
+mod class_lab_effect_members;
+mod class_lab_effect_signing;
+#[cfg(test)]
+mod class_lab_effect_signing_tests;
+mod class_lab_effect_write;
+#[cfg(test)]
+mod class_lab_effect_write_tests;
+mod class_lab_effects;
+#[cfg(test)]
+mod class_lab_effects_tests;
 mod decision_targets;
 mod decisions;
 mod departures;
 mod error;
+mod lab_effect_rows;
 mod lab_effect_signing;
 mod lab_effects;
 #[cfg(test)]
@@ -20,6 +31,8 @@ mod limiter;
 mod live_accounts;
 #[cfg(test)]
 mod live_ack_signing;
+#[cfg(test)]
+mod live_class_seed;
 #[cfg(test)]
 mod live_graded_seed;
 #[cfg(test)]
@@ -91,6 +104,18 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/review-annotations", post(create_annotation))
         .route("/v1/lab-effect-record", get(lab_effect_record))
         .route("/v1/lab-effect-rulings", post(create_lab_effect_ruling))
+        .route(
+            "/v1/lab-effect-classes",
+            get(class_lab_effects::search_handler),
+        )
+        .route(
+            "/v1/lab-effect-class-record",
+            get(class_lab_effects::record_handler),
+        )
+        .route(
+            "/v1/lab-effect-class-rulings",
+            post(class_lab_effect_write::create_handler),
+        )
         .route("/v1/graded-pair-departures", get(departures::list_handler))
         .route(
             "/v1/graded-pair-departures/acknowledgements",

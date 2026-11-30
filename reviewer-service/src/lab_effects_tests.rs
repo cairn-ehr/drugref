@@ -1,6 +1,7 @@
 //! Live (`#[ignore]`) tests for `lab_effects`: each seeds its own fresh pair.
 
-use crate::lab_effects::{create, insert_ruling, load, EVIDENCE_LIMIT};
+use crate::lab_effect_rows::{insert_ruling, RulingSubject, RulingValues};
+use crate::lab_effects::{create, load, EVIDENCE_LIMIT};
 use crate::live_lab_seed::{seed_extra_occurrences, seed_lab_effect_pair, LabSeed};
 use axum::http::StatusCode;
 use reviewer_domain::{
@@ -208,9 +209,18 @@ async fn live_lab_check_violation_is_a_bad_request() {
     let target =
         reviewer_domain::LabEffectTarget::parse_target_key(&seed.target_key).expect("target");
     let mut tx = pool.begin().await.expect("tx");
-    let error = insert_ruling(&mut tx, &target, &input, seed.question_uuid, "t", "r")
-        .await
-        .expect_err("check violation");
+    let subject = RulingSubject::Moiety(target.moiety_uuid);
+    let values = RulingValues::of_drug(&input, &target.analyte_code);
+    let error = insert_ruling(
+        &mut tx,
+        subject,
+        &values,
+        Some(seed.question_uuid),
+        "t",
+        "r",
+    )
+    .await
+    .expect_err("check violation");
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert!(error
         .message()
@@ -290,9 +300,18 @@ async fn live_lab_unknown_co_medication_is_a_bad_request() {
     let target =
         reviewer_domain::LabEffectTarget::parse_target_key(&seed.target_key).expect("target");
     let mut tx = pool.begin().await.expect("tx");
-    let error = insert_ruling(&mut tx, &target, &input, seed.question_uuid, "t", "r")
-        .await
-        .expect_err("foreign key violation");
+    let subject = RulingSubject::Moiety(target.moiety_uuid);
+    let values = RulingValues::of_drug(&input, &target.analyte_code);
+    let error = insert_ruling(
+        &mut tx,
+        subject,
+        &values,
+        Some(seed.question_uuid),
+        "t",
+        "r",
+    )
+    .await
+    .expect_err("foreign key violation");
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert!(error
         .message()

@@ -1,5 +1,6 @@
 /** Wire types of lab-effect review (#294 step 4), mirroring `reviewer-domain/src/lab_effects.rs`
- * under camelCase. Kept apart from `types.ts` to hold both under the ~500-line cap. */
+ * (and `ReachingClassRuling` from `class_lab_effects.rs`) under camelCase. Kept apart from
+ * `types.ts` to hold both under the ~500-line cap. */
 
 import type { SignatureStatus } from "./types";
 
@@ -9,8 +10,8 @@ export type LabEffectDirection = "high" | "low" | "unspecified";
 /** What a lab-effect statement means clinically (db/090 vocabulary). */
 export type LabEffectRole = "causes" | "more_dangerous" | "monitoring" | "interferes";
 
-/** The reviewer's finding on one lab-effect claim. */
-export type LabEffectVerdict = "holds" | "does_not_hold" | "cannot_establish";
+/** The reviewer's finding on one lab-effect claim; `withdrawn` exists on class rulings only (db/095). */
+export type LabEffectVerdict = "holds" | "does_not_hold" | "cannot_establish" | "withdrawn";
 
 /** The co-medication a lab effect depends on, tagged by `kind` on the wire. */
 export type CoMedication =
@@ -118,6 +119,28 @@ export interface LabEffectRuling {
   signatureStatus: SignatureStatus;
 }
 
+/** A live class `holds` ruling that reaches a drug on its analyte (#311). */
+export interface ReachingClassRuling {
+  /** Revision of the class ruling. */
+  revisionId: number;
+  /** The ruling's class. */
+  classUuid: string;
+  /** Display name of the class. */
+  className: string;
+  /** Source vocabulary of the class. */
+  classSource: string;
+  /** Direction ruled on. */
+  direction: LabEffectDirection;
+  /** Role ruled on. */
+  role: LabEffectRole;
+  /** Co-medication condition ruled on. */
+  coMedication: CoMedication;
+  /** Display name of the co-medication. */
+  coMedicationName: string | null;
+  /** Whether the drug's own `does_not_hold` on the same key carves it out of the class ruling. */
+  carvedOut: boolean;
+}
+
 /** Everything the reviewer needs to rule on one drug and analyte. */
 export interface LabEffectRecord {
   /** Canonical target key. */
@@ -142,4 +165,6 @@ export interface LabEffectRecord {
   evidenceTruncated: boolean;
   /** Every ruling, live and superseded, in `reviewedAt` order. */
   rulings: LabEffectRuling[];
+  /** Live class rulings reaching this drug on this analyte (#311), shown read-only. */
+  classRulings: ReachingClassRuling[];
 }

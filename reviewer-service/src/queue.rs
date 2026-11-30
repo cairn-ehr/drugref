@@ -55,6 +55,12 @@ pub(crate) async fn load_in(
     connection: &mut PgConnection,
     query: &ValidatedReviewQueueQuery,
 ) -> Result<ReviewQueuePage, AppError> {
+    // Class rulings answer no worklist question, so the queue never holds one.
+    if query.kind == Some(ReviewKind::ClassLabEffect) {
+        return Err(AppError::bad_request(
+            "class_lab_effect is not a queue kind",
+        ));
+    }
     let rows = sqlx::query_as::<_, QueueRow>(REVIEW_QUEUE_SQL)
         .bind(query.kind.map(ReviewKind::as_str))
         .bind(query.source.as_deref())
@@ -167,6 +173,10 @@ fn build_item(row: QueueRow) -> Result<ReviewQueueItem, AppError> {
                 .into(),
         )
         }
+        // `parse_kind` never yields it: the queue SQL emits no class rows.
+        ReviewKind::ClassLabEffect => {
+            return Err(AppError::internal("class_lab_effect is not a queue kind"))
+        }
         ReviewKind::LabEffect => {
             let code = required(object_code.as_deref(), "object code")?;
             let section = required(row.strongest_section, "strongest section")?.replace('_', " ");
@@ -243,6 +253,7 @@ mod tests {
             ReviewKind::LabEffect
         );
         assert!(parse_kind("future_kind").is_err());
+        assert!(parse_kind("class_lab_effect").is_err());
     }
 
     /// Verify page-count arithmetic at empty, exact, and partial page boundaries.
@@ -402,5 +413,16 @@ mod tests {
         .expect("authoritative lab-effect count");
         snapshot.rollback().await.expect("end snapshot");
         assert_eq!(page.summary.lab_effects, authoritative);
+        // Class rulings have no worklist question: filtering on that kind is a 400.
+        let class_kind = ReviewQueueQuery {
+            kind: Some(ReviewKind::ClassLabEffect),
+            ..Default::default()
+        }
+        .validate()
+        .expect("class query");
+        let error = super::load(&pool, &class_kind)
+            .await
+            .expect_err("class kind");
+        assert_eq!(error.status(), axum::http::StatusCode::BAD_REQUEST);
     }
 }

@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{LabEffectRecord, ReviewDecisionRecord};
+use crate::{ClassLabEffectRecord, LabEffectRecord, ReviewDecisionRecord};
 
 /// Frozen field order for a version-one curated lab-effect signature; the Python
 /// reference is `CURATED_LAB_EFFECT_V1` in `src/drugref/signing_contexts.py`.
@@ -42,6 +42,8 @@ pub enum SignedRevisionRecord {
     Decision(ReviewDecisionRecord),
     /// A lab-effect ruling history.
     LabEffect(LabEffectRecord),
+    /// A class lab-effect ruling history; last so the older shapes decode first.
+    ClassLabEffect(ClassLabEffectRecord),
 }
 
 #[cfg(test)]
@@ -79,6 +81,36 @@ mod tests {
                     .expect("round trip");
             assert_eq!(matches!(again, SignedRevisionRecord::LabEffect(_)), is_lab);
         }
+    }
+
+    /// A serialised class record decodes as the class variant, not as a lab-effect
+    /// record or a decision history (it lacks `moietyUuid` and `history`).
+    #[test]
+    fn a_class_record_decodes_as_the_class_variant() {
+        use super::SignedRevisionRecord;
+        use crate::ClassLabEffectRecord;
+        let class_uuid = uuid::Uuid::parse_str("3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25").unwrap();
+        let record = ClassLabEffectRecord {
+            target_key: format!("LABCLASS:{class_uuid}:potassium"),
+            class_uuid,
+            class_name: "Thiazide Diuretic".into(),
+            class_source: "MED-RT".into(),
+            concept_type: Some("EPC".into()),
+            analyte_code: "potassium".into(),
+            analyte_name: "Potassium".into(),
+            analytes: vec![],
+            member_count: 0,
+            members: vec![],
+            reach_digest: "d41d8cd98f00b204e9800998ecf8427e".into(),
+            next_reviewed_against: None,
+            rulings: vec![],
+        };
+        let json = serde_json::to_string(&record).expect("serialize");
+        let decoded: SignedRevisionRecord = serde_json::from_str(&json).expect("deserialize");
+        assert!(matches!(
+            decoded,
+            SignedRevisionRecord::ClassLabEffect(ref class) if class.class_uuid == class_uuid
+        ));
     }
 
     /// Keep the Rust field list identical to the Python reference vector.

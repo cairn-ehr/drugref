@@ -6,6 +6,7 @@
 
 mod accounts;
 mod ack_signing;
+mod class_lab_effects;
 mod decisions;
 mod departures;
 mod lab_effect_signing;
@@ -24,6 +25,12 @@ pub use ack_signing::{
     AckSignatureQuery, AckSignatureResult, SubmitAckSignaturesRequest, UnsignedDepartureAck,
     DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT, GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS,
     MAXIMUM_ACK_SIGNATURE_BATCH,
+};
+pub use class_lab_effects::{
+    AnalyteChoice, ClassLabEffectRecord, ClassLabEffectRecordQuery, ClassLabEffectTarget,
+    ClassMemberEvidence, ClassSearchQuery, ClassSearchResponse, ClassSearchResult,
+    CreateClassLabEffectRulingRequest, MemberReading, MemberRuling, MemberState,
+    ReachingClassRuling, CLASS_LAB_EFFECT_KEY_PREFIX,
 };
 pub use decisions::{
     CreateReviewDecisionRequest, EvidenceGrade, ReviewDecision, ReviewDecisionRecord,
@@ -84,6 +91,8 @@ pub enum ReviewKind {
     ConditionContradiction,
     /// One drug-and-analyte lab-effect claim read from labels, awaiting a ruling.
     LabEffect,
+    /// One class-and-analyte lab-effect question, ruled on at class level.
+    ClassLabEffect,
 }
 
 impl ReviewKind {
@@ -93,6 +102,7 @@ impl ReviewKind {
             Self::InteractionRule => "interaction_rule",
             Self::ConditionContradiction => "condition_contradiction",
             Self::LabEffect => "lab_effect",
+            Self::ClassLabEffect => "class_lab_effect",
         }
     }
 }

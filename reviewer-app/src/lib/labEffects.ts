@@ -68,7 +68,7 @@ export const LAB_EFFECT_ROLES: LabEffectRole[] = [
 /** The three directions, in display order. */
 export const LAB_EFFECT_DIRECTIONS: LabEffectDirection[] = ["high", "low", "unspecified"];
 
-/** The three verdicts, in display order. */
+/** The three verdicts a drug ruling can carry, in display order (`withdrawn` is class-only, db/095). */
 export const LAB_EFFECT_VERDICTS: LabEffectVerdict[] = [
   "holds",
   "does_not_hold",
@@ -204,7 +204,7 @@ export function coMedicationName(record: LabEffectRecord, coMedication: CoMedica
 }
 
 /** The live ruling's revision id on a natural key (the form's `expectedRevisionId`), or null. */
-export function liveRevisionFor(record: LabEffectRecord, key: LabEffectKey): number | null {
+export function liveRevisionFor(record: { rulings: LabEffectRuling[] }, key: LabEffectKey): number | null {
   return (
     record.rulings.find((ruling): boolean => ruling.supersededBy === null && onKey(ruling, key))
       ?.revisionId ?? null
@@ -235,8 +235,8 @@ export function repeatsLiveRuling(
   );
 }
 
-/** Group rulings by natural key: each group is the live ruling first, then older revisions newest first. */
-export function rulingGroups(record: LabEffectRecord): LabEffectRuling[][] {
+/** Group rulings by natural key: each group is the live ruling first, then older revisions newest first (drug or class record). */
+export function rulingGroups(record: { rulings: LabEffectRuling[] }): LabEffectRuling[][] {
   const groups = new Map<string, LabEffectRuling[]>();
   for (const ruling of [...record.rulings].reverse()) {
     const key = `${ruling.direction}|${ruling.role}|${coMedicationKey(ruling.coMedication)}`;
@@ -441,6 +441,7 @@ const previewRecords = new Map<string, LabEffectRecord>([
         previewEvidence("Concomitant use with ACE inhibitors increases the risk of hyperkalemia.", "hyperkalemia", { section: "drug_interactions", roleRead: "causes", roleRule: "causes.risk_increase", direction: "high", coMedication: PREVIEW_ACE_CLASS }),
       ],
       evidenceTruncated: false,
+      classRulings: [],
       rulings: [
         { revisionId: 1, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "cannot_establish", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Rowan Ellis", reviewedAgainst: "openFDA SPL 2026-08-01 (preview)", reviewedAt: "2026-11-20T10:02:00Z", supersededBy: 2, signatureStatus: "signed" },
         { revisionId: 2, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "does_not_hold", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Maya Chen", reviewedAgainst: "openFDA SPL 2026-09-15 (preview)", reviewedAt: "2026-11-27T15:40:00Z", supersededBy: null, signatureStatus: "unsigned" },
