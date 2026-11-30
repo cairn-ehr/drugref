@@ -14,8 +14,9 @@ census reads every row too and says which are live; a superseded finding is perm
 and is reported for awareness, not action.
 
 The check is the writers' own: each table's candidate list comes from the function
-its writer calls (curation.*_questions, curation_property.answerable_questions), and
-the comparison is questions.cites_own_question. Nothing here restates a key format.
+its writer calls (curation.*_questions, and answerable_questions in curation_property
+and curation_lab_effect), and the comparison is questions.cites_own_question. Nothing
+here restates a key format.
 
 A finding whose cited gap_key IS the row's own key is a hand-inserted question whose
 uuid was not minted from that key (register_from_gaps never makes one). The guard
@@ -24,10 +25,11 @@ test data (2026-11-08).
 """
 import psycopg
 
-from drugref import curation, curation_property, questions
+from drugref import curation, curation_lab_effect, curation_property, questions
 
 # Per table: its id column, the columns its candidate function takes (in order), and
-# that function. Every table with a question_uuid FK written by a curated writer.
+# that function. Every curated table with a question_uuid FK: test_citation_audit
+# compares this list with the catalog, so a new one cannot be left out (#302).
 _TABLES = {
     "curated_interaction": (
         "curated_interaction_id",
@@ -46,6 +48,11 @@ _TABLES = {
         # subject_moiety_uuid is NULL for a class subject, which answers nothing.
         "subject_moiety_uuid, relationship, object_kind, object_uuid",
         curation_property.answerable_questions),
+    "curated_lab_effect": (
+        "curated_lab_effect_id",
+        # subject_moiety_uuid is NULL for a class subject, which answers nothing.
+        "subject_moiety_uuid, analyte_code",
+        curation_lab_effect.answerable_questions),
 }
 
 

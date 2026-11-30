@@ -152,3 +152,16 @@ def test_the_class_interaction_writer_accepts_its_own_question(conn):
     curation.record_class_interaction_judgement(
         conn, s, o, "CI_PE", False, question_uuid=q, reviewed_by="t",
         reviewed_against="t")
+
+
+def test_a_str_question_uuid_is_the_same_property_ruling(world):
+    """#302 item 5, same comparison as the lab-effect writer: a `str` question id must
+    not make an unchanged ruling look new (one more row in every signed release)."""
+    conn, a, _b, cond, _k = world
+    q = _question(conn, "unconfirmed_class_property",
+                  f"CLASSPROP:{a}:CI_with:condition:{cond}")
+    kw = dict(subject_moiety_uuid=a, relationship="CI_with", object_kind="condition",
+              object_uuid=cond)
+    rid, _ = _rule(conn, question_uuid=q, **kw)
+    assert _rule(conn, question_uuid=str(q), **kw) == (rid, False)
+    assert _rulings(conn) == 1

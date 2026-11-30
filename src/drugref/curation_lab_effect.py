@@ -105,6 +105,10 @@ def record_lab_effect_ruling(
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
     questions.require_question_for(
         conn, question_uuid, answerable_questions(subject_moiety_uuid, analyte_code))
+    # The database hands back a UUID: a `str` id would never equal it below, and
+    # every re-run would write a new row (#302).
+    if question_uuid is not None:
+        question_uuid = uuid.UUID(str(question_uuid))
     # A class no drug is a member of (or a MED-RT PK class, which the member rule
     # excludes) would be a ruling about nobody, accepted without a word.
     if subject_class_uuid is not None and verdict != WITHDRAWN and conn.execute(

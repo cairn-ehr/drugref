@@ -36,6 +36,53 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+  # Issue 317. Before this job no Rust test ran in CI. The reviewer service signs
+  # clinical rulings over bytes that the Python side (`drugref verify`) rebuilds, and
+  # the tests that reproduce the published signing vectors byte for byte live in these
+  # two crates. A change to the Rust payload could merge green and production would
+  # then record signatures the verifier rejects; only the Python half was checked.
+  #
+  # NOT RUN HERE (issue 324): the tests marked #[ignore], which need a migrated
+  # PostgreSQL database, and reviewer-app/src-tauri, which needs the Tauri system
+  # libraries and a built frontend. `cargo test` reports the ignored count.
+  rust:
+    runs-on: ubuntu-latest
+
+    strategy:
+      # Report both crates even when one fails: they are separate packages.
+      fail-fast: false
+      matrix:
+        crate: [reviewer-domain, reviewer-service]
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.crate }}
+
+    env:
+      # Pinned, not `stable`: clippy runs with -D warnings, and every new stable adds
+      # lints, so a floating toolchain would turn an unrelated PR red on release day.
+      # Raise it on purpose, in a PR that also fixes whatever the new lints find.
+      # RUSTUP_TOOLCHAIN makes every cargo call below use exactly this version.
+      RUSTUP_TOOLCHAIN: "1.98.0"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --component rustfmt
+
+      - name: Format check
+        run: cargo fmt --check
+
+      # --locked everywhere, for the reason `uv sync --locked` is used above: without
+      # it cargo quietly re-resolves a stale Cargo.lock and tests other versions than
+      # the ones committed.
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
   pytest:
     runs-on: ubuntu-latest
 

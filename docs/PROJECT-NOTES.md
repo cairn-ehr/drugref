@@ -5933,7 +5933,8 @@ not here.** What the next round inherits:
   2,390 → 2,393 (questions follow on the next `register_from_gaps`); single-class read still ~0.5 s, `profile
   class` 1.6 s.
 - **A curated row may cite only the question minted from its own key** (#207,
-  `questions.require_question_for`, called by all four curated writers). The expected gap_key is computed by
+  `questions.require_question_for`, called by every curated writer: five since `curation_lab_effect`). The
+  expected gap_key is computed by
   the gap kind's own frozen `key_sql` over a one-row stand-in, so the key format is never respelled in Python.
   A drug-pair ruling accepts either side's gap-19 question; a class-subject ruling can cite none (gap 19 asks
   about a member). `curated_interaction` accepts only its `uncurated_interaction_rule` question — **not** the
@@ -5942,7 +5943,8 @@ not here.** What the next round inherits:
 - **Rows written before that guard are audited by `citation_audit.miscited`** (#210; run it as
   `uv run python -m tools.citation_census --dsn ...`, exit 1 on any LIVE finding). It reads every row, superseded
   ones too (the retention guard keeps a question alive for any citing row), and checks each with the writers'
-  own candidate functions (`curation.*_questions`, `curation_property.answerable_questions`) through
+  own candidate functions (`curation.*_questions`, and `answerable_questions` in `curation_property` and, since
+  2026-12-01, `curation_lab_effect`) through
   `questions.cites_own_question`, the non-raising half of the guard. Report only: re-recording through the
   writer corrects a live row (never an UPDATE), but the superseded row keeps its pin forever, so a superseded
   finding is permanent, printed for awareness and does not fail the exit status. **2026-11-08: 0 findings on `drugref_profiles`; every other local
@@ -7368,7 +7370,8 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
   `tests/test_question_delete_guard.py` now derives the list from the catalog.
 - **Deferred minors from that review are #302** (no withdraw path for a mis-keyed ruling; cross-direction
   conflicts unsurfaced; no quote column yet; double rows under overlapping class rulings; typed idempotence;
-  `citation_audit._TABLES`).
+  `citation_audit._TABLES`). **The last two were fixed on 2026-12-01** (§ "Debt round: Rust in CI, router
+  authentication, two #302 items"); the first four are still open there.
 - **Finalcheck (2026-11-28, +31 tests):** the §13 rulings, the coverage order, the reach refusal and replay checks
   above, `via_pathway` as `bool_and`, and the gaps the review found untested: the single-live guard fired by hand
   (`SET CONSTRAINTS ALL IMMEDIATE`; the `conn` fixture never commits), supersession and direction isolation in
@@ -7610,6 +7613,41 @@ request validation) · `reviewer-service/src/class_lab_effects.rs` (search, reco
 `lab_effect_rows.rs` (insert, live row and supersede shared with the drug path), `live_class_seed.rs` (test seed) ·
 `reviewer-app/src/ClassLabEffects.svelte`, `ClassRulingForm.svelte`, `ClassMemberTable.svelte`,
 `lib/classLabEffects.ts` (stance, summary, the 200 threshold).
+
+## Debt round: Rust in CI, router authentication, two #302 items (#317, #319, #302, 2026-12-01) — no migration, suite 4074 → 4078
+
+Three small items that needed no owner ruling. No schema change, no ingest, no figure moved.
+
+- **CI now runs the Rust tests (#317).** `.github/workflows/ci.yml` has a `rust` job: `cargo fmt --check`, `cargo
+  clippy --all-targets --locked -- -D warnings` and `cargo test --locked`, once each for `reviewer-domain` and
+  `reviewer-service`. This covers the tests that reproduce the Python signing vectors byte for byte, so a change
+  to the Rust payload can no longer merge while `drugref verify` would reject the signatures it produces.
+  **The toolchain is pinned in the workflow** (`RUSTUP_TOOLCHAIN`, the one home for that version): clippy runs
+  with `-D warnings`, and a floating `stable` would turn an unrelated PR red on the day a new Rust adds a lint.
+  Raise the pin on purpose, in a PR that fixes what the new lints find. **Not in CI (#324):** the `#[ignore]`
+  live tests (they need a migrated database, and #297's race first) and `reviewer-app/src-tauri` (needs the Tauri
+  system libraries and a built frontend). No build cache: a cold build of both crates is a few minutes.
+- **Every authenticated route is tested through the router (#319).** `reviewer-service/src/router_auth_tests.rs`
+  sends one well-formed request per authenticated route (30 of them) through `router()` with no token, a
+  non-bearer scheme and an empty bearer, and expects 401 each time. It needs no database: the pool is lazy and
+  points at a closed port, so a handler that skips the check and reaches the database answers 500 and fails the
+  test (checked by deleting the call from `departures::list_handler`). **The requests must be well-formed**:
+  axum parses the query string and JSON body before the handler runs, so a malformed request is refused with
+  400/415/422 whether or not the handler authenticates. The bodies are built from the request types, so a changed
+  field is a compile error. A second test counts the `get(` / `post(` / `put(` / `delete(` calls in `router()`'s
+  source and compares the total with the list plus the 4 open routes (`/health`, the two bootstrap routes,
+  login), so **a new route must be added to the list or the test fails**. `tower` (MIT, already in the tree
+  through axum) is a new dev-dependency, for `oneshot`.
+- **#302, typed idempotence.** `record_lab_effect_ruling` and `record_property_ruling` compare the caller's
+  values with the live row to decide whether anything changed. The database returns `question_uuid` as a `UUID`,
+  so a caller passing the same id as a `str` never matched and wrote a new row on every call (one more row in
+  every signed release). Both writers now convert the id to a `UUID` before comparing. The three writers in
+  `curation.py` have no such comparison.
+- **#302, the census.** `curated_lab_effect` was missing from `citation_audit._TABLES`, so
+  `tools.citation_census` never reported a lab-effect ruling citing the wrong question. It is listed now, and
+  `tests/test_citation_audit.py` compares `_TABLES` with the catalog (every `curated_*` table with a foreign key
+  into `open_question`), the same way `tests/test_question_delete_guard.py` checks the delete guard. The census
+  errors on a database older than `db/090` (no `curated_lab_effect` table), as it already did below `db/058`.
 
 ## The standing open-issue ledger
 
@@ -7952,10 +7990,13 @@ effects on laboratory values"). Its fourth role's
 consumer side is ReportTriage#36.
 **Lab effects, open:** **#307** a `not_read` reading does not record which decline rule fired · **#308** term
 patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
-**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 addressed by the
-class-rulings branch**) (§ "Lab effects: reviewer review and signing") · from the PR #316 review: **#317** CI runs
-no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#319** no router-level
-authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
+**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302**
+four of its six minors remain (items 5 and 6 fixed 2026-12-01) · from the PR #316 review: **#317** CI runs
+no Rust tests and **#319** no router-level authentication test, **both fixed 2026-12-01** (§ "Debt round: Rust in
+CI, router authentication, two #302 items"); what #317 left out is **#324** (the `#[ignore]` live tests and
+`reviewer-app/src-tauri` in CI) · **#318** no TypeScript test runner for the reviewer app's pure helpers ·
+**#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
 class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give
 "no effect" (§ "Lab effects: class rulings") · **#322** that round's deferred review minors (class screen and flow).
 
@@ -8037,7 +8078,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4074 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4078 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8320,6 +8361,8 @@ npm run check
 npm run build
 npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
+# reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
+#   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 # The reviewer-service live tests need a database at db/095 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1

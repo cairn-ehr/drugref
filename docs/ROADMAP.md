@@ -1556,6 +1556,14 @@ labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox an
 (public domain). Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory
 values".
 
+### Debt round (#317, #319, part of #302) ✅ DONE (2026-12-01) — no migration
+CI now runs the Rust checks and non-ignored tests of `reviewer-domain` and `reviewer-service` on a pinned toolchain,
+so the Rust half of the signing-vector contract is checked on every PR. A router-level test holds every
+authenticated reviewer-service route to a 401 without a token. Two #302 minors fixed: a `str` question id no longer
+makes an unchanged ruling look new, and the miscited-question census covers lab-effect rulings. Left out and filed:
+**#324** (live `#[ignore]` tests and `reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round: Rust in CI,
+router authentication, two #302 items".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
