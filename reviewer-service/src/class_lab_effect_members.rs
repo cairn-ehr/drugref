@@ -9,22 +9,20 @@
 use std::collections::HashMap;
 
 use reviewer_domain::{
-    ClassMemberEvidence, LabEffectDirection, LabEffectRole, LabEffectVerdict, MemberReading,
-    MemberRuling, MemberState, ReachingClassRuling,
+    ClassMemberEvidence, LabEffectRole, LabEffectVerdict, MemberReading, MemberRuling, MemberState,
+    ReachingClassRuling,
 };
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::{lab_effects::co_medication, AppError};
+use crate::{
+    lab_effects::{co_medication, direction},
+    AppError,
+};
 
 /// Parse a database vocabulary value; an unknown spelling is a 500, never echoed on.
 fn vocab<T>(parsed: Option<T>, what: &str, value: &str) -> Result<T, AppError> {
     parsed.ok_or_else(|| AppError::internal(format!("unknown {what} {value}")))
-}
-
-/// Parse a direction column.
-fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
-    vocab(LabEffectDirection::parse(value), "direction", value)
 }
 
 /// One member of the class, with what decides its state.
@@ -64,8 +62,8 @@ pub(crate) async fn member_rows(
     .await?)
 }
 
-/// One member's label readings on the analyte, grouped as `lab_effect_label_statement`
-/// groups them (direction, role read, co-medication).
+/// One `lab_effect_label_statement` row: a member's reading on the analyte per
+/// (direction, role read, co-medication).
 #[derive(FromRow)]
 struct ReadingRow {
     moiety_uuid: Uuid,
@@ -78,8 +76,8 @@ struct ReadingRow {
 }
 
 /// Each member's label readings on the analyte: ALL of them, answered ones included
-/// (this is evidence, not a worklist), strongest section first. `not_an_effect`
-/// ("do not use in hyperkalemia") is no reading, as in the db/092 views.
+/// (this is evidence, not a worklist), strongest section first. The statement view
+/// already drops `not_an_effect` ("do not use in hyperkalemia"), which is no reading.
 pub(crate) async fn readings_by_member(
     connection: &mut PgConnection,
     members: &[Uuid],
@@ -87,13 +85,10 @@ pub(crate) async fn readings_by_member(
 ) -> Result<HashMap<Uuid, Vec<MemberReading>>, AppError> {
     let rows: Vec<ReadingRow> = sqlx::query_as(
         "SELECT subject_moiety AS moiety_uuid, direction, role_read, co_medication_kind, \
-                co_medication_uuid, count(DISTINCT set_id) AS label_count, \
-                (array_agg(section ORDER BY section_rank))[1] AS strongest_section \
-         FROM drugref.lab_effect_label_evidence \
+                co_medication_uuid, label_count, strongest_section \
+         FROM drugref.lab_effect_label_statement \
          WHERE subject_moiety = ANY($1) AND analyte_code = $2 \
-           AND role_read <> 'not_an_effect' \
-         GROUP BY subject_moiety, direction, role_read, co_medication_kind, co_medication_uuid \
-         ORDER BY min(section_rank), direction, role_read, co_medication_uuid",
+         ORDER BY section_rank, direction, role_read, co_medication_uuid",
     )
     .bind(members)
     .bind(analyte_code)
@@ -316,7 +311,7 @@ pub(crate) fn build_members(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reviewer_domain::CoMedication;
+    use reviewer_domain::{CoMedication, LabEffectDirection};
 
     /// A member row with no question.
     fn row(name: &str, label_read: bool) -> MemberRow {

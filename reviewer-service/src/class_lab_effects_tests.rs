@@ -3,7 +3,8 @@
 use crate::class_lab_effect_members::reaching_class_rulings;
 use crate::class_lab_effects::{class_label_release, load_class, reach_digest, search};
 use crate::live_class_seed::{
-    insert_class, insert_class_holds, insert_membership, insert_moiety, seed_class, ClassSeed,
+    insert_class, insert_membership, insert_moiety, insert_ruling, seed_class,
+    supersede_class_ruling, ClassSeed,
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
@@ -110,10 +111,15 @@ async fn live_class_record_member_states() {
     assert_eq!(record.member_count, 4);
     assert_eq!(record.members.len(), 4);
     assert!(record.rulings.is_empty());
+    // Only the reading's run is cited: the `not_an_effect` label's run is no reading.
     assert_eq!(
         record.next_reviewed_against.as_deref(),
         Some(seed.release.as_str())
     );
+    assert!(!record
+        .next_reviewed_against
+        .iter()
+        .any(|r| r.contains(&seed.not_an_effect_release)));
     // The write path's citation agrees with what the record showed.
     let target = ClassLabEffectTarget {
         class_uuid: seed.class_uuid,
@@ -189,21 +195,29 @@ async fn live_class_record_digest_matches_membership() {
 }
 
 /// Another class's live `holds` reaching a member is listed on that member; the record's
-/// own class ruling is in `rulings`, never in `other_class_rulings`.
+/// own class ruling is in `rulings`, never in `other_class_rulings`; a superseded (here
+/// withdrawn) class ruling is gone; the member's own `does_not_hold` on the same key
+/// carves it out.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn live_class_record_lists_other_class_rulings() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
+    let analyte = seed.analyte_code;
     let other = insert_class(&pool, seed.run_id, &format!("{}-other", seed.class_name)).await;
-    insert_membership(&pool, seed.run_id, seed.reading_member, other).await;
-    let other_ruling = insert_class_holds(&pool, other, seed.analyte_code).await;
-    let own_ruling = insert_class_holds(&pool, seed.class_uuid, seed.analyte_code).await;
+    let gone = insert_class(&pool, seed.run_id, &format!("{}-gone", seed.class_name)).await;
+    for class in [other, gone] {
+        insert_membership(&pool, seed.run_id, seed.reading_member, class).await;
+    }
+    let other_ruling = insert_ruling(&pool, (Some(other), None), analyte, "holds").await;
+    let own_ruling = insert_ruling(&pool, (Some(seed.class_uuid), None), analyte, "holds").await;
+    let gone_ruling = insert_ruling(&pool, (Some(gone), None), analyte, "holds").await;
+    supersede_class_ruling(&pool, gone, analyte, gone_ruling, "withdrawn").await;
     let record = record(&pool, &seed).await;
     assert_eq!(record.rulings.len(), 1);
     assert_eq!(record.rulings[0].revision_id, own_ruling);
     let reading = member(&record, seed.reading_member);
-    assert_eq!(reading.other_class_rulings.len(), 1);
+    assert_eq!(reading.other_class_rulings.len(), 1, "only the live holds");
     let ruling = &reading.other_class_rulings[0];
     assert_eq!(
         (ruling.revision_id, ruling.class_uuid),
@@ -213,12 +227,25 @@ async fn live_class_record_lists_other_class_rulings() {
     assert!(member(&record, seed.silent_member)
         .other_class_rulings
         .is_empty());
-    // The drug-side helper sees both classes.
+    // The drug-side helper sees both live classes (own and other), not the withdrawn one.
     let mut connection = pool.acquire().await.expect("connection");
-    let reaching = reaching_class_rulings(&mut connection, seed.reading_member, "potassium")
+    let reaching = reaching_class_rulings(&mut connection, seed.reading_member, analyte)
         .await
         .expect("reaching");
     assert_eq!(reaching.len(), 2);
+
+    // The member's own does_not_hold on the same direction, role and co-medication.
+    insert_ruling(
+        &pool,
+        (None, Some(seed.reading_member)),
+        analyte,
+        "does_not_hold",
+    )
+    .await;
+    let record = self::record(&pool, &seed).await;
+    let reading = member(&record, seed.reading_member);
+    assert!(reading.other_class_rulings[0].carved_out);
+    assert_eq!(reading.own_rulings.len(), 1);
 }
 
 /// An analyte the vocabulary does not know is a 404, as is an unknown class.

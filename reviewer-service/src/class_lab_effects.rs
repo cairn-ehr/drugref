@@ -27,7 +27,7 @@ use crate::{
         build_members, member_rows, other_class_rulings_by_member, own_rulings_by_member,
         readings_by_member,
     },
-    lab_effects::ruling_history,
+    lab_effects::{label_release_of, ruling_history},
     AppError, AppState,
 };
 
@@ -125,28 +125,7 @@ pub(crate) async fn class_label_release(
     .bind(target.class_uuid)
     .fetch_all(&mut *connection)
     .await?;
-    release_of(connection, &members, &target.analyte_code).await
-}
-
-/// `class_label_release` over an already-read member list. The members go in as a
-/// bound array: joining the class view here instead took 2.1 s for a 3,626-member
-/// class, the array 0.25 s (`drugref_quote294`, 2026-12-01).
-async fn release_of(
-    connection: &mut PgConnection,
-    members: &[Uuid],
-    analyte_code: &str,
-) -> Result<Option<String>, AppError> {
-    Ok(sqlx::query_scalar(
-        "SELECT string_agg(DISTINCT r.upstream_release, ' / ' ORDER BY r.upstream_release) \
-         FROM (SELECT DISTINCT ingest_run FROM drugref.lab_effect_label_evidence \
-               WHERE subject_moiety = ANY($1) AND analyte_code = $2 \
-                 AND role_read <> 'not_an_effect') e \
-         JOIN drugref.ingest_run r ON r.ingest_run_id = e.ingest_run",
-    )
-    .bind(members)
-    .bind(analyte_code)
-    .fetch_one(connection)
-    .await?)
+    label_release_of(connection, &members, &target.analyte_code).await
 }
 
 /// Read the class record in one read-only snapshot, so the member list and the reach
@@ -235,7 +214,7 @@ pub(crate) async fn load_class_in(
         member_count: members.len() as i64,
         members,
         reach_digest: reach_digest(&mut *conn, target.class_uuid).await?,
-        next_reviewed_against: release_of(&mut *conn, &uuids, analyte).await?,
+        next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
         rulings: ruling_history(&mut *conn, "class", target.class_uuid, analyte).await?,
     })
 }

@@ -28,7 +28,7 @@ const NO_CO_MEDICATION: Uuid = Uuid::nil();
 
 /// Parse a direction read from the gap or evidence views; an unknown spelling is a 500
 /// rather than a string the form would echo back into a request the service refuses.
-fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
+pub(crate) fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
     LabEffectDirection::parse(value)
         .ok_or_else(|| AppError::internal(format!("unknown direction {value}")))
 }
@@ -300,15 +300,28 @@ async fn label_release(
     connection: &mut PgConnection,
     target: &LabEffectTarget,
 ) -> Result<Option<String>, AppError> {
+    label_release_of(connection, &[target.moiety_uuid], &target.analyte_code).await
+}
+
+/// `label_release` over several drugs at once (a class ruling cites its members'
+/// readings), so the drug and class citations share one query and cannot drift. The
+/// drugs go in as a bound array: a 3,626-member class took 0.17-0.36 s this way
+/// (cache-dependent) against 2.1 s joining the class view (`drugref_quote294`,
+/// 2026-12-01).
+pub(crate) async fn label_release_of(
+    connection: &mut PgConnection,
+    moieties: &[Uuid],
+    analyte_code: &str,
+) -> Result<Option<String>, AppError> {
     Ok(sqlx::query_scalar(
         "SELECT string_agg(DISTINCT r.upstream_release, ' / ' ORDER BY r.upstream_release) \
          FROM (SELECT DISTINCT ingest_run FROM drugref.lab_effect_label_evidence \
-               WHERE subject_moiety = $1 AND analyte_code = $2 \
+               WHERE subject_moiety = ANY($1) AND analyte_code = $2 \
                  AND role_read <> 'not_an_effect') e \
          JOIN drugref.ingest_run r ON r.ingest_run_id = e.ingest_run",
     )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
+    .bind(moieties)
+    .bind(analyte_code)
     .fetch_one(connection)
     .await?)
 }

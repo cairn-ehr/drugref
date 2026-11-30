@@ -9,6 +9,9 @@ pub(crate) struct ClassSeed {
     pub run_id: i64,
     /// The `upstream_release` of the seeded run (what `next_reviewed_against` should read).
     pub release: String,
+    /// The release of a second run holding only the `not_an_effect` occurrence, which is
+    /// no reading and so must never be cited.
+    pub not_an_effect_release: String,
     /// The class every member reaches; its name is unique per call.
     pub class_uuid: Uuid,
     pub class_name: String,
@@ -23,8 +26,8 @@ pub(crate) struct ClassSeed {
     pub silent_member: Uuid,
     /// Subclass-only member with no label read.
     pub unread_member: Uuid,
-    /// Direct AND subclass member whose label holds only a `not_an_effect` potassium
-    /// occurrence (which is no reading).
+    /// Direct AND subclass member whose label (in its own run, `not_an_effect_release`)
+    /// holds only a `not_an_effect` potassium occurrence, which is no reading.
     pub both_paths_member: Uuid,
 }
 
@@ -127,22 +130,29 @@ async fn insert_label(
     .expect("class seed reading");
 }
 
-/// Seed one SPL_LAB run, a class with a subclass (and a member-less namesake), and the
+/// Insert one SPL_LAB ingest run and return its id.
+async fn insert_run(tx: &mut sqlx::PgConnection, release: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, writer) \
+         VALUES ('SPL_LAB', $1, 'deadbeef', 'spl_lab_run') RETURNING ingest_run_id",
+    )
+    .bind(release)
+    .fetch_one(tx)
+    .await
+    .expect("class seed run")
+}
+
+/// Seed two SPL_LAB runs (the second holds only a `not_an_effect` label), a class with a subclass (and a member-less namesake), and the
 /// four members `ClassSeed` describes. The reading member's (drug, potassium) question
 /// is registered, as the worklist would have done.
 pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
     let tag = Uuid::new_v4().simple().to_string();
     let release = format!("live-class-test-{tag}");
     let class_name = format!("live-class-test-{tag}");
+    let not_an_effect_release = format!("{release}-not-an-effect");
     let mut tx = pool.begin().await.expect("class seed transaction");
-    let run_id: i64 = sqlx::query_scalar(
-        "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, writer) \
-         VALUES ('SPL_LAB', $1, 'deadbeef', 'spl_lab_run') RETURNING ingest_run_id",
-    )
-    .bind(&release)
-    .fetch_one(&mut *tx)
-    .await
-    .expect("class seed run");
+    let run_id = insert_run(&mut tx, &release).await;
+    let not_an_effect_run = insert_run(&mut tx, &not_an_effect_release).await;
     let class_uuid = insert_class(&mut *tx, run_id, &class_name).await;
     let subclass_uuid = insert_class(&mut *tx, run_id, &format!("{class_name}-sub")).await;
     let empty_class_uuid = insert_class(&mut *tx, run_id, &format!("{class_name}-empty")).await;
@@ -185,7 +195,7 @@ pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
     )
     .await;
     let not_an_effect = ("hyperkalemia", "high", "not_an_effect");
-    insert_label(&mut tx, run_id, both_paths_member, not_an_effect).await;
+    insert_label(&mut tx, not_an_effect_run, both_paths_member, not_an_effect).await;
     sqlx::query(
         "INSERT INTO drugref.open_question \
          (question_uuid, gap_kind, gap_key, question_text, first_derived_ingest, \
@@ -202,6 +212,7 @@ pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
     ClassSeed {
         run_id,
         release,
+        not_an_effect_release,
         class_uuid,
         class_name,
         subclass_uuid,
@@ -214,19 +225,50 @@ pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
     }
 }
 
-/// Write a live class `holds` ruling the way the Python writer does (no reach snapshot:
-/// nothing here reads one), and return its revision id.
-pub(crate) async fn insert_class_holds(pool: &PgPool, class_uuid: Uuid, analyte_code: &str) -> i64 {
+/// Write a live `high`/`causes`/no-co-medication ruling on a class OR a drug (pass one
+/// subject) the way the Python writer does (no reach snapshot: nothing here reads one),
+/// and return its revision id.
+pub(crate) async fn insert_ruling(
+    db: impl PgExecutor<'_>,
+    (class_uuid, moiety_uuid): (Option<Uuid>, Option<Uuid>),
+    analyte_code: &str,
+    verdict: &str,
+) -> i64 {
     sqlx::query_scalar(
         "INSERT INTO drugref.curated_lab_effect \
-         (subject_class_uuid, analyte_code, direction, role, verdict, source, reviewed_by, \
-          reviewed_against) \
-         VALUES ($1, $2, 'high', 'causes', 'holds', 'DRUGREF', 'tester', 'test-release') \
+         (subject_class_uuid, subject_moiety_uuid, analyte_code, direction, role, verdict, \
+          source, reviewed_by, reviewed_against) \
+         VALUES ($1, $2, $3, 'high', 'causes', $4, 'DRUGREF', 'tester', 'test-release') \
          RETURNING curated_lab_effect_id",
     )
     .bind(class_uuid)
+    .bind(moiety_uuid)
     .bind(analyte_code)
-    .fetch_one(pool)
+    .bind(verdict)
+    .fetch_one(db)
     .await
-    .expect("class holds ruling")
+    .expect("lab-effect ruling")
+}
+
+/// Supersede a class ruling with a new `verdict` on the same key (insert, then point the
+/// old row at it, in one transaction) and return the new revision id.
+pub(crate) async fn supersede_class_ruling(
+    pool: &PgPool,
+    class_uuid: Uuid,
+    analyte_code: &str,
+    old_id: i64,
+    verdict: &str,
+) -> i64 {
+    let mut tx = pool.begin().await.expect("supersede transaction");
+    let new_id = insert_ruling(&mut *tx, (Some(class_uuid), None), analyte_code, verdict).await;
+    sqlx::query(
+        "UPDATE drugref.curated_lab_effect SET superseded_by = $1 WHERE curated_lab_effect_id = $2",
+    )
+    .bind(new_id)
+    .bind(old_id)
+    .execute(&mut *tx)
+    .await
+    .expect("supersede");
+    tx.commit().await.expect("commit supersede");
+    new_id
 }
