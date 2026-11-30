@@ -34,6 +34,15 @@ pub(crate) const PENDING_LAB_EFFECT_SQL: &str = "\
     WHERE c.superseded_by IS NULL AND c.subject_kind = 'moiety' \
       AND COALESCE(status.unobjected_count, 0) = 0";
 
+/// Selects every `LabEffectPayloadRow` column; the drug and class arms add their own
+/// `WHERE` (keyed by subject moiety or subject class).
+pub(crate) const PAYLOAD_SELECT: &str = "\
+    SELECT subject_class_uuid, subject_moiety_uuid, analyte_code, direction, role, \
+           co_medication_moiety_uuid, co_medication_class_uuid, subject_kind, subject_uuid, \
+           co_medication_kind, co_medication_uuid, verdict, onset_min_days, onset_max_days, \
+           method, question_uuid, source, reviewed_by, reviewed_against, reviewed_at \
+    FROM drugref.curated_lab_effect";
+
 /// Every signed column of one lab-effect row, typed as the table types them.
 #[derive(FromRow)]
 pub(crate) struct LabEffectPayloadRow {
@@ -106,15 +115,10 @@ pub(crate) async fn lab_effect_fields(
     fingerprint: &str,
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
-    let row = sqlx::query_as::<_, LabEffectPayloadRow>(
-        "SELECT subject_class_uuid, subject_moiety_uuid, analyte_code, direction, role, \
-         co_medication_moiety_uuid, co_medication_class_uuid, subject_kind, subject_uuid, \
-         co_medication_kind, co_medication_uuid, verdict, onset_min_days, onset_max_days, \
-         method, question_uuid, source, reviewed_by, reviewed_against, reviewed_at \
-         FROM drugref.curated_lab_effect \
-         WHERE curated_lab_effect_id = $1 AND subject_moiety_uuid = $2 \
-           AND analyte_code = $3 AND superseded_by IS NULL",
-    )
+    let row = sqlx::query_as::<_, LabEffectPayloadRow>(&format!(
+        "{PAYLOAD_SELECT} WHERE curated_lab_effect_id = $1 AND subject_moiety_uuid = $2 \
+           AND analyte_code = $3 AND superseded_by IS NULL"
+    ))
     .bind(revision_id)
     .bind(target.moiety_uuid)
     .bind(&target.analyte_code)
@@ -125,7 +129,7 @@ pub(crate) async fn lab_effect_fields(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use reviewer_domain::ReviewSignatureChallenge;
     use serde_json::Value;
@@ -221,7 +225,10 @@ mod tests {
     #[test]
     fn lab_effect_challenge_reproduces_the_published_vector() {
         let cases = lab_cases();
-        assert!(cases.len() >= 2, "both lab-effect vectors are published");
+        assert!(
+            cases.len() >= 4,
+            "the moiety and class lab-effect vectors are published"
+        );
         for case in &cases {
             assert_reproduces(case);
         }
@@ -264,7 +271,7 @@ mod tests {
     }
 
     /// Seed a reviewer account that may enrol keys, returning its UUID.
-    async fn seed_reviewer(pool: &sqlx::PgPool) -> Uuid {
+    pub(crate) async fn seed_reviewer(pool: &sqlx::PgPool) -> Uuid {
         let reviewer_uuid = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO drugref.reviewer_account (reviewer_uuid, username) VALUES ($1, $2)",

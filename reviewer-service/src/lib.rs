@@ -8,6 +8,9 @@ mod ack_signing;
 mod administration;
 mod auth;
 mod class_lab_effect_members;
+mod class_lab_effect_signing;
+#[cfg(test)]
+mod class_lab_effect_signing_tests;
 mod class_lab_effect_write;
 #[cfg(test)]
 mod class_lab_effect_write_tests;

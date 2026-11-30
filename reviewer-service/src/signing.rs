@@ -3,17 +3,20 @@
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use ed25519_dalek::{Signature, VerifyingKey};
 use reviewer_domain::{
-    CanonicalField, EnrolSigningKeyRequest, LabEffectTarget, PendingReviewSignature,
-    PendingSignatureReason, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
-    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement, SigningKeyStatus,
-    SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
+    CanonicalField, ClassLabEffectTarget, EnrolSigningKeyRequest, LabEffectTarget,
+    PendingReviewSignature, PendingSignatureReason, ReviewKind, ReviewRecordQuery,
+    ReviewSignatureChallenge, ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement,
+    SigningKeyStatus, SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
     CURATED_INTERACTION_V1_FIELDS,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::{decision_targets, decisions, error::AppError, lab_effect_signing, lab_effects};
+use crate::{
+    class_lab_effect_signing, class_lab_effects::load_class_in, decision_targets, decisions,
+    error::AppError, lab_effect_signing, lab_effects,
+};
 
 const ED25519_ALGORITHM: &str = "Ed25519";
 const ACTIVE_KEY_STATUS: &str = "active";
@@ -117,6 +120,7 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
             "interaction_rule" => ReviewKind::InteractionRule,
             "condition_contradiction" => ReviewKind::ConditionContradiction,
             "lab_effect" => ReviewKind::LabEffect,
+            "class_lab_effect" => ReviewKind::ClassLabEffect,
             value => return Err(AppError::internal(format!("unknown pending kind {value}"))),
         };
         Ok(Self {
@@ -166,8 +170,9 @@ pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppEr
            ON status.target_kind = 'curated_condition' \
           AND status.target_id = c.curated_condition_id \
          WHERE c.superseded_by IS NULL AND COALESCE(status.unobjected_count, 0) = 0 \
-         UNION ALL {} ORDER BY reviewed_at DESC, revision_id DESC",
-        lab_effect_signing::PENDING_LAB_EFFECT_SQL
+         UNION ALL {} UNION ALL {} ORDER BY reviewed_at DESC, revision_id DESC",
+        lab_effect_signing::PENDING_LAB_EFFECT_SQL,
+        class_lab_effect_signing::PENDING_CLASS_LAB_EFFECT_SQL
     ))
     .fetch_all(pool)
     .await?
@@ -449,6 +454,10 @@ pub async fn submit(
         SignedRevisionRecord::LabEffect(
             lab_effects::load_in(&mut transaction, &input.query.target_key).await?,
         )
+    } else if input.query.kind == ReviewKind::ClassLabEffect {
+        let target = ClassLabEffectTarget::parse_target_key(&input.query.target_key)
+            .map_err(|_| AppError::bad_request("targetKey is not canonical"))?;
+        SignedRevisionRecord::ClassLabEffect(load_class_in(&mut transaction, &target).await?)
     } else {
         let query = ReviewRecordQuery {
             kind: input.query.kind,
@@ -614,6 +623,27 @@ async fn challenge_at(
                 query.revision_id,
                 &LabEffectTarget {
                     moiety_uuid,
+                    analyte_code,
+                },
+                &query.key_fingerprint,
+                &signed_at,
+            )
+            .await?,
+        ),
+        (
+            ReviewKind::ClassLabEffect,
+            decision_targets::ReviewTarget::ClassLabEffect {
+                class_uuid,
+                analyte_code,
+            },
+        ) => (
+            "curated_lab_effect",
+            "curated_lab_effect/v1",
+            class_lab_effect_signing::class_lab_effect_fields(
+                connection,
+                query.revision_id,
+                &ClassLabEffectTarget {
+                    class_uuid,
                     analyte_code,
                 },
                 &query.key_fingerprint,

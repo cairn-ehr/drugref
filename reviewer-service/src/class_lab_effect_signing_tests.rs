@@ -1,0 +1,268 @@
+//! Live (`#[ignore]`) tests for `class_lab_effect_signing`: each seeds its own fresh
+//! class, so they rerun safely on one scratch database.
+
+use axum::http::StatusCode;
+use ed25519_dalek::{Signer, SigningKey};
+use reviewer_domain::{
+    ClassLabEffectRecord, ClassLabEffectTarget, CoMedication, CreateClassLabEffectRulingRequest,
+    EnrolSigningKeyRequest, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
+    PendingReviewSignature, ReviewKind, ReviewSignatureQuery, SignatureStatus,
+    SignedRevisionRecord, SubmitReviewSignatureRequest,
+};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::class_lab_effect_signing::class_lab_effect_fields;
+use crate::class_lab_effect_write::create_class;
+use crate::class_lab_effects_tests::{digest, pool};
+use crate::lab_effect_signing::tests::seed_reviewer;
+use crate::live_class_seed::{insert_class, insert_membership, insert_ruling, seed_class};
+use crate::signing::{challenge, encode_hex, enrol_key, pending, submit};
+
+/// The message both lab-effect arms give a revision that is not the key's live row.
+const NOT_CURRENT: &str = "only the current lab-effect ruling may be signed";
+
+/// A `holds` / `causes` / `high` potassium ruling on `class_uuid` with its current digest.
+async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffectRulingRequest {
+    CreateClassLabEffectRulingRequest {
+        class_uuid,
+        analyte_code: "potassium".into(),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+        expected_reach_digest: Some(digest(pool, class_uuid).await),
+    }
+}
+
+/// Withdraw the live ruling `revision_id` on `class_uuid`'s potassium key.
+async fn withdraw(pool: &PgPool, class_uuid: Uuid, revision_id: i64) -> ClassLabEffectRecord {
+    let mut input = holds(pool, class_uuid).await;
+    input.verdict = LabEffectVerdict::Withdrawn;
+    input.expected_revision_id = Some(revision_id);
+    input.expected_reach_digest = None;
+    create_class(pool, &input, "Signer")
+        .await
+        .expect("withdraw")
+}
+
+/// The record's one live ruling.
+fn live(record: &ClassLabEffectRecord) -> &LabEffectRuling {
+    record
+        .rulings
+        .iter()
+        .find(|r| r.superseded_by.is_none())
+        .expect("a live ruling")
+}
+
+/// The pending item for one class revision, if listed.
+async fn pending_item(pool: &PgPool, revision_id: i64) -> Option<PendingReviewSignature> {
+    pending(pool)
+        .await
+        .expect("pending")
+        .into_iter()
+        .find(|item| item.kind == ReviewKind::ClassLabEffect && item.revision_id == revision_id)
+}
+
+/// Enrol a fresh key for a fresh reviewer; return both and the key's fingerprint.
+async fn enrolled_reviewer(pool: &PgPool) -> (Uuid, SigningKey, String) {
+    let reviewer_uuid = seed_reviewer(pool).await;
+    // A fresh key per run: the registry refuses a second enrolment of one key.
+    let key = SigningKey::from_bytes(&Sha256::digest(Uuid::new_v4().as_bytes()).into());
+    let enrolled = enrol_key(
+        pool,
+        &EnrolSigningKeyRequest {
+            public_key_hex: encode_hex(key.verifying_key().as_bytes()),
+        },
+        reviewer_uuid,
+        "Lab Signing Reviewer",
+    )
+    .await
+    .expect("enrolled key");
+    (reviewer_uuid, key, enrolled.key_fingerprint)
+}
+
+/// Challenge, sign and submit one class revision; return the class record it gives back.
+async fn sign(pool: &PgPool, target_key: &str, revision_id: i64) -> ClassLabEffectRecord {
+    let (reviewer_uuid, key, key_fingerprint) = enrolled_reviewer(pool).await;
+    let query = ReviewSignatureQuery {
+        kind: ReviewKind::ClassLabEffect,
+        target_key: target_key.into(),
+        revision_id,
+        key_fingerprint,
+    };
+    let prepared = challenge(pool, &query, reviewer_uuid)
+        .await
+        .expect("challenge");
+    assert_eq!(prepared.target_kind, "curated_lab_effect");
+    assert_eq!(prepared.payload_context, "curated_lab_effect/v1");
+    let field = |name: &str| {
+        prepared
+            .fields
+            .iter()
+            .find(|field| field.name == name)
+            .expect(name)
+            .value
+            .clone()
+    };
+    assert_eq!(field("subject_kind").as_deref(), Some("class"));
+    assert_eq!(field("subject_moiety_uuid"), None);
+    assert_eq!(
+        field("question_uuid"),
+        None,
+        "a class ruling cites no question"
+    );
+    let payload = prepared.canonical_payload().expect("payload");
+    let signed = submit(
+        pool,
+        &SubmitReviewSignatureRequest {
+            query,
+            signed_at: prepared.signed_at,
+            payload_digest: prepared.payload_digest,
+            signature_hex: encode_hex(&key.sign(&payload).to_bytes()),
+        },
+        reviewer_uuid,
+    )
+    .await
+    .expect("signature accepted");
+    let SignedRevisionRecord::ClassLabEffect(record) = signed else {
+        panic!("a class signature returns the class record");
+    };
+    record
+}
+
+/// A class `holds` is pending under its `LABCLASS:` key (class name, analyte name,
+/// `holds · causes · high`), signs through challenge and submit, comes back as the class
+/// record with the ruling `signed`, and leaves pending; once withdrawn, the old revision
+/// may no longer be signed (409).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_ruling_is_pending_and_signs_round_trip() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let record = create_class(&pool, &holds(&pool, seed.class_uuid).await, "Signer")
+        .await
+        .expect("holds");
+    let revision_id = live(&record).revision_id;
+    let item = pending_item(&pool, revision_id).await.expect("pending");
+    assert_eq!(
+        item.target_key,
+        format!("LABCLASS:{}:potassium", seed.class_uuid)
+    );
+    assert_eq!(item.subject_name, seed.class_name);
+    assert_eq!(item.object_name, "Potassium");
+    assert_eq!(item.decision, "holds · causes · high");
+
+    let signed = sign(&pool, &item.target_key, revision_id).await;
+    assert_eq!(signed.target_key, item.target_key);
+    assert_eq!(live(&signed).revision_id, revision_id);
+    assert_eq!(live(&signed).signature_status, SignatureStatus::Signed);
+    assert!(pending_item(&pool, revision_id).await.is_none());
+
+    // Withdraw it; the superseded `holds` row can no longer be signed.
+    withdraw(&pool, seed.class_uuid, revision_id).await;
+    let (reviewer_uuid, _, key_fingerprint) = enrolled_reviewer(&pool).await;
+    let query = ReviewSignatureQuery {
+        kind: ReviewKind::ClassLabEffect,
+        target_key: item.target_key.clone(),
+        revision_id,
+        key_fingerprint,
+    };
+    let refused = challenge(&pool, &query, reviewer_uuid)
+        .await
+        .expect_err("superseded revision");
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    assert_eq!(refused.message(), NOT_CURRENT);
+}
+
+/// A withdrawal on a class that has since lost every member is pending as
+/// `withdrawn · causes · high` and signs: signing is never gated on membership.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_withdrawal_signs_after_class_emptied() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let class = insert_class(&pool, seed.run_id, &format!("{}-emptied", seed.class_name)).await;
+    insert_membership(&pool, seed.run_id, seed.reading_member, class).await;
+    let first = create_class(&pool, &holds(&pool, class).await, "Signer")
+        .await
+        .expect("holds");
+    sqlx::query("DELETE FROM drugref.class_membership WHERE class_uuid = $1")
+        .bind(class)
+        .execute(&pool)
+        .await
+        .expect("empty the class");
+    let withdrawn = withdraw(&pool, class, live(&first).revision_id).await;
+    let revision_id = live(&withdrawn).revision_id;
+    let item = pending_item(&pool, revision_id).await.expect("pending");
+    assert_eq!(item.decision, "withdrawn · causes · high");
+
+    let signed = sign(&pool, &item.target_key, revision_id).await;
+    assert_eq!(signed.member_count, 0);
+    assert_eq!(live(&signed).verdict, LabEffectVerdict::Withdrawn);
+    assert_eq!(live(&signed).signature_status, SignatureStatus::Signed);
+    assert!(pending_item(&pool, revision_id).await.is_none());
+}
+
+/// A live class revision asked for under ANOTHER class's key or another analyte's key,
+/// and a live drug revision asked for under a class key, are refused (409), never
+/// signed as if they belonged there; a class key under the drug kind is a 400.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_revision_of_another_class_is_refused() {
+    let pool = pool().await;
+    let class_a = seed_class(&pool).await;
+    let class_b = seed_class(&pool).await;
+    let record = create_class(&pool, &holds(&pool, class_a.class_uuid).await, "Signer")
+        .await
+        .expect("class A ruling");
+    let revision_id = live(&record).revision_id;
+    let drug_revision = insert_ruling(
+        &pool,
+        (None, Some(class_a.reading_member)),
+        "potassium",
+        "holds",
+    )
+    .await;
+    let mut connection = pool.acquire().await.expect("connection");
+    for (class_uuid, analyte_code, revision_id) in [
+        (class_b.class_uuid, "potassium", revision_id),
+        (class_a.class_uuid, "sodium", revision_id),
+        (class_a.class_uuid, "potassium", drug_revision),
+    ] {
+        let target = ClassLabEffectTarget {
+            class_uuid,
+            analyte_code: analyte_code.into(),
+        };
+        let refused = class_lab_effect_fields(
+            &mut connection,
+            revision_id,
+            &target,
+            "fp",
+            "2026-12-01T00:00:00.000000Z",
+        )
+        .await
+        .expect_err("not this key's live class row");
+        assert_eq!(refused.status(), StatusCode::CONFLICT);
+        assert_eq!(refused.message(), NOT_CURRENT);
+    }
+    drop(connection);
+
+    // The class key under the drug kind does not parse as a drug key.
+    let (reviewer_uuid, _, key_fingerprint) = enrolled_reviewer(&pool).await;
+    let query = ReviewSignatureQuery {
+        kind: ReviewKind::LabEffect,
+        target_key: record.target_key.clone(),
+        revision_id,
+        key_fingerprint,
+    };
+    let refused = challenge(&pool, &query, reviewer_uuid)
+        .await
+        .expect_err("class key under the drug kind");
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+}
