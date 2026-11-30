@@ -484,6 +484,200 @@
       "signature": "b6fd95c357e351b3e8f2a333deee650a831604477ae1281e5e223767300a3769641f7cddf4a153a38d986a84eeaea3f82be5b9b84e01eac0425f2131113e0f02"
     },
     {
+      "name": "a CLASS lab-effect holds ruling with a class co-medication and no question",
+      "context": "curated_lab_effect/v1",
+      "fields": [
+        [
+          "subject_class_uuid",
+          "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"
+        ],
+        [
+          "subject_moiety_uuid",
+          null
+        ],
+        [
+          "analyte_code",
+          "potassium"
+        ],
+        [
+          "direction",
+          "high"
+        ],
+        [
+          "role",
+          "causes"
+        ],
+        [
+          "co_medication_moiety_uuid",
+          null
+        ],
+        [
+          "co_medication_class_uuid",
+          "7e2b9d40-1a63-5c58-b0f4-8d5a3c7e1296"
+        ],
+        [
+          "subject_kind",
+          "class"
+        ],
+        [
+          "subject_uuid",
+          "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"
+        ],
+        [
+          "co_medication_kind",
+          "class"
+        ],
+        [
+          "co_medication_uuid",
+          "7e2b9d40-1a63-5c58-b0f4-8d5a3c7e1296"
+        ],
+        [
+          "verdict",
+          "holds"
+        ],
+        [
+          "onset_min_days",
+          null
+        ],
+        [
+          "onset_max_days",
+          null
+        ],
+        [
+          "method",
+          null
+        ],
+        [
+          "question_uuid",
+          null
+        ],
+        [
+          "source",
+          "DRUGREF"
+        ],
+        [
+          "reviewed_by",
+          "a lab-effect curator"
+        ],
+        [
+          "reviewed_against",
+          "class member labels, warnings, 2026-11"
+        ],
+        [
+          "reviewed_at",
+          "2026-11-29T08:15:00.000000Z"
+        ],
+        [
+          "signer_key_fingerprint",
+          "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c"
+        ],
+        [
+          "signed_at",
+          "2026-11-29T08:16:30.000000Z"
+        ]
+      ],
+      "payload": "drugref-sig-v1\ncurated_lab_effect/v1\n22\n18:subject_class_uuid:S:36:5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091\n19:subject_moiety_uuid:N:0:\n12:analyte_code:S:9:potassium\n9:direction:S:4:high\n4:role:S:6:causes\n25:co_medication_moiety_uuid:N:0:\n24:co_medication_class_uuid:S:36:7e2b9d40-1a63-5c58-b0f4-8d5a3c7e1296\n12:subject_kind:S:5:class\n12:subject_uuid:S:36:5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091\n18:co_medication_kind:S:5:class\n18:co_medication_uuid:S:36:7e2b9d40-1a63-5c58-b0f4-8d5a3c7e1296\n7:verdict:S:5:holds\n14:onset_min_days:N:0:\n14:onset_max_days:N:0:\n6:method:N:0:\n13:question_uuid:N:0:\n6:source:S:7:DRUGREF\n11:reviewed_by:S:20:a lab-effect curator\n16:reviewed_against:S:38:class member labels, warnings, 2026-11\n11:reviewed_at:S:27:2026-11-29T08:15:00.000000Z\n22:signer_key_fingerprint:S:64:56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c\n9:signed_at:S:27:2026-11-29T08:16:30.000000Z\n",
+      "digest": "c1675e470c792ee25876ddc33e3aeb0c20e39ebe776d88b3aeaeb17ec0f4b981",
+      "signature": "7b06a6a5071db242e5bb8506e428eef225ea510b5238ef323527c6e05ac9e7ef3c74ed16efe9199a831cc9d66be63ee738cd722a0611404682b5772966529708"
+    },
+    {
+      "name": "a CLASS lab-effect withdrawal",
+      "context": "curated_lab_effect/v1",
+      "fields": [
+        [
+          "subject_class_uuid",
+          "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"
+        ],
+        [
+          "subject_moiety_uuid",
+          null
+        ],
+        [
+          "analyte_code",
+          "potassium"
+        ],
+        [
+          "direction",
+          "high"
+        ],
+        [
+          "role",
+          "causes"
+        ],
+        [
+          "co_medication_moiety_uuid",
+          null
+        ],
+        [
+          "co_medication_class_uuid",
+          null
+        ],
+        [
+          "subject_kind",
+          "class"
+        ],
+        [
+          "subject_uuid",
+          "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"
+        ],
+        [
+          "co_medication_kind",
+          "none"
+        ],
+        [
+          "co_medication_uuid",
+          "00000000-0000-0000-0000-000000000000"
+        ],
+        [
+          "verdict",
+          "withdrawn"
+        ],
+        [
+          "onset_min_days",
+          null
+        ],
+        [
+          "onset_max_days",
+          null
+        ],
+        [
+          "method",
+          null
+        ],
+        [
+          "question_uuid",
+          null
+        ],
+        [
+          "source",
+          "DRUGREF"
+        ],
+        [
+          "reviewed_by",
+          "a lab-effect curator"
+        ],
+        [
+          "reviewed_against",
+          "ruling taken back, 2026-11"
+        ],
+        [
+          "reviewed_at",
+          "2026-11-30T10:20:00.000000Z"
+        ],
+        [
+          "signer_key_fingerprint",
+          "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c"
+        ],
+        [
+          "signed_at",
+          "2026-11-30T10:21:15.500000Z"
+        ]
+      ],
+      "payload": "drugref-sig-v1\ncurated_lab_effect/v1\n22\n18:subject_class_uuid:S:36:5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091\n19:subject_moiety_uuid:N:0:\n12:analyte_code:S:9:potassium\n9:direction:S:4:high\n4:role:S:6:causes\n25:co_medication_moiety_uuid:N:0:\n24:co_medication_class_uuid:N:0:\n12:subject_kind:S:5:class\n12:subject_uuid:S:36:5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091\n18:co_medication_kind:S:4:none\n18:co_medication_uuid:S:36:00000000-0000-0000-0000-000000000000\n7:verdict:S:9:withdrawn\n14:onset_min_days:N:0:\n14:onset_max_days:N:0:\n6:method:N:0:\n13:question_uuid:N:0:\n6:source:S:7:DRUGREF\n11:reviewed_by:S:20:a lab-effect curator\n16:reviewed_against:S:26:ruling taken back, 2026-11\n11:reviewed_at:S:27:2026-11-30T10:20:00.000000Z\n22:signer_key_fingerprint:S:64:56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c\n9:signed_at:S:27:2026-11-30T10:21:15.500000Z\n",
+      "digest": "ee38d060e5021703f1dc0b3014533683c6c60e01ef1532b7f29b2939c0bcf1d2",
+      "signature": "43649f2b6cf1c5e9a1eef47e71ed71b495edaaa9f4bd2e51cf6150266a5c770ab9c1b63e15d0b43928f55939c481b8ecf806c118f0767071c2cb2c0aadda4c0f"
+    },
+    {
       "name": "an acknowledgement of one departed CLASS-ruling pair",
       "context": "graded_pair_departure_ack/v1",
       "fields": [

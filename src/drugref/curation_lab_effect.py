@@ -16,6 +16,10 @@ A CLASS ruling also snapshots which drugs it reached at that moment (snapshot_re
 because class membership is rebuilt by every ingest and the decision audit (#258)
 must be able to say who a ruling covered when it was made.
 
+A CLASS ruling may also be WITHDRAWN (db/095): supersession alone cannot take a ruling
+back, so `withdrawn` is the live row that says "no ruling stands here" (spec section
+5.4). Moiety rulings cannot be withdrawn; no view reads a withdrawn row.
+
 NO VOCABULARY IS RESTATED IN PYTHON: direction, role, verdict and the method/onset
 rules live in db/090's CHECKs, so a bad value raises from the database.
 NOTHING HERE COMMITS; the caller owns the transaction.
@@ -29,6 +33,8 @@ from drugref import overlay, questions
 _KEY = ("subject_kind", "subject_uuid", "analyte_code", "direction", "role",
         "co_medication_kind", "co_medication_uuid")
 _NIL = uuid.UUID(int=0)
+# db/095's class-only verdict; its one Python spelling (test_overlay_contract pins it).
+WITHDRAWN = "withdrawn"
 # The fields that, if any differs from the live row's, make a new row worth signing.
 _COMPARED = ("verdict", "onset_min_days", "onset_max_days", "method", "question_uuid",
              "reviewed_by", "reviewed_against")
@@ -87,7 +93,8 @@ def record_lab_effect_ruling(
     A given question_uuid must be the (moiety, analyte) worklist question for this
     ruling's own subject and analyte, else ValueError; a class subject can cite none.
     A class subject that reaches no drug is refused (ValueError) before anything is
-    written.
+    written -- except when the verdict is `withdrawn` (db/095, class subjects only):
+    taking a ruling back is always allowed, even after the class lost its members.
     """
     if (subject_class_uuid is None) == (subject_moiety_uuid is None):
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
@@ -95,7 +102,7 @@ def record_lab_effect_ruling(
         conn, question_uuid, answerable_questions(subject_moiety_uuid, analyte_code))
     # A class no drug is a member of (or a MED-RT PK class, which the member rule
     # excludes) would be a ruling about nobody, accepted without a word.
-    if subject_class_uuid is not None and conn.execute(
+    if subject_class_uuid is not None and verdict != WITHDRAWN and conn.execute(
             "SELECT NOT EXISTS (SELECT 1 FROM drugref.lab_effect_class_member "
             "WHERE class_uuid = %s)", (subject_class_uuid,)).fetchone()[0]:
         raise ValueError(f"class {subject_class_uuid} reaches no drug "

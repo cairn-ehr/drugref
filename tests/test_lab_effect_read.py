@@ -305,3 +305,12 @@ def test_a_statement_with_a_direct_term_is_not_pathway_only(world):
     assert _rows(conn, a, "via_pathway") == [(True,)]
     lw.reading(conn, run, "k1", "test_anaemia", char_start=100)
     assert _rows(conn, a, "via_pathway") == [(False,)]
+
+
+def test_a_withdrawn_class_ruling_reaches_no_member(world):
+    conn, r, _run, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule(conn, subject_class_uuid=p)
+    _rule(conn, subject_class_uuid=p, verdict="withdrawn")
+    assert all(row[0] != p for row in _rows(conn, a, "reached_via_class_uuid"))

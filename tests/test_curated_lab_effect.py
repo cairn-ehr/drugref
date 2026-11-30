@@ -236,3 +236,31 @@ def test_re_recording_a_class_or_co_medication_ruling_writes_nothing(world, subj
     assert written and conn.execute(
         "SELECT superseded_by FROM drugref.curated_lab_effect "
         "WHERE curated_lab_effect_id = %s", (rid,)).fetchone() == (new,)
+
+
+def test_a_class_ruling_may_be_withdrawn(world):
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
+    old, _ = _rule(conn, subject_class_uuid=p)
+    new, written = _rule(conn, subject_class_uuid=p, verdict="withdrawn")
+    assert written is True
+    assert _live(conn, p) == [(old, new), (new, None)]
+    assert _reach(conn, new) == ([a], "at_ruling")
+
+
+def test_a_moiety_ruling_may_not_be_withdrawn(world):
+    conn, _r, a, _p = world
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+
+
+def test_withdrawing_a_class_with_no_members_is_allowed(world):
+    """Taking a ruling back is always allowed, even once the class lost its members
+    (membership is a rebuildable projection)."""
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
+    _rule(conn, subject_class_uuid=p)
+    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s", (p,))
+    new, written = _rule(conn, subject_class_uuid=p, verdict="withdrawn")
+    assert written is True
+    assert _reach(conn, new) == ([], "at_ruling")

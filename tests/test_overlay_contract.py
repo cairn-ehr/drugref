@@ -104,6 +104,8 @@ WITHDRAWN_SPELLINGS = {
     # value, so renaming the value in db/027 leaves this sentence wrong too. Exactly
     # the reason medrt_run.py's prose is counted in POLICY_TABLE_NAMINGS above.
     "cli_policy.py": 1,
+    # db/095's class-only lab-effect verdict: the writer's one constant.
+    "curation_lab_effect.py": 1,
 }
 
 _WITHDRAWN = re.compile(r"""["']withdrawn["']""")
