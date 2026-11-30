@@ -312,5 +312,6 @@ def test_a_withdrawn_class_ruling_reaches_no_member(world):
     p = w.klass(conn, r, "ClassP")
     w.member(conn, r, a, p)
     _rule(conn, subject_class_uuid=p)
+    assert (p,) in _rows(conn, a, "reached_via_class_uuid")   # reached while it holds
     _rule(conn, subject_class_uuid=p, verdict="withdrawn")
     assert all(row[0] != p for row in _rows(conn, a, "reached_via_class_uuid"))

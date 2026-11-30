@@ -20,8 +20,9 @@ A CLASS ruling may also be WITHDRAWN (db/095): supersession alone cannot take a 
 back, so `withdrawn` is the live row that says "no ruling stands here" (spec section
 5.4). Moiety rulings cannot be withdrawn; no view reads a withdrawn row.
 
-NO VOCABULARY IS RESTATED IN PYTHON: direction, role, verdict and the method/onset
-rules live in db/090's CHECKs, so a bad value raises from the database.
+NO VOCABULARY IS RESTATED IN PYTHON (bar the one WITHDRAWN name): direction, role,
+verdict and the method/onset rules live in db/090's CHECKs (widened by db/095), so a
+bad value raises from the database.
 NOTHING HERE COMMITS; the caller owns the transaction.
 """
 import uuid

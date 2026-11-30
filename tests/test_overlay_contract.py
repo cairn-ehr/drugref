@@ -111,8 +111,9 @@ WITHDRAWN_SPELLINGS = {
 _WITHDRAWN = re.compile(r"""["']withdrawn["']""")
 
 
-def test_the_withdrawn_value_is_spelled_in_exactly_two_places():
-    """One constant, one legend -- and no third site comparing against a literal.
+def test_the_withdrawn_value_is_spelled_in_exactly_the_pinned_places():
+    """One constant per file in WITHDRAWN_SPELLINGS -- and no other site comparing
+    against a literal.
 
     A handler that wrote `if args.decision == "withdrawn"` instead of comparing to
     interactions.WITHDRAWN would be a second copy of a vocabulary db/027 owns, and
