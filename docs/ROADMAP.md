@@ -1545,11 +1545,16 @@ existing reviewer: ✅ 2026-11-29 for the worklist and drug-subject rulings only
 [design](superpowers/specs/2026-11-29-drugref-lab-effect-review-design.md),
 [plan](superpowers/plans/2026-11-29-drugref-lab-effect-review.md)): queue rows, a panel with readings, quoted
 evidence and ruling history, one ruling at a time into `curated_lab_effect`, signing under `curated_lab_effect/v1`
-(Rust payload byte-identical to the Python vectors). **Still open in step 4:** class-subject rulings (the Rust
-service must write the `curated_lab_effect_reach` snapshot and refuse a class that reaches no drug; the Python
-writer `curation_lab_effect.py` is the spec) and unasked special rulings such as biotin interference. Sources: openFDA labels (main,
-all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests (public domain).
-Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory values".
+(Rust payload byte-identical to the Python vectors); class-subject rulings ✅ 2026-12-01 (`db/095`, a class-only
+`withdrawn` verdict; [design](superpowers/specs/2026-11-30-drugref-lab-effect-class-rulings-design.md),
+[plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md); PROJECT-NOTES § "Lab effects: class
+rulings"): a "Class rulings" screen with the members' label evidence, class `holds` rulings and withdrawals written
+with their reach snapshot and signed under `curated_lab_effect/v1`, and #311 (the drug panel lists class rulings
+reaching the drug). **Still open in step 4:** unasked special rulings such as biotin interference, and **#321** (a
+class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect"). Sources: openFDA
+labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests
+(public domain). Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory
+values".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

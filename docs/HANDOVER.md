@@ -13,22 +13,22 @@
 
 ## ⇒ NEXT
 
-**Branch `claude/lab-review-signing-294`: #294 step 4's lab-effect review and signing in the reviewer app (worklist
-and drug-subject rulings only, owner ruling 2026-11-29); schema ends at `db/094`, no migration.** The suite total
-lives in PROJECT-NOTES § "How to run / test" **and nowhere else**; `uv run pytest` fails if they disagree.
+**Branch `claude/lab-class-rulings-294`: #294 step 4's class rulings and #311 ✅, pending the PR; schema ends at
+`db/095`.** The suite total lives **only** in PROJECT-NOTES § "How to run / test"; `uv run pytest` fails if not.
 
-**Step 4 ✅ for the worklist** (PROJECT-NOTES § "Lab effects: reviewer review and signing"): queue rows, panel,
-one ruling at a time into `curated_lab_effect`, signing under `curated_lab_effect/v1`. A ruling takes effect
-when SAVED, not signed (db/092). **Live Rust tests need `db/094`**:
-`drugref_test` is at `db/078`; recipe in `reviewer-service/README.md`. **Not done:** class-subject rulings (Rust
-writes NO class ruling today, so no `curated_lab_effect_reach` snapshot; the round that adds one must add the
-snapshot AND the "class reaches no drug" refusal; `curation_lab_effect.py` is the spec) and biotin-type rulings.
+**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing" and § "Lab effects: class rulings"):
+worklist and drug rulings; a "Class rulings" screen whose `holds` and withdrawals carry their reach snapshot;
+signing under `curated_lab_effect/v1`; class rulings in the drug panel (#311). A ruling takes effect when SAVED,
+not signed. **Live Rust tests need `db/095`** (recipe: `reviewer-service/README.md`). **Not done:** biotin-type
+rulings; a live GUI walk (browser preview only). Deferred review minors: in the PR.
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
-(no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display name
-(after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
-ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Open (spec
-§12):** may a ruling hide readings only when it cites the pair's question?
+(no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
+name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
+ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Classes:**
+**#321** a class `does_not_hold` from the GUI (holds only: a class "no" gives every member with no statement of its
+own "no effect"); a new class ruling needs a member reading on the analyte; the typed count above 200 members
+applies to withdrawals too. **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
 
 **⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
 (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
@@ -106,7 +106,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
-#297–#299, #301, #302, #304, #307, #308, #311–#315, #317–#320;** **open from #258: #260, #263, #265** (diff fallback,
+#297–#299, #301, #302, #304, #307, #308, #311–#315, #317–#321;** **open from #258: #260, #263, #265** (diff fallback,
 PBS in the archive, drift scope); #224 partly done. **#244.** **#214 open; filed #245, #246.** **Open from allergy
 groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**.
 Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources now (lab effects

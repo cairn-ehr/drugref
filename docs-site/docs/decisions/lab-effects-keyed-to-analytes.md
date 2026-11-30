@@ -1,8 +1,8 @@
 # Lab effects are keyed to drugref's own analytes
 
 **Status:** Active
-**Last reviewed:** 2026-11-28 (the first label ingest, #294 step 3)
-**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/093`, `drugref ingest spl-lab`
+**Last reviewed:** 2026-12-01 (class rulings in the reviewer app, #294 step 4)
+**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/095`, `drugref ingest spl-lab`
 **Full derivation:** the [lab-effects design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-27-drugref-lab-effects-design.md)
 
 ## Context
@@ -52,7 +52,16 @@ Only a curator's "does not hold" for all four roles, with no co-medication, read
 "cannot be established" outranks a class-level "does not hold"; "a label was read and said nothing" and "no label
 was read" are both unavailable context, never reassurance.
 
-**7. Only prescription labels are read, and a combination product's label is attributed to no drug** (#294 step
+**7. A class ruling can be withdrawn, and only a class ruling** (owner, 2026-11-30; `db/095`). A mistaken class
+"holds" reaches every member at once, so the reviewer app can take it back with a `withdrawn` verdict, because
+superseding a row alone can never withdraw anything. No view reads `withdrawn`: members lose the class-confirmed
+effect, gain no "no effect", and keep their own rulings and label readings. A drug ruling may not be `withdrawn`,
+because a drug's ruling answers that drug's readings and a `withdrawn` one would hide label statements nobody ruled
+on; a drug ruling is corrected by revising it instead. From the reviewer app a class ruling is only "holds" or
+`withdrawn`: a class "does not hold" would give every member with no statement of its own "no effect", so a "no"
+stays drug by drug until a preview naming those members exists (#321).
+
+**8. Only prescription labels are read, and a combination product's label is attributed to no drug** (#294 step
 3, awaiting owner confirmation). OTC labels are skipped and counted: their "warnings" are consumer advice. A label
 whose ingredients resolve to more than one drug is kept but stated for none of them, because "may cause
 hyperkalemia" on a two-drug product cannot be pinned on one ingredient. In an adverse-reactions section a bare
@@ -64,7 +73,9 @@ everywhere else an unread role stays `not_read`.
 - The read view is usable before any curator works, at the cost of over-inclusion: the source evaluation found
   245 substances mentioning low platelets in a boxed warning or warnings section. Curated salience is the later
   refinement.
-- Every class ruling records the drugs it reached when made, so a decision audit can say who it covered then.
+- Every class ruling, a withdrawal included, records the drugs it reached when made, so a decision audit can say
+  who it covered then. The reviewer app refuses a class ruling if the class's members changed after the reviewer
+  loaded them.
 - Measured on the first ingest (2026-11-28): three in four prescription-or-unkeyed labels reach no drug, because
   openFDA does not key them and the DailyMed prescription release does not carry them. The test set is reproduced
   for 62 of its 68 rows.

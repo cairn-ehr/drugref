@@ -96,8 +96,48 @@ or more: a fraction keeps **Preview ruling** disabled.
   same ruling again after a rename writes a new revision, which needs its own signature.
 - The preview does not predict which readings a ruling will close. A reading the machine
   could not read never pre-fills a role.
-- Rulings on a whole class of drugs, and rulings on interferences nobody asked about
-  (for example biotin), are not done in the app yet.
+- Class rulings that reach the drug are listed read-only under **From a class ruling**,
+  naming the class and saying whether this drug's own "does not hold" carves it out. They
+  are made and withdrawn on the **Class rulings** screen (next section).
+- Rulings on interferences nobody asked about (for example biotin) are not done in the
+  app yet.
+
+## Rule on a whole class of drugs
+
+A class often shares a lab effect with most of its members (ACE inhibitors raise
+potassium). **Class rulings** in the sidebar records that once, for the class. Search
+class names, choose a class, then pick an analyte: the picker shows how many members have
+label readings on each. The record lists every member drug (direct members and members
+of subclasses) with its label readings, its own rulings and the other class rulings
+reaching it. Each member is shown as having label readings, as "labels read, nothing
+found", or as "no label read"; neither of the last two counts against the class. Once a
+role is chosen, a summary line counts how many members support the drafted ruling,
+contradict it (their own "does not hold" on the same key, or readings only in the
+opposite direction), or neither. **Open drug panel** opens a member's own lab-effect
+panel.
+
+- **A class ruling can only say the effect holds.** To disagree for one drug, rule
+  **does not hold** on that drug: its own ruling carves it out of the class ruling. (A
+  class "does not hold" would give every member with no statement of its own "no
+  effect", so it is not offered; issue #321 tracks adding it with a preview naming those
+  members.)
+- **A class ruling never closes a member's own label readings.** Each member's queue item
+  stays open: the class ruling saves the consumer a lookup, not the curator a
+  drug-by-drug review.
+- **The preview lists every member the ruling reaches** and marks those carved out. It
+  states: "This ruling is read by consumers as soon as you submit it, for every member
+  listed; signing comes after." For a class of **more than 200 members**, **Record
+  class ruling** stays disabled until you type the member count.
+- A new class ruling needs evidence: it is refused if no member has a label reading on
+  the analyte. It is also refused if the class's members changed (for example after an
+  ingest) since the record was loaded, or if someone else ruled on the same key: reload
+  the record.
+- **Withdraw** takes back a live class ruling. Every member loses the class-confirmed
+  effect; members' own rulings and label readings are unchanged, and nothing is marked
+  "no effect". A withdrawn ruling offers **Re-assert**, which records the ruling again
+  as a new revision.
+- Class rulings and withdrawals are signed like any other ruling, under **Pending
+  signatures**.
 
 ## Record a clinical revision
 
