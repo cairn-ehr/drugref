@@ -13,7 +13,6 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::class_lab_effect_signing::class_lab_effect_fields;
 use crate::class_lab_effect_write::create_class;
 use crate::class_lab_effects_tests::{digest, pool};
 use crate::lab_effect_signing::tests::seed_reviewer;
@@ -229,7 +228,7 @@ async fn live_class_revision_of_another_class_is_refused() {
         "holds",
     )
     .await;
-    let mut connection = pool.acquire().await.expect("connection");
+    let (reviewer_uuid, _, key_fingerprint) = enrolled_reviewer(&pool).await;
     for (class_uuid, analyte_code, revision_id) in [
         (class_b.class_uuid, "potassium", revision_id),
         (class_a.class_uuid, "sodium", revision_id),
@@ -239,22 +238,20 @@ async fn live_class_revision_of_another_class_is_refused() {
             class_uuid,
             analyte_code: analyte_code.into(),
         };
-        let refused = class_lab_effect_fields(
-            &mut connection,
+        let query = ReviewSignatureQuery {
+            kind: ReviewKind::ClassLabEffect,
+            target_key: target.target_key(),
             revision_id,
-            &target,
-            "fp",
-            "2026-12-01T00:00:00.000000Z",
-        )
-        .await
-        .expect_err("not this key's live class row");
+            key_fingerprint: key_fingerprint.clone(),
+        };
+        let refused = challenge(&pool, &query, reviewer_uuid)
+            .await
+            .expect_err("not this key's live class row");
         assert_eq!(refused.status(), StatusCode::CONFLICT);
         assert_eq!(refused.message(), NOT_CURRENT);
     }
-    drop(connection);
 
     // The class key under the drug kind does not parse as a drug key.
-    let (reviewer_uuid, _, key_fingerprint) = enrolled_reviewer(&pool).await;
     let query = ReviewSignatureQuery {
         kind: ReviewKind::LabEffect,
         target_key: record.target_key.clone(),

@@ -450,20 +450,27 @@ pub async fn submit(
 
     // Read the record before committing: a reload that failed after the commit would
     // tell the reviewer signing failed while the signature was already stored.
-    let record = if input.query.kind == ReviewKind::LabEffect {
-        SignedRevisionRecord::LabEffect(
+    let record = match decision_targets::parse_target(input.query.kind, &input.query.target_key)? {
+        decision_targets::ReviewTarget::LabEffect { .. } => SignedRevisionRecord::LabEffect(
             lab_effects::load_in(&mut transaction, &input.query.target_key).await?,
-        )
-    } else if input.query.kind == ReviewKind::ClassLabEffect {
-        let target = ClassLabEffectTarget::parse_target_key(&input.query.target_key)
-            .map_err(|_| AppError::bad_request("targetKey is not canonical"))?;
-        SignedRevisionRecord::ClassLabEffect(load_class_in(&mut transaction, &target).await?)
-    } else {
-        let query = ReviewRecordQuery {
-            kind: input.query.kind,
-            target_key: input.query.target_key.clone(),
-        };
-        SignedRevisionRecord::Decision(decisions::load_in(&mut transaction, &query).await?)
+        ),
+        decision_targets::ReviewTarget::ClassLabEffect {
+            class_uuid,
+            analyte_code,
+        } => {
+            let target = ClassLabEffectTarget {
+                class_uuid,
+                analyte_code,
+            };
+            SignedRevisionRecord::ClassLabEffect(load_class_in(&mut transaction, &target).await?)
+        }
+        _ => {
+            let query = ReviewRecordQuery {
+                kind: input.query.kind,
+                target_key: input.query.target_key.clone(),
+            };
+            SignedRevisionRecord::Decision(decisions::load_in(&mut transaction, &query).await?)
+        }
     };
     transaction.commit().await?;
     Ok(record)
