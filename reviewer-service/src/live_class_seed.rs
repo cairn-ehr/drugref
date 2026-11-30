@@ -231,37 +231,50 @@ pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
 /// and return its revision id.
 pub(crate) async fn insert_ruling(
     db: impl PgExecutor<'_>,
+    subject: (Option<Uuid>, Option<Uuid>),
+    analyte_code: &str,
+    verdict: &str,
+) -> i64 {
+    insert_ruling_as(db, subject, analyte_code, "causes", verdict).await
+}
+
+/// `insert_ruling` with the role chosen (a `(class, drug)` subject pair, one of them set).
+pub(crate) async fn insert_ruling_as(
+    db: impl PgExecutor<'_>,
     (class_uuid, moiety_uuid): (Option<Uuid>, Option<Uuid>),
     analyte_code: &str,
+    role: &str,
     verdict: &str,
 ) -> i64 {
     sqlx::query_scalar(
         "INSERT INTO drugref.curated_lab_effect \
          (subject_class_uuid, subject_moiety_uuid, analyte_code, direction, role, verdict, \
           source, reviewed_by, reviewed_against) \
-         VALUES ($1, $2, $3, 'high', 'causes', $4, 'DRUGREF', 'tester', 'test-release') \
+         VALUES ($1, $2, $3, 'high', $4, $5, 'DRUGREF', 'tester', 'test-release') \
          RETURNING curated_lab_effect_id",
     )
     .bind(class_uuid)
     .bind(moiety_uuid)
     .bind(analyte_code)
+    .bind(role)
     .bind(verdict)
     .fetch_one(db)
     .await
     .expect("lab-effect ruling")
 }
 
-/// Supersede a class ruling with a new `verdict` on the same key (insert, then point the
-/// old row at it, in one transaction) and return the new revision id.
-pub(crate) async fn supersede_class_ruling(
+/// Supersede a `causes` ruling of a class or a drug (the `insert_ruling` subject pair)
+/// with a new `verdict` on the same key (insert, then point the old row at it, in one
+/// transaction) and return the new revision id.
+pub(crate) async fn supersede_ruling(
     pool: &PgPool,
-    class_uuid: Uuid,
+    subject: (Option<Uuid>, Option<Uuid>),
     analyte_code: &str,
     old_id: i64,
     verdict: &str,
 ) -> i64 {
     let mut tx = pool.begin().await.expect("supersede transaction");
-    let new_id = insert_ruling(&mut *tx, (Some(class_uuid), None), analyte_code, verdict).await;
+    let new_id = insert_ruling(&mut *tx, subject, analyte_code, verdict).await;
     sqlx::query(
         "UPDATE drugref.curated_lab_effect SET superseded_by = $1 WHERE curated_lab_effect_id = $2",
     )

@@ -8,6 +8,11 @@ use crate::AppError;
 
 const DECISION_LOCK_NAMESPACE: &str = "drugref reviewer decision";
 
+/// The refusal a lab-effect target gets on the decision endpoints: lab effects have
+/// their own write routes, one per subject.
+pub(super) const LAB_EFFECT_ROUTES: &str = "lab effects are ruled through \
+     /v1/lab-effect-rulings (a drug) or /v1/lab-effect-class-rulings (a class)";
+
 /// Parsed natural key carried by a canonical queue target.
 pub(super) enum ReviewTarget {
     /// Moiety-to-class interaction rule.
@@ -216,9 +221,9 @@ pub(super) async fn reviewed_against(
         .bind(object_uuid)
         .fetch_one(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -254,9 +259,9 @@ pub(super) async fn predecessor_release(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 

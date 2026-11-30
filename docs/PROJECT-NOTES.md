@@ -7522,7 +7522,7 @@ duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px
 at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0); **#315** the ruling form's
 residual wording and input edge cases.
 
-## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4073
+## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
 
 [Design](superpowers/specs/2026-11-30-drugref-lab-effect-class-rulings-design.md),
 [plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md). **Owner rulings 2026-11-30:** a class
@@ -7540,8 +7540,10 @@ schema now ends at `db/095`.**
   class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
   `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
   Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
-  a withdrawal is never refused for membership); no member has a reading on the analyte 409; stale revision 409
-  (the drug path's text). Each write inserts the `curated_lab_effect_reach` snapshot, a withdrawal included.
+  a withdrawal is never refused for membership); no member has a reading on the analyte 409 (a new key only: a
+  revision or withdrawal carries the live row's citation); stale revision 409 (the drug path's text). Each write
+  inserts the `curated_lab_effect_reach` snapshot, a withdrawal included. **`create_class` validates its own
+  request** (not the route), so no caller can write a class `does_not_hold`, which the database allows.
 - **Signing:** pending kind `class_lab_effect`, target key `LABCLASS:<class uuid>:<analyte code>`, signed under
   `curated_lab_effect/v1` like a drug ruling; the Rust payload reproduces two new Python vectors (a class `holds`
   with a class co-medication, a class `withdrawn`). **Signing is never gated on membership.**
@@ -7568,10 +7570,22 @@ schema now ends at `db/095`.**
 - **One member read in the write.** The digest check and the reach snapshot come from the same member read, taken
   once inside the write transaction, so the snapshot equals the membership the digest check approved (under READ
   COMMITTED, an ingest that commits after that read and before ours is not in it; Python's `snapshot_reach` has
-  the same window).
+  the same window). **The record does the same:** `load_class_in` reads membership once (`member_rows`) and the
+  member list, the per-member reads and `reach_digest` all come from that array (`digest_of` sorts in SQL). The
+  write and signing return a record read under READ COMMITTED, where a second membership read could pair an old
+  member list with a new digest, and the next `holds` would pass the digest check for members nobody previewed.
 - **Absence is never contradiction.** A member's stance on a draft is "contradicts" only for its own
   `does_not_hold` on the drafted key or readings (same co-medication) all in the opposite direction; "labels read,
-  nothing found" and "no label read" count as neither.
+  nothing found" and "no label read" count as neither. So does a member whose readings are all under another
+  co-medication. "Supports" counts a reading in the drafted direction in ANY role (spec §5.2). The rule's one
+  home is `memberStance` in `reviewer-app/src/lib/classLabEffects.ts`.
+- **A lost reply is not "nothing saved".** The service commits before it replies. When the shell reports "cannot
+  reach the review service" or "returned invalid JSON" for a class write, the screen reloads the record and says
+  the ruling may or may not have been recorded (`UNCONFIRMED_PATTERN` in `ClassRulingForm.svelte`). The drug
+  form has no such branch yet (#322).
+- **The Python writer refuses a class `withdrawn` on a key with no live ruling** (`ValueError`): a slip in the
+  direction or role would otherwise report a write and leave the real ruling live. The Rust request already
+  required `expectedRevisionId` to withdraw.
 
 **Measured** (`EXPLAIN ANALYZE`, read-only, on `drugref_quote294`): the class record for "Cellular or Molecular
 Interactions [MoA]" (**3,626 members**) and potassium loads in **~1–2.3 s** (2.05–2.28 s on a colder cache,
@@ -8023,7 +8037,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4073 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4074 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

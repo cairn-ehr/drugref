@@ -184,7 +184,8 @@ pub struct ClassMemberEvidence {
     pub drug_target_key: Option<String>,
 }
 
-/// One analyte a class has label readings for.
+/// One analyte of the vocabulary, with how many of the class's members have a label
+/// reading on it (0 when none).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyteChoice {

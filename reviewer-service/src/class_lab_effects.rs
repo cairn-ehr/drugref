@@ -27,6 +27,7 @@ use crate::{
         build_members, member_rows, other_class_rulings_by_member, own_rulings_by_member,
         readings_by_member,
     },
+    lab_effect_rows::RulingSubject,
     lab_effects::{label_release_of, ruling_history},
     AppError, AppState,
 };
@@ -108,24 +109,25 @@ pub(crate) async fn members_of(
     .await?)
 }
 
-/// A digest of the class's sorted member UUIDs (`members_of`): the md5 of the UUIDs
-/// joined by `,` (the empty string for no member). The record shows it and a `holds`
-/// write echoes it back, so a membership change between read and write is caught (spec
-/// §5.3). The ONE digest spelling: the record and the write both call it.
+/// A digest of a class's member UUIDs: the md5 of the UUIDs, sorted, joined by `,` (for
+/// no member, the md5 of the empty string, `d41d8cd9...`). The record shows it and a
+/// `holds` write echoes it back, so a membership change between read and write is caught
+/// (spec §5.3). The ONE digest spelling: the record and the write both call it. The
+/// sort is done here, in SQL, so the caller's order never matters.
 pub(crate) async fn digest_of(
     connection: &mut PgConnection,
-    sorted_members: &[Uuid],
+    members: &[Uuid],
 ) -> Result<String, AppError> {
-    Ok(
-        sqlx::query_scalar("SELECT md5(array_to_string($1::uuid[], ','))")
-            .bind(sorted_members)
-            .fetch_one(connection)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT md5(array_to_string(ARRAY(SELECT unnest($1::uuid[]) ORDER BY 1), ','))",
     )
+    .bind(members)
+    .fetch_one(connection)
+    .await?)
 }
 
-/// Read the class record in one read-only snapshot, so the member list and the reach
-/// digest cannot straddle a re-ingest of class membership.
+/// Read the class record in one read-only snapshot, so the members and what is read
+/// about them (readings, rulings, the release cited) cannot straddle a re-ingest.
 pub(crate) async fn load_class(
     pool: &PgPool,
     target: &ClassLabEffectTarget,
@@ -142,6 +144,12 @@ pub(crate) async fn load_class(
 /// Read the class record on a caller-owned connection or transaction (so the write
 /// path and signing can read their own uncommitted rows). 404 for an unknown class or
 /// analyte; a class with no member is a record with no member rows.
+///
+/// Membership is read ONCE (`member_rows`); the member list, every per-member read and
+/// the reach digest all come from that one array. The write and signing call this in
+/// their own READ COMMITTED transactions, where a second membership read could see an
+/// ingest that committed in between and pair the old member list with the new digest
+/// (the next `holds` would then pass the digest check for members nobody previewed).
 pub(crate) async fn load_class_in(
     conn: &mut PgConnection,
     target: &ClassLabEffectTarget,
@@ -160,9 +168,10 @@ pub(crate) async fn load_class_in(
     let rows = member_rows(&mut *conn, target.class_uuid, analyte).await?;
     let uuids: Vec<Uuid> = rows.iter().map(|m| m.moiety_uuid).collect();
 
-    // All seven analytes, each with how many members have a reading on it; also the
-    // analyte's existence check (an unknown code is not in this list). DISTINCT first,
-    // then count: `count(DISTINCT ...)` sorted 442k evidence rows to disk (about 2x slower).
+    // Every analyte in `lab_analyte`, each with how many members have a reading on it;
+    // also the analyte's existence check (an unknown code is not in this list). DISTINCT
+    // first, then count: `count(DISTINCT ...)` sorted 442k evidence rows to disk (about
+    // 2x slower).
     let analytes: Vec<AnalyteChoice> = sqlx::query_as::<_, (String, String, i64)>(
         "SELECT la.analyte_code, la.display_name, count(e.subject_moiety) \
          FROM drugref.lab_analyte la \
@@ -198,8 +207,7 @@ pub(crate) async fn load_class_in(
         analyte,
     );
 
-    let sorted_members = members_of(&mut *conn, target.class_uuid).await?;
-    let reach_digest = digest_of(&mut *conn, &sorted_members).await?;
+    let reach_digest = digest_of(&mut *conn, &uuids).await?;
     Ok(ClassLabEffectRecord {
         target_key: target.target_key(),
         class_uuid: target.class_uuid,
@@ -213,7 +221,8 @@ pub(crate) async fn load_class_in(
         members,
         reach_digest,
         next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
-        rulings: ruling_history(&mut *conn, "class", target.class_uuid, analyte).await?,
+        rulings: ruling_history(&mut *conn, RulingSubject::Class(target.class_uuid), analyte)
+            .await?,
     })
 }
 

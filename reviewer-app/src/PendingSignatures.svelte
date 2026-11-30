@@ -95,7 +95,7 @@
           <span><b>{item.pendingReason === "needs_counter_signature" ? "Counter-sign" : label(item.decision)}</b><small>#{item.revisionId} · {workingRecordDate(item.reviewedAt)}</small></span>
         </button>
       {:else}
-        {#if !loading}<p class="admin-empty">Every current GUI revision has a registry-unobjected detached signature.</p>{/if}
+        {#if !loading && !errorMessage}<p class="admin-empty">Every current GUI revision has a registry-unobjected detached signature.</p>{/if}
       {/each}
     </div>
   </div>

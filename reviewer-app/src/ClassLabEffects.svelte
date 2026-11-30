@@ -27,7 +27,7 @@
   import type { LabEffectRuling } from "./lib/labEffectTypes";
   import type { ReviewRecordQuery } from "./lib/types";
 
-  /** The analyte a freshly picked class opens on; the picker then offers all seven. */
+  /** The analyte a freshly picked class opens on; the picker then offers every analyte. */
   const DEFAULT_ANALYTE = "potassium";
 
   let { reviewerName }: { reviewerName: string } = $props();
@@ -68,6 +68,7 @@
     event.preventDefault();
     searching = true;
     searchError = "";
+    results = null; // a failed search must not leave the previous search's classes under its error
     try {
       results = await searchClasses(query.trim());
     } catch (error) {
@@ -150,12 +151,26 @@
     resetDraft();
   }
 
+  /** Drop the draft, reload the record, and say why (`lead`) and how the reload went. */
+  function reloadSaying(lead: string): void {
+    resetDraft();
+    status = "";
+    void load().then((reloaded): void => {
+      warning = `${lead} ${reloaded ? "The record has been reloaded; check it, then draft the ruling again." : "Reloading failed too; reload the record before drafting again."}`;
+    });
+  }
+
   /** The key's live revision or the class's members moved meanwhile: reload and say so. */
   function stale(message: string): void {
-    resetDraft();
-    void load().then((reloaded): void => {
-      warning = `Nothing was saved: ${message}. ${reloaded ? "The record has been reloaded; check it, then draft the ruling again." : "Reloading failed too; pick the class again."}`;
-    });
+    reloadSaying(`Nothing was saved: ${message}.`);
+  }
+
+  /**
+   * The write's reply was lost, so nobody knows whether it was recorded; if it was, it is already
+   * live for every member. Reload so the rulings list shows what the service holds.
+   */
+  function unconfirmed(message: string): void {
+    reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of class rulings, it is already in force.`);
   }
 
   /** Open a member's drug panel below the table. */
@@ -195,7 +210,7 @@
     {#if loadError}<div class="record-error" role="alert"><span>{loadError}</span>{#if selected}<button type="button" onclick={() => void load()}>Reload record</button>{/if}</div>{/if}
     {#if status}<p class="form-success" role="status">{status}</p>{/if}
     {#if warning}<p class="signature-status-warning" role="alert">{warning}</p>{/if}
-    {#if record && selected}
+    {#if record && selected && !loadError}
       <p class="section-label">{record.classSource}{record.conceptType ? ` · ${record.conceptType}` : ""} · {record.memberCount} members</p>
       <h2>{record.className}</h2>
       <p class="counter-sign-notice" role="note"><strong>Machine-read label statements, not confirmed. No reading is not the same as no effect.</strong></p>
@@ -205,7 +220,7 @@
       <p class="record-status" aria-live="polite">{draft ? summaryLine(record, draft) : "Choose a role below to count which members support the drafted ruling."}</p>
 
       <div class="section-heading"><div><p class="section-label">Draft</p><h3>{withdrawing ? "Withdraw a class ruling" : "New or revised class ruling"}</h3></div></div>
-      {#key draftVersion}<ClassRulingForm {record} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onCancel={resetDraft} />{/key}
+      {#key draftVersion}<ClassRulingForm {record} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onUnconfirmed={unconfirmed} onCancel={resetDraft} />{/key}
 
       <div class="section-heading"><div><p class="section-label">Clinical judgement</p><h3>Class rulings on {record.analyteName}</h3></div><span>{record.rulings.length} revisions</span></div>
       <div class="decision-history">

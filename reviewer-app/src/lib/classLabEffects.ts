@@ -150,6 +150,7 @@ export function classHoldsRequest(
   const { targetKey: _drugKey, ...ruling } = base;
   return {
     ...ruling,
+    verdict: "holds",
     classUuid: record.classUuid,
     analyteCode: record.analyteCode,
     expectedReachDigest: record.reachDigest,

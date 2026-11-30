@@ -131,8 +131,8 @@ export interface CreateClassLabEffectRulingRequest {
   role: LabEffectRole;
   /** Co-medication condition ruled on. */
   coMedication: CoMedication;
-  /** `holds` or `withdrawn`. */
-  verdict: LabEffectVerdict;
+  /** `holds` or `withdrawn`: the only verdicts the service accepts for a class (#321). */
+  verdict: "holds" | "withdrawn";
   /** Earliest onset, in days. */
   onsetMinDays: number | null;
   /** Latest onset, in days. */

@@ -1,8 +1,9 @@
 //! Wire types for ruling on lab-effect claims (a drug's effect on a lab analyte).
 //!
 //! The vocabularies mirror the CHECK constraints on `drugref.curated_lab_effect`
-//! (db/090), so a request that passes here cannot trip a CHECK constraint; foreign
-//! keys (an unknown analyte or co-medication) are still checked by the database.
+//! (db/090; db/095 adds the class-only `withdrawn` verdict), so a request that passes
+//! here cannot trip a CHECK constraint; foreign keys (an unknown analyte or
+//! co-medication) are still checked by the database.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

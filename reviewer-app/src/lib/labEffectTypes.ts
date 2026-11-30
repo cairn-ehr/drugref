@@ -1,5 +1,6 @@
 /** Wire types of lab-effect review (#294 step 4), mirroring `reviewer-domain/src/lab_effects.rs`
- * under camelCase. Kept apart from `types.ts` to hold both under the ~500-line cap. */
+ * (and `ReachingClassRuling` from `class_lab_effects.rs`) under camelCase. Kept apart from
+ * `types.ts` to hold both under the ~500-line cap. */
 
 import type { SignatureStatus } from "./types";
 

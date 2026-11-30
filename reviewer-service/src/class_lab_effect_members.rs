@@ -3,7 +3,7 @@
 //!
 //! Every query takes the class's member UUIDs as an array (`= ANY($1)`), read once by
 //! `member_rows`, so the recursive class view is not re-walked per query and the
-//! planner sees how many drugs it is looking up (spec §3: the record of a 3,626-member
+//! planner sees how many drugs it is looking up (spec §5.2: the record of a 3,626-member
 //! class must still load).
 
 use std::collections::HashMap;

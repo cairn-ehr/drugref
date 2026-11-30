@@ -29,11 +29,19 @@ const NO_EVIDENCE: &str =
 
 /// Append a class ruling (or revise or withdraw the live one) atomically, then return
 /// the refreshed class record. Idempotent: an identical live row is left alone.
+///
+/// The request is validated HERE, not in the route, so no caller can skip it: the
+/// database allows a class `does_not_hold` (the Python CLI writes one), and everything
+/// below treats any verdict but `withdrawn` as a `holds`.
 pub async fn create_class(
     pool: &PgPool,
     input: &CreateClassLabEffectRulingRequest,
     reviewed_by: &str,
 ) -> Result<ClassLabEffectRecord, AppError> {
+    let input = &input
+        .clone()
+        .validate()
+        .map_err(|error| AppError::bad_request(error.0))?;
     let target = ClassLabEffectTarget {
         class_uuid: input.class_uuid,
         analyte_code: input.analyte_code.clone(), // `validate()` checked its shape
@@ -124,9 +132,6 @@ pub(crate) async fn create_handler(
     Json(input): Json<CreateClassLabEffectRulingRequest>,
 ) -> Result<(StatusCode, Json<ClassLabEffectRecord>), AppError> {
     let authenticated = authenticate_headers(&state, &headers).await?;
-    let input = input
-        .validate()
-        .map_err(|error| AppError::bad_request(error.0))?;
     let record = create_class(&state.pool, &input, &authenticated.reviewer.full_name).await?;
     Ok((StatusCode::CREATED, Json(record)))
 }

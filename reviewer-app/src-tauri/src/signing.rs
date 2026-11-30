@@ -423,7 +423,10 @@ fn signed_record(
         reviewer_domain::ReviewKind::ClassLabEffect => {
             serde_json::from_value(body).map(SignedRevisionRecord::ClassLabEffect)
         }
-        _ => serde_json::from_value(body).map(SignedRevisionRecord::Decision),
+        reviewer_domain::ReviewKind::InteractionRule
+        | reviewer_domain::ReviewKind::ConditionContradiction => {
+            serde_json::from_value(body).map(SignedRevisionRecord::Decision)
+        }
     };
     record.map_err(|error| {
         format!(

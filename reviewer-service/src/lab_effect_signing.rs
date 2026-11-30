@@ -189,7 +189,8 @@ pub(crate) mod tests {
             .collect()
     }
 
-    /// Rebuild a case's challenge from its row and compare bytes and digest.
+    /// Rebuild a case's challenge from its row and compare its payload bytes (the
+    /// digest and signature over them are checked on the Python side).
     fn assert_reproduces(case: &Value) -> Vec<CanonicalField> {
         let value = |name: &str| {
             case["fields"]
@@ -229,6 +230,21 @@ pub(crate) mod tests {
             cases.len() >= 4,
             "the moiety and class lab-effect vectors are published"
         );
+        // The two class vectors are among them, found by content and not by count.
+        let field = |case: &Value, name: &str| {
+            let fields = case["fields"].as_array().expect("fields");
+            let pair = fields.iter().find(|pair| pair[0] == name).expect("field");
+            pair[1].clone()
+        };
+        for verdict in ["holds", "withdrawn"] {
+            assert!(
+                cases.iter().any(|case| {
+                    !field(case, "subject_class_uuid").is_null()
+                        && field(case, "verdict") == verdict
+                }),
+                "the class {verdict} vector is published"
+            );
+        }
         for case in &cases {
             assert_reproduces(case);
         }

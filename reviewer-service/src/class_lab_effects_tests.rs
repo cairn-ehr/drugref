@@ -4,13 +4,13 @@ use crate::class_lab_effect_members::reaching_class_rulings;
 use crate::class_lab_effects::{digest_of, load_class, members_of, search};
 use crate::lab_effects::label_release_of;
 use crate::live_class_seed::{
-    insert_class, insert_membership, insert_moiety, insert_ruling, seed_class,
-    supersede_class_ruling, ClassSeed,
+    insert_class, insert_membership, insert_moiety, insert_ruling, insert_ruling_as, seed_class,
+    supersede_ruling, ClassSeed,
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectTarget, ClassMemberEvidence, LabEffectDirection,
-    MemberState,
+    LabEffectRole, LabEffectVerdict, MemberState,
 };
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use uuid::Uuid;
@@ -210,7 +210,7 @@ async fn live_class_record_lists_other_class_rulings() {
     let other_ruling = insert_ruling(&pool, (Some(other), None), analyte, "holds").await;
     let own_ruling = insert_ruling(&pool, (Some(seed.class_uuid), None), analyte, "holds").await;
     let gone_ruling = insert_ruling(&pool, (Some(gone), None), analyte, "holds").await;
-    supersede_class_ruling(&pool, gone, analyte, gone_ruling, "withdrawn").await;
+    supersede_ruling(&pool, (Some(gone), None), analyte, gone_ruling, "withdrawn").await;
     let record = record(&pool, &seed).await;
     assert_eq!(record.rulings.len(), 1);
     assert_eq!(record.rulings[0].revision_id, own_ruling);
@@ -320,4 +320,82 @@ async fn live_drug_record_lists_reaching_class_rulings() {
         record.class_rulings[0].carved_out,
         "own does_not_hold carves it out"
     );
+}
+
+/// The service's own copy of db/092 rule 3's carve-out: only the drug's LIVE
+/// `does_not_hold` on the SAME direction, role and co-medication carves it out of a class
+/// ruling. One on another role does not, and neither does one that was since superseded;
+/// the class record lists the drug's live rulings only (the preview's "carved out" mark
+/// is computed from them).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_carve_out_needs_a_live_does_not_hold_on_the_same_key() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let analyte = seed.analyte_code;
+    let drug = (None, Some(seed.reading_member));
+    let key = format!("LABEFFECT:{}:{analyte}", seed.reading_member);
+    insert_ruling(&pool, (Some(seed.class_uuid), None), analyte, "holds").await;
+
+    insert_ruling_as(&pool, drug, analyte, "monitoring", "does_not_hold").await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(!record.class_rulings[0].carved_out, "another role");
+
+    let own = insert_ruling(&pool, drug, analyte, "does_not_hold").await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(record.class_rulings[0].carved_out, "the same key");
+
+    supersede_ruling(&pool, drug, analyte, own, "holds").await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(!record.class_rulings[0].carved_out, "superseded");
+    let class_record = self::record(&pool, &seed).await;
+    let own_rulings: Vec<_> = member(&class_record, seed.reading_member)
+        .own_rulings
+        .iter()
+        .map(|r| (r.role, r.verdict))
+        .collect();
+    assert_eq!(
+        own_rulings,
+        [
+            (LabEffectRole::Causes, LabEffectVerdict::Holds),
+            (LabEffectRole::Monitoring, LabEffectVerdict::DoesNotHold),
+        ]
+    );
+}
+
+/// The one digest spelling, pinned: md5 of the sorted UUIDs joined by `,` (Python
+/// `hashlib.md5(",".join(uuids).encode())`), md5 of "" for no member; and `members_of`
+/// lists the seeded class's four members sorted, the two-path member once.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_digest_of_known_members() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let mut connection = pool.acquire().await.expect("connection");
+    let known: Vec<Uuid> = [
+        "00000000-0000-0000-0000-00000000000a",
+        "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
+    ]
+    .iter()
+    .map(|u| u.parse().expect("uuid"))
+    .collect();
+    let digest_of_known = digest_of(&mut connection, &known).await.expect("digest");
+    assert_eq!(digest_of_known, "fc3afe3d8b077d9cfc5017c3221bf669");
+    // The digest sorts for itself, so the caller's order never matters.
+    let reversed: Vec<Uuid> = known.iter().rev().copied().collect();
+    let digest_of_reversed = digest_of(&mut connection, &reversed).await.expect("digest");
+    assert_eq!(digest_of_reversed, digest_of_known);
+    let empty = digest_of(&mut connection, &[]).await.expect("digest");
+    assert_eq!(empty, "d41d8cd98f00b204e9800998ecf8427e");
+    let members = members_of(&mut connection, seed.class_uuid)
+        .await
+        .expect("members");
+    let mut seeded = vec![
+        seed.reading_member,
+        seed.silent_member,
+        seed.unread_member,
+        seed.both_paths_member,
+    ];
+    seeded.sort();
+    assert_eq!(members, seeded);
 }

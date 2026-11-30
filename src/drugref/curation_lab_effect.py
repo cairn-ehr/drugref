@@ -17,8 +17,9 @@ because class membership is rebuilt by every ingest and the decision audit (#258
 must be able to say who a ruling covered when it was made.
 
 A CLASS ruling may also be WITHDRAWN (db/095): supersession alone cannot take a ruling
-back, so `withdrawn` is the live row that says "no ruling stands here" (spec section
-5.4). Moiety rulings cannot be withdrawn; no view reads a withdrawn row.
+back, so `withdrawn` is the live row that says "no ruling stands here" (spec
+2026-11-30-drugref-lab-effect-class-rulings-design.md section 5.4). Moiety rulings
+cannot be withdrawn; no view reads a withdrawn row.
 
 NO VOCABULARY IS RESTATED IN PYTHON (bar the one WITHDRAWN name): direction, role,
 verdict and the method/onset rules live in db/090's CHECKs (widened by db/095), so a
@@ -56,9 +57,10 @@ def snapshot_reach(conn: psycopg.Connection, curated_lab_effect_id: int) -> int:
     """Write the class ruling's current reach into curated_lab_effect_reach.
 
     One row: the sorted members of the ruling's subject class (empty array if it
-    reached no one -- record_lab_effect_ruling refuses such a ruling first). Returns
-    the number of members written, also 0 when no row is written (a moiety ruling or
-    an unknown id). Call it after the ruling is live. Does not commit.
+    reached no one: record_lab_effect_ruling refuses such a `holds` / `does_not_hold`
+    first, so in practice only a `withdrawn` ruling on an emptied class writes one).
+    Returns the number of members written, also 0 when no row is written (a moiety
+    ruling or an unknown id). Call it after the ruling is live. Does not commit.
     """
     members = conn.execute(
         "INSERT INTO drugref.curated_lab_effect_reach "
@@ -96,6 +98,8 @@ def record_lab_effect_ruling(
     A class subject that reaches no drug is refused (ValueError) before anything is
     written -- except when the verdict is `withdrawn` (db/095, class subjects only):
     taking a ruling back is always allowed, even after the class lost its members.
+    A `withdrawn` on a key no ruling is live on is refused (ValueError): there is
+    nothing to take back.
     """
     if (subject_class_uuid is None) == (subject_moiety_uuid is None):
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
@@ -124,6 +128,11 @@ def record_lab_effect_ruling(
         "SELECT curated_lab_effect_id, " + ", ".join(_COMPARED) +
         " FROM drugref.curated_lab_effect WHERE superseded_by IS NULL AND " +
         " AND ".join(f"{c} = %s" for c in _KEY), key).fetchone()
+    # A moiety is left to db/095's CHECK: it refuses a moiety `withdrawn` outright.
+    if live is None and verdict == WITHDRAWN and subject_class_uuid is not None:
+        raise ValueError(
+            f"nothing to withdraw: no live ruling on class {subject_class_uuid}, "
+            f"{analyte_code} {direction} {role} (co-medication {co_kind})")
     if live is not None and tuple(live[1:]) == supplied:
         return live[0], False
 

@@ -31,6 +31,13 @@
   /** The service's 409s when the key's live revision or the class's membership moved meanwhile. */
   const STALE_PATTERN = /changed since this (form|record) was loaded/;
 
+  /**
+   * The native shell's two failures that do NOT mean the service refused: the request (or its
+   * reply) was lost on the way, or the reply could not be decoded. The service commits before it
+   * replies, so after either one the ruling may already be live for every member.
+   */
+  const UNCONFIRMED_PATTERN = /^(cannot reach the review service|review service returned invalid JSON)/;
+
   /** Copy fixed by the design spec (§5.3), shown verbatim in the preview. */
   const HOLDS_COPY = "This ruling is read by consumers as soon as you submit it, for every member listed; signing comes after.";
   const WITHDRAW_COPY = "Every member loses this class-confirmed effect; members' own rulings and label readings are unchanged; nothing is marked 'no effect'.";
@@ -41,15 +48,18 @@
     withdrawing,
     onRecorded,
     onStale,
+    onUnconfirmed,
     onCancel,
   }: {
     /** The class record the screen shows; its members and digest are what the preview names and sends. */
     record: ClassLabEffectRecord;
     form: LabEffectRulingForm;
-    /** The live `holds` ruling being taken back, or null when drafting a `holds`. */
+    /** The live class ruling being taken back (`holds`, or a CLI-written `does_not_hold`), or null when drafting a `holds`. */
     withdrawing: LabEffectRuling | null;
     onRecorded: (record: ClassLabEffectRecord, request: CreateClassLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
+    /** The write's outcome is unknown (its reply was lost): the screen reloads to show the truth. */
+    onUnconfirmed: (message: string) => void;
     onCancel: () => void;
   } = $props();
   let previewing = $state(false);
@@ -89,7 +99,7 @@
     errorMessage = "";
   }
 
-  /** Record the previewed ruling; a stale form or membership goes back to the screen to reload. */
+  /** Record the previewed ruling; a stale form or membership, or a lost reply, goes back to the screen to reload. */
   async function submit(): Promise<void> {
     if (!request || !canSubmit) return;
     saving = true;
@@ -102,6 +112,7 @@
       const message = String(error);
       previewing = false;
       if (STALE_PATTERN.test(message)) onStale(message);
+      else if (UNCONFIRMED_PATTERN.test(message)) onUnconfirmed(message);
       else errorMessage = message;
     } finally {
       saving = false;
@@ -152,7 +163,7 @@
       {#each record.members as member (member.moietyUuid)}<li>{member.displayName}{#if carvedOut(member, key)} — <b>carved out</b> (its own "does not hold" on this key){/if}</li>{/each}
     </ul>
     {#if needsCount}
-      <div class="decision-grid"><label class="wide"><span>This class has more than {COUNT_CONFIRMATION_THRESHOLD} members. Type the member count ({record.memberCount}) to enable Submit.</span><input inputmode="numeric" bind:value={typedCount} disabled={saving} /></label></div>
+      <div class="decision-grid"><label class="wide"><span>This class has more than {COUNT_CONFIRMATION_THRESHOLD} members. Type the member count ({record.memberCount}) to enable "{withdrawing ? "Record withdrawal" : "Record class ruling"}".</span><input inputmode="numeric" bind:value={typedCount} disabled={saving} /></label></div>
     {/if}
     <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>Keep editing</button><button class="primary-button primary-button--compact" type="button" disabled={!canSubmit} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record class ruling"}</button></div>
   </article>

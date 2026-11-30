@@ -114,7 +114,8 @@ found", or as "no label read"; neither of the last two counts against the class.
 role is chosen, a summary line counts how many members support the drafted ruling,
 contradict it (their own "does not hold" on the same key, or readings only in the
 opposite direction), or neither. **Open drug panel** opens a member's own lab-effect
-panel.
+panel; it is shown for members that have a lab-effect question (a label reading on the
+analyte).
 
 - **A class ruling can only say the effect holds.** To disagree for one drug, rule
   **does not hold** on that drug: its own ruling carves it out of the class ruling. (A
@@ -127,16 +128,23 @@ panel.
 - **The preview lists every member the ruling reaches** and marks those carved out. It
   states: "This ruling is read by consumers as soon as you submit it, for every member
   listed; signing comes after." For a class of **more than 200 members**, **Record
-  class ruling** stays disabled until you type the member count.
-- A new or revised class ruling needs evidence: it is refused if no member has a label
-  reading on the analyte. It is also refused if the class's members changed (for example
-  after an ingest) since the record was loaded, or if someone else ruled on the same key:
-  reload the record.
+  class ruling** (or **Record withdrawal**) stays disabled until you type the member
+  count.
+- A first class ruling on a direction, role and co-medication needs evidence: it is
+  refused if no member has a label reading on the analyte. A revision or re-assertion of
+  an existing ruling is not refused for that; it cites the release the earlier ruling
+  cited. Any class ruling is refused if the class's members changed (for example after
+  an ingest) since the record was loaded, or if someone else ruled on the same key: the
+  app reloads the record and says so; check it and draft the ruling again.
+- If the app cannot confirm that a ruling was saved (the review service's reply was
+  lost), it reloads the record and says so. The ruling may already be in force for every
+  member: check the list of class rulings before recording it again.
 - **Withdraw** takes back a live class ruling. Every member loses the class-confirmed
   effect; members' own rulings and label readings are unchanged, and nothing is marked
   "no effect". A withdrawal is never refused because the class's members changed. A
-  withdrawn ruling offers **Re-assert**, which records the ruling again as a new
-  revision.
+  withdrawn ruling offers **Re-assert**, which opens the form filled in from it; after
+  the preview it is recorded again as a new revision. A live ruling offers **Revise**
+  the same way.
 - Class rulings and withdrawals are signed like any other ruling, under **Pending
   signatures**.
 

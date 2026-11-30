@@ -258,8 +258,7 @@ pub(crate) async fn load_in(
         evidence_truncated,
         rulings: ruling_history(
             &mut *connection,
-            "moiety",
-            target.moiety_uuid,
+            RulingSubject::Moiety(target.moiety_uuid),
             &target.analyte_code,
         )
         .await?,
@@ -267,14 +266,13 @@ pub(crate) async fn load_in(
 }
 
 /// Every `curated_lab_effect` row (live and superseded) on one subject and analyte,
-/// oldest first, with signature status. `subject_kind` is `moiety` or `class`, as the
-/// table's generated column spells it.
+/// oldest first, with signature status.
 pub(crate) async fn ruling_history(
     connection: &mut PgConnection,
-    subject_kind: &str,
-    subject_uuid: Uuid,
+    subject: RulingSubject,
     analyte_code: &str,
 ) -> Result<Vec<LabEffectRuling>, AppError> {
+    let (subject_kind, subject_uuid) = subject.key();
     let rows: Vec<RulingRow> = sqlx::query_as(
         "SELECT c.curated_lab_effect_id AS revision_id, c.direction, c.role, \
                 c.co_medication_kind, c.co_medication_uuid, \

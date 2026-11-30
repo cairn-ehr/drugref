@@ -264,3 +264,15 @@ def test_withdrawing_a_class_with_no_members_is_allowed(world):
     new, written = _rule(conn, subject_class_uuid=p, verdict="withdrawn")
     assert written is True
     assert _reach(conn, new) == ([], "at_ruling")
+
+
+def test_withdrawing_a_key_with_no_live_ruling_is_refused(world):
+    """There is nothing to take back on a key no ruling stands on. A slip in the
+    direction or role must not report a write, leave the real ruling live and put a
+    stray withdrawal up for signing."""
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
+    held, _ = _rule(conn, subject_class_uuid=p)                    # high / causes
+    with pytest.raises(ValueError, match="nothing to withdraw"):
+        _rule(conn, subject_class_uuid=p, direction="low", verdict="withdrawn")
+    assert _live(conn, p) == [(held, None)]

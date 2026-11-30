@@ -79,7 +79,7 @@ pub(crate) struct RulingValues<'a> {
 
 impl RulingSubject {
     /// The `(subject_kind, subject_uuid)` pair of the table's generated key columns.
-    fn key(self) -> (&'static str, Uuid) {
+    pub(crate) fn key(self) -> (&'static str, Uuid) {
         match self {
             RulingSubject::Moiety(uuid) => ("moiety", uuid),
             RulingSubject::Class(uuid) => ("class", uuid),
@@ -102,7 +102,8 @@ impl<'a> RulingValues<'a> {
         }
     }
 
-    /// The class request's ruled fields; `analyte_code` is the trimmed request code.
+    /// The class request's ruled fields; `analyte_code` is the request's code, whose
+    /// `[a-z0-9_]+` shape `validate()` already checked (it is never trimmed).
     pub(crate) fn of_class(
         input: &'a CreateClassLabEffectRulingRequest,
         analyte_code: &'a str,

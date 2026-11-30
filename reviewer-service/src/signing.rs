@@ -464,7 +464,8 @@ pub async fn submit(
             };
             SignedRevisionRecord::ClassLabEffect(load_class_in(&mut transaction, &target).await?)
         }
-        _ => {
+        decision_targets::ReviewTarget::Interaction { .. }
+        | decision_targets::ReviewTarget::Condition { .. } => {
             let query = ReviewRecordQuery {
                 kind: input.query.kind,
                 target_key: input.query.target_key.clone(),

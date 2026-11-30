@@ -68,7 +68,7 @@ export const LAB_EFFECT_ROLES: LabEffectRole[] = [
 /** The three directions, in display order. */
 export const LAB_EFFECT_DIRECTIONS: LabEffectDirection[] = ["high", "low", "unspecified"];
 
-/** The three verdicts, in display order. */
+/** The three verdicts a drug ruling can carry, in display order (`withdrawn` is class-only, db/095). */
 export const LAB_EFFECT_VERDICTS: LabEffectVerdict[] = [
   "holds",
   "does_not_hold",

@@ -1,13 +1,15 @@
 //! Live (`#[ignore]`) tests for `class_lab_effect_write`: each seeds its own fresh class.
 
 use crate::class_lab_effect_write::create_class;
-use crate::class_lab_effects::{digest_of, members_of};
+use crate::class_lab_effects::load_class;
 use crate::class_lab_effects_tests::{digest, pool};
-use crate::live_class_seed::{insert_class, insert_membership, seed_class, ClassSeed};
+use crate::live_class_seed::{
+    insert_class, insert_membership, insert_ruling, seed_class, ClassSeed,
+};
 use axum::http::StatusCode;
 use reviewer_domain::{
-    ClassLabEffectRecord, CoMedication, CreateClassLabEffectRulingRequest, LabEffectDirection,
-    LabEffectRole, LabEffectRuling, LabEffectVerdict,
+    ClassLabEffectRecord, ClassLabEffectTarget, CoMedication, CreateClassLabEffectRulingRequest,
+    LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -169,15 +171,17 @@ async fn live_class_withdraw_removes_member_rows() {
     assert_eq!(ruling.verdict, LabEffectVerdict::Withdrawn);
     assert_eq!(record.rulings.len(), 2);
     assert!(confirmed_via(&pool, seed.class_uuid).await.is_empty());
-    let no_effect: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM drugref.lab_effect_coverage \
-         WHERE moiety_uuid = $1 AND analyte_code = 'potassium' AND state = 'ruled_no_effect'",
+    // One ruled-out role is never "no effect" (that needs all four), so the state alone
+    // would prove nothing: no role may be ruled out by the withdrawal.
+    let nothing_ruled_out: Option<bool> = sqlx::query_scalar(
+        "SELECT bool_and(ruled_out_roles = '{}') FROM drugref.lab_effect_coverage \
+         WHERE moiety_uuid = $1 AND analyte_code = 'potassium'",
     )
     .bind(seed.unread_member)
     .fetch_one(&pool)
     .await
     .expect("coverage");
-    assert_eq!(no_effect, 0);
+    assert_eq!(nothing_ruled_out, Some(true));
     assert_eq!(
         reach(&pool, ruling.revision_id).await,
         Some(sorted_members(&seed))
@@ -343,10 +347,119 @@ async fn live_class_stale_revision_is_a_conflict() {
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 1);
 }
 
+/// A stale form the other way round is the same 409, for a withdrawal too: it names a
+/// revision that is no longer live, or one on a key with no ruling at all. "Taking a
+/// ruling back is always allowed" skips the membership checks (step 2), never the
+/// revision check (step 3). The revise also pins that a class ruling stores its onset.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_withdraw_with_stale_revision_is_a_conflict() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let first = create_class(&pool, &holds(&pool, seed.class_uuid).await, "tester")
+        .await
+        .expect("holds");
+    let first_id = live(&first).revision_id;
+    let mut revise = holds(&pool, seed.class_uuid).await;
+    revise.expected_revision_id = Some(first_id);
+    revise.onset_max_days = Some(14);
+    let second = create_class(&pool, &revise, "tester")
+        .await
+        .expect("revise");
+    let second_id = live(&second).revision_id;
+    assert_ne!(second_id, first_id);
+
+    // The superseded revision on its own key, then on a key with nothing to withdraw.
+    for class_uuid in [seed.class_uuid, seed.subclass_uuid] {
+        let mut stale = holds(&pool, class_uuid).await;
+        stale.verdict = LabEffectVerdict::Withdrawn;
+        stale.expected_revision_id = Some(first_id);
+        stale.expected_reach_digest = None;
+        let error = create_class(&pool, &stale, "tester")
+            .await
+            .expect_err("stale withdrawal");
+        assert_eq!(error.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            error.message(),
+            "ruling changed since this form was loaded; reload the record"
+        );
+    }
+    assert_eq!(class_rows(&pool, seed.class_uuid).await, 2);
+    assert_eq!(class_rows(&pool, seed.subclass_uuid).await, 0);
+    let target = ClassLabEffectTarget {
+        class_uuid: seed.class_uuid,
+        analyte_code: "potassium".into(),
+    };
+    let record = load_class(&pool, &target).await.expect("record");
+    let ruling = live(&record);
+    assert_eq!(
+        (ruling.revision_id, ruling.verdict, ruling.onset_max_days),
+        (second_id, LabEffectVerdict::Holds, Some(14))
+    );
+}
+
+/// The write itself refuses what the request's `validate()` refuses, whoever calls it:
+/// the database allows a class `does_not_hold` (the Python CLI writes one), which would
+/// give every member with no statement of its own "no effect" (#321).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_does_not_hold_is_refused() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let mut input = holds(&pool, seed.class_uuid).await;
+    input.verdict = LabEffectVerdict::DoesNotHold;
+    let error = create_class(&pool, &input, "tester")
+        .await
+        .expect_err("does_not_hold");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(error.message(), "class rulings are holds or withdrawn");
+    assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
+}
+
+/// The reach snapshot is the class's membership, a carved-out member included (what
+/// Python `snapshot_reach` stores and the replay compares); `lab_effect` leaves that
+/// member out, and the record shows the ruling of its own that carves it out.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_holds_snapshots_a_carved_out_member() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let carved = seed.silent_member;
+    insert_ruling(&pool, (None, Some(carved)), "potassium", "does_not_hold").await;
+    let record = create_class(&pool, &holds(&pool, seed.class_uuid).await, "tester")
+        .await
+        .expect("holds");
+    assert_eq!(
+        reach(&pool, live(&record).revision_id).await,
+        Some(sorted_members(&seed))
+    );
+    let mut reached = sorted_members(&seed);
+    reached.retain(|member| *member != carved);
+    assert_eq!(confirmed_via(&pool, seed.class_uuid).await, reached);
+    let own: Vec<_> = record
+        .members
+        .iter()
+        .find(|m| m.moiety_uuid == carved)
+        .expect("member row")
+        .own_rulings
+        .iter()
+        .map(|r| (r.verdict, r.direction, r.role, r.co_medication))
+        .collect();
+    assert_eq!(
+        own,
+        [(
+            LabEffectVerdict::DoesNotHold,
+            LabEffectDirection::High,
+            LabEffectRole::Causes,
+            CoMedication::None
+        )]
+    );
+}
+
 /// A co-medication naming no moiety is a 400 naming the foreign key, not a 500.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
-async fn live_class_check_violation_is_a_bad_request() {
+async fn live_class_unknown_co_medication_is_a_bad_request() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
     let mut input = holds(&pool, seed.class_uuid).await;
@@ -361,30 +474,4 @@ async fn live_class_check_violation_is_a_bad_request() {
         .message()
         .contains("curated_lab_effect_co_medication_moiety_uuid_fkey"));
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
-}
-
-/// The one digest spelling, pinned: md5 of the sorted UUIDs joined by `,` (Python
-/// `hashlib.md5(",".join(uuids).encode())`), md5 of "" for no member; and `members_of`
-/// lists the seeded class's four members sorted, the two-path member once.
-#[tokio::test]
-#[ignore = "requires a migrated Drugref PostgreSQL database"]
-async fn live_class_digest_of_known_members() {
-    let pool = pool().await;
-    let seed = seed_class(&pool).await;
-    let mut connection = pool.acquire().await.expect("connection");
-    let known: Vec<Uuid> = [
-        "00000000-0000-0000-0000-00000000000a",
-        "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25",
-    ]
-    .iter()
-    .map(|u| u.parse().expect("uuid"))
-    .collect();
-    let digest_of_known = digest_of(&mut connection, &known).await.expect("digest");
-    assert_eq!(digest_of_known, "fc3afe3d8b077d9cfc5017c3221bf669");
-    let empty = digest_of(&mut connection, &[]).await.expect("digest");
-    assert_eq!(empty, "d41d8cd98f00b204e9800998ecf8427e");
-    let members = members_of(&mut connection, seed.class_uuid)
-        .await
-        .expect("members");
-    assert_eq!(members, sorted_members(&seed));
 }

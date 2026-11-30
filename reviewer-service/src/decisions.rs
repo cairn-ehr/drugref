@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     decision_targets::{
         lock_target, parse_target, predecessor_release, read_target, read_target_connection,
-        resolve_question, reviewed_against, ReviewTarget,
+        resolve_question, reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
     },
     AppError,
 };
@@ -156,9 +156,9 @@ async fn current_revision(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -225,9 +225,9 @@ async fn insert_revision(
         .bind(reviewed_against)
         .fetch_one(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -271,9 +271,7 @@ async fn supersede(
             .await?
         }
         ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
-            return Err(AppError::bad_request(
-                "lab effects are ruled through /v1/lab-effect-rulings",
-            ))
+            return Err(AppError::bad_request(LAB_EFFECT_ROUTES))
         }
     };
     if result.rows_affected() != 1 {
@@ -305,9 +303,9 @@ async fn load_history(pool: &PgPool, target: &ReviewTarget) -> Result<Vec<Revisi
             .bind(object_uuid)
             .fetch_all(pool)
             .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
@@ -335,9 +333,9 @@ async fn load_history_transaction(
             .bind(object_uuid)
             .fetch_all(&mut **transaction)
             .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
-            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
-        ),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
     }
 }
 
