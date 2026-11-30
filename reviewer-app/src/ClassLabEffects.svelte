@@ -44,6 +44,12 @@
   let warning = $state("");
   let form = $state<LabEffectRulingForm>(blankForm());
   let withdrawing = $state<LabEffectRuling | null>(null);
+  /**
+   * Bumped whenever the draft is replaced (cancel, revise, withdraw, re-assert, after a write).
+   * The form is keyed on it, so a replaced draft always remounts the form: an open preview or a
+   * typed member count never carries over to a different request.
+   */
+  let draftVersion = $state(0);
   let drugItem = $state<(ReviewRecordQuery & { name: string }) | null>(null);
 
   let draft = $derived<ClassDraft | null>(
@@ -107,12 +113,14 @@
   function resetDraft(): void {
     form = blankForm();
     withdrawing = null;
+    draftVersion += 1;
   }
 
   /** Prefill the draft from a live ruling: revise a `holds`, or re-assert a withdrawn key. */
   function revise(ruling: LabEffectRuling): void {
     form = { ...rulingFormFromRuling(ruling), verdict: "holds" };
     withdrawing = null;
+    draftVersion += 1;
     status = "";
   }
 
@@ -120,6 +128,7 @@
   function withdraw(ruling: LabEffectRuling): void {
     form = rulingFormFromRuling(ruling);
     withdrawing = ruling;
+    draftVersion += 1;
     status = "";
   }
 
@@ -189,7 +198,7 @@
       <p class="record-status" aria-live="polite">{draft ? summaryLine(record, draft) : "Choose a role below to count which members support the drafted ruling."}</p>
 
       <div class="section-heading"><div><p class="section-label">Draft</p><h3>{withdrawing ? "Withdraw a class ruling" : "New or revised class ruling"}</h3></div></div>
-      <ClassRulingForm {record} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onCancel={resetDraft} />
+      {#key draftVersion}<ClassRulingForm {record} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onCancel={resetDraft} />{/key}
 
       <div class="section-heading"><div><p class="section-label">Clinical judgement</p><h3>Class rulings on {record.analyteName}</h3></div><span>{record.rulings.length} revisions</span></div>
       <div class="decision-history">
