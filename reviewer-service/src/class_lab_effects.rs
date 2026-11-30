@@ -108,20 +108,19 @@ pub(crate) async fn reach_digest(
     .await?)
 }
 
-/// The upstream releases of the label runs behind the members' readings on the
-/// analyte, joined for a class ruling's `reviewed_against`; `None` when no member has a
-/// reading. The drug `label_release`, aggregated over the class's members.
-pub(crate) async fn class_label_release(
+/// `reach_digest` of an already-read member array: the write checks the digest of the
+/// very array it snapshots. Same text as `reach_digest` (sorted UUIDs joined by `,`, the
+/// empty string for no member), so the two agree for the same membership.
+pub(crate) async fn digest_of(
     connection: &mut PgConnection,
-    target: &ClassLabEffectTarget,
-) -> Result<Option<String>, AppError> {
-    let members: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT moiety_uuid FROM drugref.lab_effect_class_member WHERE class_uuid = $1",
+    sorted_members: &[Uuid],
+) -> Result<String, AppError> {
+    Ok(
+        sqlx::query_scalar("SELECT md5(array_to_string($1::uuid[], ','))")
+            .bind(sorted_members)
+            .fetch_one(connection)
+            .await?,
     )
-    .bind(target.class_uuid)
-    .fetch_all(&mut *connection)
-    .await?;
-    label_release_of(connection, &members, &target.analyte_code).await
 }
 
 /// Read the class record in one read-only snapshot, so the member list and the reach

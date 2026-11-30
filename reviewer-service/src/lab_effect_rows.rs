@@ -1,14 +1,52 @@
-//! The one INSERT of a `curated_lab_effect` row, shared by the drug and class ruling
-//! writes (#294), so both map database refusals to the same 400s.
+//! The `curated_lab_effect` row operations shared by the drug and class ruling writes
+//! (#294): read the live row on a key, INSERT a new row, supersede the old one. One
+//! copy, so both writes find the same key, map database refusals to the same 400s and
+//! report a lost race with the same 409.
 
 use reviewer_domain::{
     CoMedication, CreateClassLabEffectRulingRequest, CreateLabEffectRulingRequest,
     LabEffectDirection, LabEffectRole, LabEffectVerdict,
 };
-use sqlx::{Postgres, Transaction};
+use sqlx::{FromRow, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppError;
+
+/// The stale-form conflict, worded as the drug path always has (a wire string).
+pub(crate) const STALE: &str = "ruling changed since this form was loaded; reload the record";
+
+/// The nil UUID the database uses for "no co-medication" in its generated key column.
+const NO_CO_MEDICATION: Uuid = Uuid::nil();
+
+/// Split a wire co-medication into the `(kind, uuid)` pair of the key columns.
+pub(crate) fn co_key(value: CoMedication) -> (&'static str, Uuid) {
+    match value {
+        CoMedication::None => ("none", NO_CO_MEDICATION),
+        CoMedication::Moiety { uuid } => ("moiety", uuid),
+        CoMedication::Class { uuid } => ("class", uuid),
+    }
+}
+
+/// The live row on the ruling's natural key: what the Python writer compares against.
+#[derive(FromRow)]
+pub(crate) struct LiveRow {
+    /// Its revision id.
+    pub curated_lab_effect_id: i64,
+    /// Its verdict, as the database spells it.
+    pub verdict: String,
+    /// Earliest onset, in days.
+    pub onset_min_days: Option<i32>,
+    /// Latest onset, in days.
+    pub onset_max_days: Option<i32>,
+    /// Assay method.
+    pub method: Option<String>,
+    /// The worklist question it cites (NULL for a class ruling).
+    pub question_uuid: Option<Uuid>,
+    /// Who made it.
+    pub reviewed_by: String,
+    /// The release it was made against.
+    pub reviewed_against: String,
+}
 
 /// Who a ruling is about: one drug (moiety) or every drug of a class.
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +75,16 @@ pub(crate) struct RulingValues<'a> {
     pub onset_max_days: Option<i32>,
     /// Assay method affected (only with `interferes`).
     pub method: Option<&'a str>,
+}
+
+impl RulingSubject {
+    /// The `(subject_kind, subject_uuid)` pair of the table's generated key columns.
+    fn key(self) -> (&'static str, Uuid) {
+        match self {
+            RulingSubject::Moiety(uuid) => ("moiety", uuid),
+            RulingSubject::Class(uuid) => ("class", uuid),
+        }
+    }
 }
 
 impl<'a> RulingValues<'a> {
@@ -128,4 +176,53 @@ pub(crate) async fn insert_ruling(
         }
         _ => AppError::from(error),
     })
+}
+
+/// The live (unsuperseded) row on the ruling's natural key, if any: subject, analyte,
+/// direction, role and co-medication, as the generated key columns spell them.
+pub(crate) async fn live_ruling(
+    transaction: &mut Transaction<'_, Postgres>,
+    subject: RulingSubject,
+    values: &RulingValues<'_>,
+) -> Result<Option<LiveRow>, AppError> {
+    let (subject_kind, subject_uuid) = subject.key();
+    let (co_kind, co_uuid) = co_key(values.co_medication);
+    Ok(sqlx::query_as(
+        "SELECT curated_lab_effect_id, verdict, onset_min_days, onset_max_days, method, \
+                question_uuid, reviewed_by, reviewed_against \
+         FROM drugref.curated_lab_effect \
+         WHERE superseded_by IS NULL AND subject_kind = $1 AND subject_uuid = $2 \
+           AND analyte_code = $3 AND direction = $4 AND role = $5 \
+           AND co_medication_kind = $6 AND co_medication_uuid = $7",
+    )
+    .bind(subject_kind)
+    .bind(subject_uuid)
+    .bind(values.analyte_code)
+    .bind(values.direction.as_str())
+    .bind(values.role.as_str())
+    .bind(co_kind)
+    .bind(co_uuid)
+    .fetch_optional(&mut **transaction)
+    .await?)
+}
+
+/// Point the old live row at its replacement. A 409 (`STALE`) when it is no longer
+/// live: someone else (e.g. the Python CLI) superseded it first.
+pub(crate) async fn supersede(
+    transaction: &mut Transaction<'_, Postgres>,
+    old_id: i64,
+    new_id: i64,
+) -> Result<(), AppError> {
+    let result = sqlx::query(
+        "UPDATE drugref.curated_lab_effect SET superseded_by = $1 \
+         WHERE curated_lab_effect_id = $2 AND superseded_by IS NULL",
+    )
+    .bind(new_id)
+    .bind(old_id)
+    .execute(&mut **transaction)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(AppError::conflict(STALE));
+    }
+    Ok(())
 }

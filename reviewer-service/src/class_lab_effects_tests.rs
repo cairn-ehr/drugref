@@ -1,7 +1,9 @@
 //! Live (`#[ignore]`) tests for `class_lab_effects`: each seeds its own fresh class.
 
 use crate::class_lab_effect_members::reaching_class_rulings;
-use crate::class_lab_effects::{class_label_release, load_class, reach_digest, search};
+use crate::class_lab_effect_write::members_of;
+use crate::class_lab_effects::{load_class, reach_digest, search};
+use crate::lab_effects::label_release_of;
 use crate::live_class_seed::{
     insert_class, insert_membership, insert_moiety, insert_ruling, seed_class,
     supersede_class_ruling, ClassSeed,
@@ -120,13 +122,12 @@ async fn live_class_record_member_states() {
         .next_reviewed_against
         .iter()
         .any(|r| r.contains(&seed.not_an_effect_release)));
-    // The write path's citation agrees with what the record showed.
-    let target = ClassLabEffectTarget {
-        class_uuid: seed.class_uuid,
-        analyte_code: seed.analyte_code.into(),
-    };
+    // The write path's citation (over its once-read member array) agrees with the record.
     let mut connection = pool.acquire().await.expect("connection");
-    let release = class_label_release(&mut connection, &target).await;
+    let members = members_of(&mut connection, seed.class_uuid)
+        .await
+        .expect("members");
+    let release = label_release_of(&mut connection, &members, seed.analyte_code).await;
     assert_eq!(release.expect("release"), record.next_reviewed_against);
     // Members with readings first.
     assert_eq!(record.members[0].moiety_uuid, seed.reading_member);

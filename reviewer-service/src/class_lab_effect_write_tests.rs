@@ -1,9 +1,11 @@
 //! Live (`#[ignore]`) tests for `class_lab_effect_write`: each seeds its own fresh class.
 
-use crate::class_lab_effect_write::create_class;
-use crate::class_lab_effects::reach_digest;
+use crate::class_lab_effect_write::{create_class, members_of};
+use crate::class_lab_effects::{digest_of, reach_digest};
 use crate::class_lab_effects_tests::pool;
-use crate::live_class_seed::{insert_class, insert_membership, seed_class, ClassSeed};
+use crate::live_class_seed::{
+    insert_class, insert_membership, insert_moiety, seed_class, ClassSeed,
+};
 use axum::http::StatusCode;
 use reviewer_domain::{
     ClassLabEffectRecord, CoMedication, CreateClassLabEffectRulingRequest, LabEffectDirection,
@@ -368,4 +370,38 @@ async fn live_class_check_violation_is_a_bad_request() {
         .message()
         .contains("curated_lab_effect_co_medication_moiety_uuid_fkey"));
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
+}
+
+/// The write's digest (of its once-read member array) equals the record's
+/// `reach_digest` for the same membership: four members (one reached by two paths), two,
+/// none, and again after a member joins.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_write_digest_equals_reach_digest() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let mut connection = pool.acquire().await.expect("connection");
+    let fifth = insert_moiety(&pool, seed.run_id, &format!("{}-e-fifth", seed.class_name)).await;
+    for (step, class) in [
+        seed.class_uuid,
+        seed.subclass_uuid,
+        seed.empty_class_uuid,
+        seed.class_uuid,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if step == 3 {
+            insert_membership(&pool, seed.run_id, fifth, class).await;
+        }
+        let members = members_of(&mut connection, class).await.expect("members");
+        assert_eq!(members.len(), [4, 2, 0, 5][step]);
+        assert_eq!(
+            digest_of(&mut connection, &members)
+                .await
+                .expect("write digest"),
+            digest(&pool, class).await,
+            "step {step}"
+        );
+    }
 }

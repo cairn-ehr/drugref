@@ -3,27 +3,41 @@
 //!
 //! The steps follow spec §5.3 in order and mirror the drug write `lab_effects::create`
 //! and the Python writer `curation_lab_effect.record_lab_effect_ruling`. Class
-//! membership is rebuilt by every ingest, so everything about the members (do they
-//! exist, the digest the reviewer saw, the citation, the reach snapshot) is read inside
-//! the write transaction, after the target lock.
+//! membership is rebuilt by every ingest, so the member set is read ONCE, inside the
+//! write transaction after the target lock, and the no-member refusal, the digest
+//! check, the citation and the reach snapshot all come from that one array: the
+//! snapshot can never differ from the membership the reviewer approved.
 
 use axum::{extract::State, http::HeaderMap, http::StatusCode, Json};
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectTarget, CreateClassLabEffectRulingRequest, LabEffectVerdict,
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
 
 use crate::{
     authenticate_headers,
-    class_lab_effects::{class_label_release, load_class_in, reach_digest},
+    class_lab_effects::{digest_of, load_class_in},
     decision_targets::lock_target,
-    lab_effect_rows::{insert_ruling, RulingSubject, RulingValues},
-    lab_effects::{co_key, LiveRow},
+    lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
+    lab_effects::label_release_of,
     AppError, AppState,
 };
 
-/// The drug path's stale-form message, shared by the class path (constraints: verbatim).
-const STALE: &str = "ruling changed since this form was loaded; reload the record";
+/// The class's members, sorted, in ONE statement: the array Python's `snapshot_reach`
+/// would store (empty when the class reaches no one).
+pub(crate) async fn members_of(
+    connection: &mut PgConnection,
+    class_uuid: Uuid,
+) -> Result<Vec<Uuid>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(array_agg(moiety_uuid ORDER BY moiety_uuid), '{}') \
+         FROM drugref.lab_effect_class_member WHERE class_uuid = $1",
+    )
+    .bind(class_uuid)
+    .fetch_one(connection)
+    .await?)
+}
 
 /// Append a class ruling (or revise or withdraw the live one) atomically, then return
 /// the refreshed class record. Idempotent: an identical live row is left alone.
@@ -41,21 +55,15 @@ pub async fn create_class(
     lock_target(&mut transaction, &target.target_key()).await?;
     // 2. A `holds` needs a class that reaches someone, with the members the reviewer saw.
     //    A withdrawal skips both: taking a ruling back is always allowed.
+    let members = members_of(&mut transaction, target.class_uuid).await?;
     if input.verdict != LabEffectVerdict::Withdrawn {
-        let reaches_no_drug: bool = sqlx::query_scalar(
-            "SELECT NOT EXISTS (SELECT 1 FROM drugref.lab_effect_class_member \
-             WHERE class_uuid = $1)",
-        )
-        .bind(target.class_uuid)
-        .fetch_one(&mut *transaction)
-        .await?;
-        if reaches_no_drug {
+        if members.is_empty() {
             return Err(AppError::bad_request(format!(
                 "class {} reaches no drug (lab_effect_class_member): rule on its members instead",
                 target.class_uuid
             )));
         }
-        let digest = reach_digest(&mut transaction, target.class_uuid).await?;
+        let digest = digest_of(&mut transaction, &members).await?;
         if input.expected_reach_digest.as_deref() != Some(digest.as_str()) {
             return Err(AppError::conflict(
                 "the class's members changed since this record was loaded; reload it",
@@ -63,28 +71,14 @@ pub async fn create_class(
         }
     }
     // 3. The live row on the natural key must be the one the form was loaded with.
-    let (co_kind, co_uuid) = co_key(input.co_medication);
-    let live: Option<LiveRow> = sqlx::query_as(
-        "SELECT curated_lab_effect_id, verdict, onset_min_days, onset_max_days, method, \
-                question_uuid, reviewed_by, reviewed_against \
-         FROM drugref.curated_lab_effect \
-         WHERE superseded_by IS NULL AND subject_kind = 'class' AND subject_uuid = $1 \
-           AND analyte_code = $2 AND direction = $3 AND role = $4 \
-           AND co_medication_kind = $5 AND co_medication_uuid = $6",
-    )
-    .bind(target.class_uuid)
-    .bind(&target.analyte_code)
-    .bind(input.direction.as_str())
-    .bind(input.role.as_str())
-    .bind(co_kind)
-    .bind(co_uuid)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    let subject = RulingSubject::Class(target.class_uuid);
+    let values = RulingValues::of_class(input, &target.analyte_code);
+    let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
         return Err(AppError::conflict(STALE));
     }
     // 4. The releases behind the members' readings; failing that, the live row's.
-    let reviewed_against = match class_label_release(&mut transaction, &target).await? {
+    let reviewed_against = match label_release_of(&mut transaction, &members, &target.analyte_code).await? {
         Some(value) => value,
         None => live
             .as_ref()
@@ -111,41 +105,25 @@ pub async fn create_class(
     // 6. Insert, point the old live row at it, then snapshot who the new row reaches.
     let new_id = insert_ruling(
         &mut transaction,
-        RulingSubject::Class(target.class_uuid),
-        &RulingValues::of_class(input, &target.analyte_code),
+        subject,
+        &values,
         None,
         reviewed_by,
         &reviewed_against,
     )
     .await?;
     if let Some(l) = live {
-        let result = sqlx::query(
-            "UPDATE drugref.curated_lab_effect SET superseded_by = $1 \
-             WHERE curated_lab_effect_id = $2 AND superseded_by IS NULL",
-        )
-        .bind(new_id)
-        .bind(l.curated_lab_effect_id)
-        .execute(&mut *transaction)
-        .await?;
-        // Someone else (e.g. the Python CLI) superseded it first.
-        if result.rows_affected() != 1 {
-            return Err(AppError::conflict(STALE));
-        }
+        supersede(&mut transaction, l.curated_lab_effect_id, new_id).await?;
     }
-    // `curation_lab_effect.snapshot_reach`'s SQL, verbatim: one row per class ruling,
-    // a withdrawal included (the replay expects one), empty if the class reaches no one.
+    // This is Python `snapshot_reach`'s result (the sorted members, `at_ruling`), from the
+    // array read once above, so the snapshot equals what the digest check approved. One
+    // row per class ruling, a withdrawal included (the replay expects one).
     sqlx::query(
         "INSERT INTO drugref.curated_lab_effect_reach \
-         (curated_lab_effect_id, members, captured) \
-         SELECT r.curated_lab_effect_id, \
-         COALESCE((SELECT array_agg(m.moiety_uuid ORDER BY m.moiety_uuid) \
-                   FROM drugref.lab_effect_class_member m \
-                   WHERE m.class_uuid = r.subject_class_uuid), '{}'), 'at_ruling' \
-         FROM drugref.curated_lab_effect r \
-         WHERE r.curated_lab_effect_id = $1 AND r.subject_class_uuid IS NOT NULL \
-         RETURNING members",
+         (curated_lab_effect_id, members, captured) VALUES ($1, $2, 'at_ruling')",
     )
     .bind(new_id)
+    .bind(&members)
     .execute(&mut *transaction)
     .await?;
     // 7. The refreshed record, read before commit so it shows the new row.

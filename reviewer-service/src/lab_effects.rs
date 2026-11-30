@@ -17,15 +17,12 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{lock_target, parse_target, resolve_question, ReviewTarget},
-    lab_effect_rows::{insert_ruling, RulingSubject, RulingValues},
+    lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
     AppError,
 };
 
 /// Most evidence rows one record carries; a common drug has hundreds of occurrences.
 pub const EVIDENCE_LIMIT: i64 = 200;
-
-/// The nil UUID the database uses for "no co-medication" in its generated key column.
-const NO_CO_MEDICATION: Uuid = Uuid::nil();
 
 /// Parse a direction read from the gap or evidence views; an unknown spelling is a 500
 /// rather than a string the form would echo back into a request the service refuses.
@@ -327,29 +324,6 @@ pub(crate) async fn label_release_of(
     .await?)
 }
 
-/// The live row on the ruling's natural key: what the Python writer compares
-/// against (the class write reads the same columns).
-#[derive(FromRow)]
-pub(crate) struct LiveRow {
-    pub(crate) curated_lab_effect_id: i64,
-    pub(crate) verdict: String,
-    pub(crate) onset_min_days: Option<i32>,
-    pub(crate) onset_max_days: Option<i32>,
-    pub(crate) method: Option<String>,
-    pub(crate) question_uuid: Option<Uuid>,
-    pub(crate) reviewed_by: String,
-    pub(crate) reviewed_against: String,
-}
-
-/// Split a wire co-medication into the `(kind, uuid)` pair of the key columns.
-pub(crate) fn co_key(value: CoMedication) -> (&'static str, Uuid) {
-    match value {
-        CoMedication::None => ("none", NO_CO_MEDICATION),
-        CoMedication::Moiety { uuid } => ("moiety", uuid),
-        CoMedication::Class { uuid } => ("class", uuid),
-    }
-}
-
 /// Append a ruling (or revise the live one) atomically, then return the refreshed
 /// record. Idempotent: an identical live row is left alone.
 pub async fn create(
@@ -364,27 +338,11 @@ pub async fn create(
     let question_uuid =
         resolve_question(&mut transaction, ReviewKind::LabEffect, &input.target_key).await?;
     // 2. The live row on the natural key must be the one the form was loaded with.
-    let (co_kind, co_uuid) = co_key(input.co_medication);
-    let live: Option<LiveRow> = sqlx::query_as(
-        "SELECT curated_lab_effect_id, verdict, onset_min_days, onset_max_days, method, \
-                question_uuid, reviewed_by, reviewed_against \
-         FROM drugref.curated_lab_effect \
-         WHERE superseded_by IS NULL AND subject_kind = 'moiety' AND subject_uuid = $1 \
-           AND analyte_code = $2 AND direction = $3 AND role = $4 \
-           AND co_medication_kind = $5 AND co_medication_uuid = $6",
-    )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .bind(input.direction.as_str())
-    .bind(input.role.as_str())
-    .bind(co_kind)
-    .bind(co_uuid)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    let subject = RulingSubject::Moiety(target.moiety_uuid);
+    let values = RulingValues::of_drug(input, &target.analyte_code);
+    let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
-        return Err(AppError::conflict(
-            "ruling changed since this form was loaded; reload the record",
-        ));
+        return Err(AppError::conflict(STALE));
     }
     // The release the labels came from; failing that, the one the live ruling cited.
     let reviewed_against = match label_release(&mut transaction, &target).await? {
@@ -414,28 +372,15 @@ pub async fn create(
     // 4. Insert, then point the old live row at it.
     let new_id = insert_ruling(
         &mut transaction,
-        RulingSubject::Moiety(target.moiety_uuid),
-        &RulingValues::of_drug(input, &target.analyte_code),
+        subject,
+        &values,
         Some(question_uuid),
         reviewed_by,
         &reviewed_against,
     )
     .await?;
     if let Some(l) = live {
-        let result = sqlx::query(
-            "UPDATE drugref.curated_lab_effect SET superseded_by = $1 \
-             WHERE curated_lab_effect_id = $2 AND superseded_by IS NULL",
-        )
-        .bind(new_id)
-        .bind(l.curated_lab_effect_id)
-        .execute(&mut *transaction)
-        .await?;
-        // Someone else (e.g. the Python CLI) superseded it first.
-        if result.rows_affected() != 1 {
-            return Err(AppError::conflict(
-                "ruling changed since this form was loaded; reload the record",
-            ));
-        }
+        supersede(&mut transaction, l.curated_lab_effect_id, new_id).await?;
     }
     // 5. The refreshed record, read before commit so it shows the new row.
     let record = load_in(&mut transaction, &input.target_key).await?;
