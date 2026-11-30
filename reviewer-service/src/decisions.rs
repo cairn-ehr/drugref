@@ -156,9 +156,9 @@ async fn current_revision(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
+            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
+        ),
     }
 }
 
@@ -225,9 +225,9 @@ async fn insert_revision(
         .bind(reviewed_against)
         .fetch_one(&mut **transaction)
         .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
+            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
+        ),
     }
 }
 
@@ -270,7 +270,7 @@ async fn supersede(
             .execute(&mut **transaction)
             .await?
         }
-        ReviewTarget::LabEffect { .. } => {
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
             return Err(AppError::bad_request(
                 "lab effects are ruled through /v1/lab-effect-rulings",
             ))
@@ -305,9 +305,9 @@ async fn load_history(pool: &PgPool, target: &ReviewTarget) -> Result<Vec<Revisi
             .bind(object_uuid)
             .fetch_all(pool)
             .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
+            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
+        ),
     }
 }
 
@@ -335,9 +335,9 @@ async fn load_history_transaction(
             .bind(object_uuid)
             .fetch_all(&mut **transaction)
             .await?),
-        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
-            "lab effects are ruled through /v1/lab-effect-rulings",
-        )),
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => Err(
+            AppError::bad_request("lab effects are ruled through /v1/lab-effect-rulings"),
+        ),
     }
 }
 

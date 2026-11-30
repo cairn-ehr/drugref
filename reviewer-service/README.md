@@ -113,9 +113,10 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_r
 dropdb -h localhost -p 5532 -U postgres drugref_review294_scratch
 ```
 
-The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`, plus
-`live_lab_effect_queue_rows` (`src/queue.rs`) and `live_lab_effect_signing_round_trip` and
-`live_lab_effect_revision_of_another_pair_is_refused` (`src/lab_effect_signing.rs`). Each
-runs alone too, for example `cargo test live_lab_ruling_is_idempotent -- --ignored`.
+The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs` and
+`src/class_lab_effects_tests.rs`, plus `live_lab_effect_queue_rows` (`src/queue.rs`) and
+`live_lab_effect_signing_round_trip` and `live_lab_effect_revision_of_another_pair_is_refused`
+(`src/lab_effect_signing.rs`). Each runs alone too, for example
+`cargo test live_lab_ruling_is_idempotent -- --ignored`.
 `--test-threads=1` is the safe default; the queue tests also pass in parallel because they
 read a page and its counts in one `REPEATABLE READ` snapshot.

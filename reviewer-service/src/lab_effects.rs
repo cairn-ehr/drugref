@@ -34,7 +34,7 @@ fn direction(value: &str) -> Result<LabEffectDirection, AppError> {
 }
 
 /// Rebuild the wire co-medication from the database's `(kind, uuid)` key columns.
-fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppError> {
+pub(crate) fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppError> {
     match kind {
         "none" => Ok(CoMedication::None),
         "moiety" => Ok(CoMedication::Moiety { uuid }),
@@ -92,7 +92,7 @@ struct EvidenceRow {
 
 /// One `curated_lab_effect` row (live or superseded) with its signature status.
 #[derive(FromRow)]
-struct RulingRow {
+pub(crate) struct RulingRow {
     revision_id: i64,
     direction: String,
     role: String,
@@ -207,26 +207,6 @@ pub(crate) async fn load_in(
     let evidence_truncated = evidence.len() as i64 > EVIDENCE_LIMIT;
     evidence.truncate(EVIDENCE_LIMIT as usize);
 
-    let rulings: Vec<RulingRow> = sqlx::query_as(
-        "SELECT c.curated_lab_effect_id AS revision_id, c.direction, c.role, \
-                c.co_medication_kind, c.co_medication_uuid, \
-                coalesce(m.display_name, k.class_name) AS co_medication_name, \
-                c.verdict, c.onset_min_days, c.onset_max_days, c.method, c.reviewed_by, \
-                c.reviewed_against, c.reviewed_at, c.superseded_by, \
-                coalesce(s.signature_status, 'unsigned') AS signature_status \
-         FROM drugref.curated_lab_effect c \
-         LEFT JOIN drugref.curated_signature_status s \
-                ON s.target_kind = 'curated_lab_effect' AND s.target_id = c.curated_lab_effect_id \
-         LEFT JOIN drugref.substance_moiety m ON m.moiety_uuid = c.co_medication_moiety_uuid \
-         LEFT JOIN drugref.substance_class k ON k.class_uuid = c.co_medication_class_uuid \
-         WHERE c.subject_kind = 'moiety' AND c.subject_uuid = $1 AND c.analyte_code = $2 \
-         ORDER BY c.reviewed_at, c.curated_lab_effect_id",
-    )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .fetch_all(&mut *connection)
-    .await?;
-
     Ok(LabEffectRecord {
         class_rulings: Vec::new(), // filled by the class-reach loader (a later task)
         target_key: target_key.to_string(),
@@ -270,11 +250,46 @@ pub(crate) async fn load_in(
             })
             .collect::<Result<_, AppError>>()?,
         evidence_truncated,
-        rulings: rulings
-            .into_iter()
-            .map(LabEffectRuling::try_from)
-            .collect::<Result<_, _>>()?,
+        rulings: ruling_history(
+            &mut *connection,
+            "moiety",
+            target.moiety_uuid,
+            &target.analyte_code,
+        )
+        .await?,
     })
+}
+
+/// Every `curated_lab_effect` row (live and superseded) on one subject and analyte,
+/// oldest first, with signature status. `subject_kind` is `moiety` or `class`, as the
+/// table's generated column spells it.
+pub(crate) async fn ruling_history(
+    connection: &mut PgConnection,
+    subject_kind: &str,
+    subject_uuid: Uuid,
+    analyte_code: &str,
+) -> Result<Vec<LabEffectRuling>, AppError> {
+    let rows: Vec<RulingRow> = sqlx::query_as(
+        "SELECT c.curated_lab_effect_id AS revision_id, c.direction, c.role, \
+                c.co_medication_kind, c.co_medication_uuid, \
+                coalesce(m.display_name, k.class_name) AS co_medication_name, \
+                c.verdict, c.onset_min_days, c.onset_max_days, c.method, c.reviewed_by, \
+                c.reviewed_against, c.reviewed_at, c.superseded_by, \
+                coalesce(s.signature_status, 'unsigned') AS signature_status \
+         FROM drugref.curated_lab_effect c \
+         LEFT JOIN drugref.curated_signature_status s \
+                ON s.target_kind = 'curated_lab_effect' AND s.target_id = c.curated_lab_effect_id \
+         LEFT JOIN drugref.substance_moiety m ON m.moiety_uuid = c.co_medication_moiety_uuid \
+         LEFT JOIN drugref.substance_class k ON k.class_uuid = c.co_medication_class_uuid \
+         WHERE c.subject_kind = $1 AND c.subject_uuid = $2 AND c.analyte_code = $3 \
+         ORDER BY c.reviewed_at, c.curated_lab_effect_id",
+    )
+    .bind(subject_kind)
+    .bind(subject_uuid)
+    .bind(analyte_code)
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter().map(LabEffectRuling::try_from).collect()
 }
 
 /// The upstream releases of the label runs behind the pair's readings, joined for the
@@ -312,7 +327,7 @@ struct LiveRow {
 }
 
 /// Split a wire co-medication into the `(kind, uuid)` pair of the key columns.
-fn co_key(value: CoMedication) -> (&'static str, Uuid) {
+pub(crate) fn co_key(value: CoMedication) -> (&'static str, Uuid) {
     match value {
         CoMedication::None => ("none", NO_CO_MEDICATION),
         CoMedication::Moiety { uuid } => ("moiety", uuid),
