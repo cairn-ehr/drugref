@@ -185,6 +185,34 @@ def _cases(fp: str) -> list[dict]:
         ["signer_key_fingerprint", fp],
         ["signed_at", "2026-11-27T09:31:12.500000Z"],
     ]
+    lab_effect_no_comed_fields = [
+        # The NULL-HEAVY lab-effect case (#294): no co-medication, no onset, no method,
+        # no question. The generated key columns then read co_medication_kind "none" and
+        # the NIL UUID (not NULL), and the two onset integers are NULL ("N"), so a
+        # reimplementation sees every NULL/nil rendering of a lab-effect row at once.
+        ["subject_class_uuid", None],
+        ["subject_moiety_uuid", "8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168"],
+        ["analyte_code", "potassium"],
+        ["direction", "high"],
+        ["role", "more_dangerous"],
+        ["co_medication_moiety_uuid", None],
+        ["co_medication_class_uuid", None],
+        ["subject_kind", "moiety"],
+        ["subject_uuid", "8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168"],
+        ["co_medication_kind", "none"],
+        ["co_medication_uuid", "00000000-0000-0000-0000-000000000000"],
+        ["verdict", "holds"],
+        ["onset_min_days", None],
+        ["onset_max_days", None],
+        ["method", None],
+        ["question_uuid", None],
+        ["source", "DRUGREF"],
+        ["reviewed_by", "a lab-effect curator"],
+        ["reviewed_against", "spironolactone label, warnings, 2026-09"],
+        ["reviewed_at", "2026-11-28T14:05:09.250000Z"],
+        ["signer_key_fingerprint", fp],
+        ["signed_at", "2026-11-28T14:06:00.000000Z"],
+    ]
     departure_ack_fields = [
         # THE DEPARTURE-ACK case (db/088, #284). The only context signed over a VIEW:
         # the episode is named by its ruling key and drug pair (graded_pair_observation's
@@ -264,6 +292,11 @@ def _cases(fp: str) -> list[dict]:
             "name": "a MOIETY lab-effect ruling with a co-medication and an onset",
             "context": "curated_lab_effect/v1",
             "fields": lab_effect_fields,
+        },
+        {
+            "name": "a MOIETY lab-effect ruling with no co-medication, onset, method or question",
+            "context": "curated_lab_effect/v1",
+            "fields": lab_effect_no_comed_fields,
         },
         {
             "name": "an acknowledgement of one departed CLASS-ruling pair",

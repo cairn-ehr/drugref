@@ -3,16 +3,17 @@
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use ed25519_dalek::{Signature, VerifyingKey};
 use reviewer_domain::{
-    CanonicalField, EnrolSigningKeyRequest, PendingReviewSignature, PendingSignatureReason,
-    ReviewDecisionRecord, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
-    ReviewSignatureQuery, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
-    SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
+    CanonicalField, EnrolSigningKeyRequest, LabEffectTarget, PendingReviewSignature,
+    PendingSignatureReason, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
+    ReviewSignatureQuery, SignedRevisionRecord, SigningKeyReplacement, SigningKeyStatus,
+    SigningKeySummary, SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS,
+    CURATED_INTERACTION_V1_FIELDS,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::{decision_targets, decisions, error::AppError};
+use crate::{decision_targets, decisions, error::AppError, lab_effect_signing, lab_effects};
 
 const ED25519_ALGORITHM: &str = "Ed25519";
 const ACTIVE_KEY_STATUS: &str = "active";
@@ -115,6 +116,7 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
         let kind = match row.kind.as_str() {
             "interaction_rule" => ReviewKind::InteractionRule,
             "condition_contradiction" => ReviewKind::ConditionContradiction,
+            "lab_effect" => ReviewKind::LabEffect,
             value => return Err(AppError::internal(format!("unknown pending kind {value}"))),
         };
         Ok(Self {
@@ -138,7 +140,7 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
 
 /// Return every live GUI revision with no registry-unobjected signature.
 pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppError> {
-    sqlx::query_as::<_, PendingSignatureRow>(
+    sqlx::query_as::<_, PendingSignatureRow>(&format!(
         "SELECT 'interaction_rule'::text AS kind, q.gap_key AS target_key, \
                 c.curated_interaction_id AS revision_id, m.display_name AS subject_name, \
                 k.class_name AS object_name, \
@@ -164,8 +166,9 @@ pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppEr
            ON status.target_kind = 'curated_condition' \
           AND status.target_id = c.curated_condition_id \
          WHERE c.superseded_by IS NULL AND COALESCE(status.unobjected_count, 0) = 0 \
-         ORDER BY reviewed_at DESC, revision_id DESC",
-    )
+         UNION ALL {} ORDER BY reviewed_at DESC, revision_id DESC",
+        lab_effect_signing::PENDING_LAB_EFFECT_SQL
+    ))
     .fetch_all(pool)
     .await?
     .into_iter()
@@ -407,7 +410,7 @@ pub async fn submit(
     pool: &PgPool,
     input: &SubmitReviewSignatureRequest,
     reviewer_uuid: Uuid,
-) -> Result<ReviewDecisionRecord, AppError> {
+) -> Result<SignedRevisionRecord, AppError> {
     let parsed = parse_signed_at(&input.signed_at)?;
     let mut transaction = pool.begin().await?;
     decision_targets::lock_target(&mut transaction, &input.query.target_key).await?;
@@ -439,16 +442,22 @@ pub async fn submit(
         "this detached signature is already recorded",
     )
     .await?;
-    transaction.commit().await?;
 
-    decisions::load(
-        pool,
-        &ReviewRecordQuery {
+    // Read the record before committing: a reload that failed after the commit would
+    // tell the reviewer signing failed while the signature was already stored.
+    let record = if input.query.kind == ReviewKind::LabEffect {
+        SignedRevisionRecord::LabEffect(
+            lab_effects::load_in(&mut transaction, &input.query.target_key).await?,
+        )
+    } else {
+        let query = ReviewRecordQuery {
             kind: input.query.kind,
             target_key: input.query.target_key.clone(),
-        },
-    )
-    .await
+        };
+        SignedRevisionRecord::Decision(decisions::load_in(&mut transaction, &query).await?)
+    };
+    transaction.commit().await?;
+    Ok(record)
 }
 
 /// Record one verified detached signature over a challenge's exact payload. A second
@@ -586,6 +595,27 @@ async fn challenge_at(
                 query.revision_id,
                 subject_uuid,
                 object_uuid,
+                &query.key_fingerprint,
+                &signed_at,
+            )
+            .await?,
+        ),
+        (
+            ReviewKind::LabEffect,
+            decision_targets::ReviewTarget::LabEffect {
+                moiety_uuid,
+                analyte_code,
+            },
+        ) => (
+            "curated_lab_effect",
+            "curated_lab_effect/v1",
+            lab_effect_signing::lab_effect_fields(
+                connection,
+                query.revision_id,
+                &LabEffectTarget {
+                    moiety_uuid,
+                    analyte_code,
+                },
                 &query.key_fingerprint,
                 &signed_at,
             )
@@ -1009,7 +1039,9 @@ mod tests {
             .await
             .expect("pending queue")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
 
         let signing_seed: [u8; 32] = Sha256::digest(reviewer_uuid.as_bytes()).into();
         let signing_key = SigningKey::from_bytes(&signing_seed);
@@ -1096,6 +1128,9 @@ mod tests {
         )
         .await
         .expect("verified detached signature");
+        let reviewer_domain::SignedRevisionRecord::Decision(signed) = signed else {
+            panic!("an interaction signature returns the decision history");
+        };
         assert_eq!(
             signed.history[0].signature_status,
             reviewer_domain::SignatureStatus::Signed
@@ -1104,7 +1139,9 @@ mod tests {
             .await
             .expect("refreshed pending queue")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
         let retirement_seed: [u8; 32] = Sha256::digest(object_uuid.as_bytes()).into();
         let retirement_key = SigningKey::from_bytes(&retirement_seed);
         let retirement_enrolment = enrol_key(
@@ -1147,7 +1184,9 @@ mod tests {
             .await
             .expect("rotation preserves queue state")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
 
         let compromise = crate::trust::administer(
             &pool,
@@ -1163,7 +1202,9 @@ mod tests {
             .await
             .expect("counter-sign queue")
             .into_iter()
-            .find(|item| item.revision_id == revision_id)
+            .find(|item| {
+                item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            })
             .expect("compromised signature is pending");
         assert_eq!(
             counter_sign.pending_reason,
@@ -1220,6 +1261,8 @@ mod tests {
             .await
             .expect("counter-sign queue resolved")
             .iter()
-            .any(|item| item.revision_id == revision_id));
+            .any(
+                |item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id
+            ));
     }
 }

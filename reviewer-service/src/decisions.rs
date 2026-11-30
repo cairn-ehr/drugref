@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{
-        lock_target, parse_target, predecessor_release, read_target, resolve_question,
-        reviewed_against, ReviewTarget,
+        lock_target, parse_target, predecessor_release, read_target, read_target_connection,
+        resolve_question, reviewed_against, ReviewTarget,
     },
     AppError,
 };
@@ -67,6 +67,17 @@ pub async fn load(
 ) -> Result<ReviewDecisionRecord, AppError> {
     let target = read_target(pool, query).await?;
     let history = load_history(pool, &target).await?;
+    build_record(query.target_key.clone(), history)
+}
+
+/// Load the history inside a caller's transaction, so signing can read its own
+/// uncommitted signature row and return the record before it commits.
+pub(crate) async fn load_in(
+    transaction: &mut Transaction<'_, Postgres>,
+    query: &ReviewRecordQuery,
+) -> Result<ReviewDecisionRecord, AppError> {
+    let target = read_target_connection(transaction, query).await?;
+    let history = load_history_transaction(transaction, &target).await?;
     build_record(query.target_key.clone(), history)
 }
 
@@ -145,6 +156,9 @@ async fn current_revision(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 
@@ -211,6 +225,9 @@ async fn insert_revision(
         .bind(reviewed_against)
         .fetch_one(&mut **transaction)
         .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 
@@ -253,6 +270,11 @@ async fn supersede(
             .execute(&mut **transaction)
             .await?
         }
+        ReviewTarget::LabEffect { .. } => {
+            return Err(AppError::bad_request(
+                "lab effects are ruled through /v1/lab-effect-rulings",
+            ))
+        }
     };
     if result.rows_affected() != 1 {
         return Err(AppError::internal(
@@ -283,6 +305,9 @@ async fn load_history(pool: &PgPool, target: &ReviewTarget) -> Result<Vec<Revisi
             .bind(object_uuid)
             .fetch_all(pool)
             .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 
@@ -310,6 +335,9 @@ async fn load_history_transaction(
             .bind(object_uuid)
             .fetch_all(&mut **transaction)
             .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 

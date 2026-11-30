@@ -7,6 +7,7 @@
 mod accounts;
 mod ack_signing;
 mod departures;
+mod lab_effects;
 mod signing;
 
 use tauri::Manager;
@@ -36,6 +37,8 @@ pub fn run() {
             accounts::create_evidence_reference,
             departures::load_graded_pair_departures,
             departures::acknowledge_graded_pair_departure,
+            lab_effects::load_lab_effect_record,
+            lab_effects::create_lab_effect_ruling,
             accounts::list_users,
             accounts::create_user,
             accounts::update_user_profile,

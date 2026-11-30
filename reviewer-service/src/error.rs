@@ -56,6 +56,12 @@ impl AppError {
         self.status
     }
 
+    /// The client-visible message, for tests that assert what a refusal says.
+    #[cfg(test)]
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
     /// Construct the fixed response used when login rate limits are exhausted.
     pub fn too_many_requests() -> Self {
         Self::new(

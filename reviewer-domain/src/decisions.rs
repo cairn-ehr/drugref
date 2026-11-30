@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{records::validated_target_key, ReviewKind, ValidationError};
 
-const CLINICAL_PROSE_MAX_LENGTH: usize = 20_000;
+pub(crate) const CLINICAL_PROSE_MAX_LENGTH: usize = 20_000;
 
 /// Decision spellings accepted by the two current clinical review kinds.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -228,6 +228,8 @@ fn validate_decision_kind(
                 | ReviewDecision::ContextDependent
                 | ReviewDecision::Spurious
         ),
+        // Lab effects carry their own verdict vocabulary and endpoint.
+        ReviewKind::LabEffect => false,
     };
     valid.then_some(()).ok_or_else(|| {
         ValidationError("decision does not belong to the selected review kind".into())
@@ -235,7 +237,7 @@ fn validate_decision_kind(
 }
 
 /// Trim optional prose, treating blank input as absent and enforcing its service bound.
-fn normalised_optional(
+pub(crate) fn normalised_optional(
     label: &str,
     value: Option<String>,
 ) -> Result<Option<String>, ValidationError> {

@@ -1,6 +1,6 @@
 //! Canonical target parsing, locking, question resolution, and release provenance.
 
-use reviewer_domain::{ReviewKind, ReviewRecordQuery};
+use reviewer_domain::{LabEffectTarget, ReviewKind, ReviewRecordQuery};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -20,6 +20,11 @@ pub(super) enum ReviewTarget {
     Condition {
         subject_uuid: Uuid,
         object_uuid: Uuid,
+    },
+    /// Drug-and-analyte lab-effect claim.
+    LabEffect {
+        moiety_uuid: Uuid,
+        analyte_code: String,
     },
 }
 
@@ -53,6 +58,14 @@ pub(super) async fn read_target_connection(
 
 /// Parse UUIDs and the relationship from the frozen registry key.
 pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, AppError> {
+    if kind == ReviewKind::LabEffect {
+        let target = LabEffectTarget::parse_target_key(key)
+            .map_err(|_| AppError::bad_request("targetKey is not canonical"))?;
+        return Ok(ReviewTarget::LabEffect {
+            moiety_uuid: target.moiety_uuid,
+            analyte_code: target.analyte_code,
+        });
+    }
     let body = key
         .strip_prefix("MOIETY:")
         .ok_or_else(|| AppError::bad_request("targetKey is not canonical"))?;
@@ -82,6 +95,7 @@ pub(super) fn parse_target(kind: ReviewKind, key: &str) -> Result<ReviewTarget, 
                 object_uuid: parse_uuid(object)?,
             })
         }
+        ReviewKind::LabEffect => Err(AppError::bad_request("targetKey is not canonical")),
     }
 }
 
@@ -124,6 +138,7 @@ fn gap_kind(kind: ReviewKind) -> &'static str {
     match kind {
         ReviewKind::InteractionRule => "uncurated_interaction_rule",
         ReviewKind::ConditionContradiction => "uncurated_condition_contradiction",
+        ReviewKind::LabEffect => "unconfirmed_label_lab_effect",
     }
 }
 
@@ -164,6 +179,9 @@ pub(super) async fn reviewed_against(
         .bind(object_uuid)
         .fetch_one(&mut **transaction)
         .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 
@@ -199,6 +217,9 @@ pub(super) async fn predecessor_release(
         .bind(object_uuid)
         .fetch_optional(&mut **transaction)
         .await?),
+        ReviewTarget::LabEffect { .. } => Err(AppError::bad_request(
+            "lab effects are ruled through /v1/lab-effect-rulings",
+        )),
     }
 }
 
@@ -224,5 +245,9 @@ mod tests {
         )
         .expect("condition target");
         assert!(matches!(condition, ReviewTarget::Condition { .. }));
+        let lab_effect = parse_target(ReviewKind::LabEffect, &format!("LABEFFECT:{subject}:inr"))
+            .expect("lab-effect target");
+        assert!(matches!(lab_effect, ReviewTarget::LabEffect { .. }));
+        assert!(parse_target(ReviewKind::LabEffect, &format!("MOIETY:{subject}")).is_err());
     }
 }

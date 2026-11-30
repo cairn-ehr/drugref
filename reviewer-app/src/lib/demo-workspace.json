@@ -3,6 +3,7 @@
   "summary": {
     "interactionRules": 593,
     "conditionContradictions": 168,
+    "labEffects": 412,
     "reviewedPairs": 255
   },
   "items": [
@@ -18,6 +19,25 @@
       "impactCount": 244,
       "question": "Does anistreplase have a clinically actionable interaction with members of Blood Pressure Alteration [PE]?",
       "provenance": "A source rule expanded through the Drugref class graph to 244 candidate drug pairs."
+    },
+    {
+      "id": "lab-effect-8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168-potassium",
+      "targetKey": "LABEFFECT:8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168:potassium",
+      "kind": "lab_effect",
+      "subjectUuid": "8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168",
+      "objectUuid": null,
+      "objectCode": "potassium",
+      "subjectName": "spironolactone",
+      "objectName": "Potassium",
+      "relationship": "causes",
+      "relationships": [
+        "causes",
+        "more_dangerous",
+        "not_read"
+      ],
+      "impactCount": 14,
+      "question": "Do spironolactone's labels state an effect on Potassium, and in which role?",
+      "provenance": "Machine-read from 14 openFDA label(s), strongest in warnings and cautions; not confirmed."
     },
     {
       "id": "interaction-e36351b9-4271638a-ci-pe",

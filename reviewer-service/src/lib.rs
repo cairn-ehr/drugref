@@ -11,6 +11,10 @@ mod decision_targets;
 mod decisions;
 mod departures;
 mod error;
+mod lab_effect_signing;
+mod lab_effects;
+#[cfg(test)]
+mod lab_effects_tests;
 mod limiter;
 #[cfg(test)]
 mod live_accounts;
@@ -19,8 +23,11 @@ mod live_ack_signing;
 #[cfg(test)]
 mod live_graded_seed;
 #[cfg(test)]
+mod live_lab_seed;
+#[cfg(test)]
 mod live_queue_seed;
 mod queue;
+mod queue_sql;
 mod records;
 mod signing;
 mod signing_routes;
@@ -37,9 +44,10 @@ use axum::{
 };
 use reviewer_domain::{
     AccountAdministrationResult, BootstrapStatus, CreateAccountRequest, CreateAnnotationRequest,
-    CreateEvidenceReferenceRequest, CreateReviewDecisionRequest, EvidenceReference, LoginRequest,
-    ReviewAnnotation, ReviewDecisionRecord, ReviewQueuePage, ReviewQueueQuery, ReviewRecord,
-    ReviewRecordQuery, ReviewerAccount, ReviewerRole, RotateReviewerPasswordRequest, SessionGrant,
+    CreateEvidenceReferenceRequest, CreateLabEffectRulingRequest, CreateReviewDecisionRequest,
+    EvidenceReference, LabEffectRecord, LabEffectRecordQuery, LoginRequest, ReviewAnnotation,
+    ReviewDecisionRecord, ReviewQueuePage, ReviewQueueQuery, ReviewRecord, ReviewRecordQuery,
+    ReviewerAccount, ReviewerRole, RotateReviewerPasswordRequest, SessionGrant,
     UpdateReviewerProfileRequest,
 };
 use sqlx::PgPool;
@@ -81,6 +89,8 @@ pub fn router(state: AppState) -> Router {
             get(review_decision).post(create_review_decision),
         )
         .route("/v1/review-annotations", post(create_annotation))
+        .route("/v1/lab-effect-record", get(lab_effect_record))
+        .route("/v1/lab-effect-rulings", post(create_lab_effect_ruling))
         .route("/v1/graded-pair-departures", get(departures::list_handler))
         .route(
             "/v1/graded-pair-departures/acknowledgements",
@@ -352,6 +362,33 @@ async fn create_review_decision(
         .validate()
         .map_err(|error| AppError::bad_request(error.0))?;
     let record = decisions::create(&state.pool, &input, &authenticated.reviewer.full_name).await?;
+    Ok((StatusCode::CREATED, Json(record)))
+}
+
+/// Return one (drug, analyte) pair's open readings, quoted evidence and rulings.
+async fn lab_effect_record(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<LabEffectRecordQuery>,
+) -> Result<Json<LabEffectRecord>, AppError> {
+    authenticate_headers(&state, &headers).await?;
+    Ok(Json(
+        lab_effects::load(&state.pool, query.target_key.trim()).await?,
+    ))
+}
+
+/// Append (or revise) one authenticated lab-effect ruling and return the refreshed record.
+async fn create_lab_effect_ruling(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<CreateLabEffectRulingRequest>,
+) -> Result<(StatusCode, Json<LabEffectRecord>), AppError> {
+    let authenticated = authenticate_headers(&state, &headers).await?;
+    let input = input
+        .validate()
+        .map_err(|error| AppError::bad_request(error.0))?;
+    let record =
+        lab_effects::create(&state.pool, &input, &authenticated.reviewer.full_name).await?;
     Ok((StatusCode::CREATED, Json(record)))
 }
 

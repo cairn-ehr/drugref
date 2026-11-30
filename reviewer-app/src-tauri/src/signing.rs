@@ -22,7 +22,7 @@ use reqwest::Method;
 use reviewer_domain::{
     validate_signing_key_fingerprint, validate_signing_passphrase, AdministerSigningKeyRequest,
     DeviceSigningStatus, EnrolSigningKeyRequest, PendingReviewSignature, ReplaceSigningKeyRequest,
-    ReviewDecisionRecord, ReviewSignatureChallenge, ReviewSignaturePreview, ReviewSignatureQuery,
+    ReviewSignatureChallenge, ReviewSignaturePreview, ReviewSignatureQuery, SignedRevisionRecord,
     SigningKeyAdministrationResult, SigningKeyReplacement, SigningKeyStatus, SigningKeySummary,
     SigningKeyTrustStatus, SubmitReviewSignatureRequest,
 };
@@ -365,7 +365,7 @@ pub async fn complete_review_signature(
     passphrase: String,
     accounts: tauri::State<'_, AccountClient>,
     signing: tauri::State<'_, SigningClient>,
-) -> Result<ReviewDecisionRecord, String> {
+) -> Result<SignedRevisionRecord, String> {
     let passphrase = Zeroizing::new(passphrase);
     validate_signing_passphrase(&passphrase).map_err(|error| error.0)?;
     let reviewer = accounts.reviewer()?;
@@ -396,7 +396,8 @@ pub async fn complete_review_signature(
         payload_digest,
         signature_hex: encode_hex(&signature),
     };
-    let record = send_json(
+    let kind = input.query.kind;
+    let body: serde_json::Value = send_json(
         &accounts,
         Method::POST,
         REVIEW_SIGNATURE_PATH,
@@ -405,7 +406,27 @@ pub async fn complete_review_signature(
     )
     .await?;
     signing.clear_pending()?;
-    Ok(record)
+    signed_record(kind, body)
+}
+
+/// Decode the service's reply as the record of the signed kind. Decoding by kind keeps
+/// serde's field-level error, which an untagged enum would hide; the signature was
+/// already accepted by then, so the message says so instead of implying a failure.
+fn signed_record(
+    kind: reviewer_domain::ReviewKind,
+    body: serde_json::Value,
+) -> Result<SignedRevisionRecord, String> {
+    let record = if kind == reviewer_domain::ReviewKind::LabEffect {
+        serde_json::from_value(body).map(SignedRevisionRecord::LabEffect)
+    } else {
+        serde_json::from_value(body).map(SignedRevisionRecord::Decision)
+    };
+    record.map_err(|error| {
+        format!(
+            "the signature may already be recorded, but its reply could not be read \
+             ({error}); reload the record before signing again"
+        )
+    })
 }
 
 /// Unlock the reviewer's vault once and sign each confirmed payload with its key,
@@ -463,6 +484,7 @@ fn validate_challenge_binding(
     let expected_kind = match query.kind {
         reviewer_domain::ReviewKind::InteractionRule => "curated_interaction",
         reviewer_domain::ReviewKind::ConditionContradiction => "curated_condition",
+        reviewer_domain::ReviewKind::LabEffect => "curated_lab_effect",
     };
     if challenge.target_kind != expected_kind || challenge.target_id != query.revision_id {
         return Err("review service returned a signing challenge for another revision".into());
@@ -622,7 +644,8 @@ pub(crate) fn encode_hex(bytes: &[u8]) -> String {
 mod tests {
     use super::{
         confirmation_preview, encode_hex, execute, private_key_location, public_key,
-        remove_vault_files, validate_challenge_binding, OpenVault, SigningClient, KEY_BYTES,
+        remove_vault_files, signed_record, validate_challenge_binding, OpenVault, SigningClient,
+        KEY_BYTES,
     };
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};
     use iota_stronghold::procedures::{Ed25519Sign, Slip10Generate, StrongholdProcedure};
@@ -662,6 +685,44 @@ mod tests {
             signed_at: "2026-08-18T00:00:00.000000Z".into(),
         };
         assert!(validate_challenge_binding(&query, &challenge).is_err());
+    }
+
+    /// Bind a lab-effect query to a lab-effect challenge and to no other kind.
+    #[test]
+    fn challenge_binding_maps_lab_effect_to_its_own_target_kind() {
+        let query = ReviewSignatureQuery {
+            kind: ReviewKind::LabEffect,
+            target_key: "LABEFFECT:3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25:inr".into(),
+            revision_id: 7,
+            key_fingerprint: "a".repeat(64),
+        };
+        let challenge = |kind: &str, context: &str| ReviewSignatureChallenge {
+            target_kind: kind.into(),
+            target_id: 7,
+            payload_context: context.into(),
+            fields: vec![
+                CanonicalField {
+                    name: "signer_key_fingerprint".into(),
+                    value: Some("a".repeat(64)),
+                },
+                CanonicalField {
+                    name: "signed_at".into(),
+                    value: Some("2026-08-18T00:00:00.000000Z".into()),
+                },
+            ],
+            payload_digest: encode_hex(&[0; 32]),
+            signed_at: "2026-08-18T00:00:00.000000Z".into(),
+        };
+        assert!(validate_challenge_binding(
+            &query,
+            &challenge("curated_lab_effect", "curated_lab_effect/v1")
+        )
+        .is_ok());
+        assert!(validate_challenge_binding(
+            &query,
+            &challenge("curated_interaction", "curated_interaction/v1")
+        )
+        .is_err());
     }
 
     /// Show every already-validated field without returning the canonical byte buffer.
@@ -775,5 +836,26 @@ mod tests {
 
         remove_vault_files(&paths).expect("idempotent cleanup");
         fs::remove_dir_all(directory).expect("remove test vault directory");
+    }
+
+    /// The signed reply decodes as the record of the query's kind, and a reply that
+    /// does not fit says the signature may already be stored.
+    #[test]
+    fn signed_record_decodes_by_query_kind() {
+        let decision = serde_json::json!({
+            "targetKey": "MOIETY:x/CLASS:y/CI_AXIS:CI_PE",
+            "currentRevisionId": null,
+            "history": []
+        });
+        assert!(matches!(
+            signed_record(ReviewKind::InteractionRule, decision.clone()),
+            Ok(reviewer_domain::SignedRevisionRecord::Decision(_))
+        ));
+        let error = signed_record(ReviewKind::LabEffect, decision).expect_err("wrong shape");
+        assert!(
+            error.contains("signature may already be recorded"),
+            "{error}"
+        );
+        assert!(error.contains("missing field"), "{error}");
     }
 }

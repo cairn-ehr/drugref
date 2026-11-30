@@ -32,12 +32,14 @@ relationship filters run on the service, with stable pagination and database-der
 filter values.
 
 Selecting an item opens its canonical review target, provenance, current clinical
-history and working record. The first queue categories cover:
+history and working record. The queue categories cover:
 
 - uncurated interaction rules, reviewed once at the rule grain so the decision can
-  govern the pairs it expands to; and
+  govern the pairs it expands to;
 - drug–condition contradictions, reviewed at the stable moiety-condition pair because
-  indication and contraindication may both be true in different contexts.
+  indication and contraindication may both be true in different contexts; and
+- lab-effect pairs: one item per drug and laboratory analyte, where a label reading has
+  no curator ruling yet (see the next section).
 
 Candidates remain advisory. Merely appearing in the queue does not turn source data
 into a curated Drugref judgement.
@@ -51,6 +53,51 @@ immutable, reviewer-attributed research history.
 They carry citation and context only. They do not encode a verdict, evidence grade,
 confidence score, clinical ruling or signature. This lets research accumulate before a
 decision is ready without making an unfinished note look authoritative.
+
+## Review a drug's effect on a laboratory value
+
+A lab-effect item is one drug and one analyte (for example a drug and INR). The panel
+shows the label readings still open for that pair, the quoted label text behind each
+(at most 200 quotes per pair), and the rulings already made, with their history.
+
+Choose **Rule on this reading** to open the form. Every field stays editable, because the
+machine's direction or role may be the error. The form asks for:
+
+- **Direction** (high, low or unspecified) and **Role** (required: causes, more
+  dangerous, monitoring, or interferes with the result).
+- **Co-medication**: none, or one of the drugs or drug classes named by the pair's labels
+  or rulings.
+- **Verdict** (required): **holds**, **does not hold** or **cannot establish**.
+- **Earliest and latest onset** in days (both optional).
+- **Assay method affected** (optional), shown only when the role is "interferes".
+
+Choose **Preview ruling** to see the exact row. The preview says whether it is the first
+ruling for that direction, role and co-medication, supersedes an earlier one, or is
+identical to the live one, and it states: "This ruling is read by consumers as soon as you
+submit it; signing comes after." Choose **Record ruling** to append it, or **Keep
+editing** to go back. To correct a ruling, choose **Revise this ruling** under it: the
+form opens prefilled from that ruling, even when its reading has closed. A correction
+supersedes the earlier ruling and never edits it. Saving the same ruling twice changes
+nothing, and the panel says "No change". After saving, the panel lists which readings the
+ruling closed and whether the pair is still open; it stays on screen even when the pair
+has left the queue. If a new ruling was saved on the same direction, role and
+co-medication after the form was loaded (by another reviewer, or by you in another
+window), the save is refused and the panel asks you to reload. Onset is whole days, zero
+or more: a fraction keeps **Preview ruling** disabled.
+
+- **A ruling takes effect when it is saved, not when it is signed.** Signing adds
+  attribution; it never decides what a reader sees.
+- **"No reading" is not "no effect".** A pair with no label reading left says only that no
+  machine reading is still waiting for a ruling. To say a reading is wrong, rule **does
+  not hold**; to say the evidence is not enough, rule **cannot establish**.
+- **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
+  **Pending signatures** like any other revision. The reviewer's display name is stored
+  with the ruling. Renaming a reviewer leaves existing signatures valid, but saving the
+  same ruling again after a rename writes a new revision, which needs its own signature.
+- The preview does not predict which readings a ruling will close. A reading the machine
+  could not read never pre-fills a role.
+- Rulings on a whole class of drugs, and rulings on interferences nobody asked about
+  (for example biotin), are not done in the app yet.
 
 ## Record a clinical revision
 

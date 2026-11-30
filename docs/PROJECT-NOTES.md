@@ -7484,6 +7484,43 @@ The pure chooser is `ingest/spl_lab_quote.py`; the window rule is still `spl_quo
 - **The fixture's own sections are ~50 characters, so they are never quoted** (a ±60 window cannot fit 25% of
   them); `test_quotes_are_written_and_never_for_a_drug_interactions_wording` uses a long wording.
 
+## Lab effects: reviewer review and signing (#294 step 4, 2026-11-29) — no migration, schema still ends at `db/094`, suite 4068, unchanged (the new signing vector joins an existing data-driven test)
+
+[Design](superpowers/specs/2026-11-29-drugref-lab-effect-review-design.md),
+[plan](superpowers/plans/2026-11-29-drugref-lab-effect-review.md). **Owner ruling 2026-11-29: the WORKLIST and
+drug-subject rulings only.** The reviewer app works the gap kind `unconfirmed_label_lab_effect` (one item per
+drug and analyte): queue rows; a panel with the open label readings, quoted evidence (bounded at 200 per pair, one
+flat list the client groups) and the rulings with their history; one ruling at a time into `curated_lab_effect`
+(append, supersede, idempotent, 409 on a stale form, CHECK/FK failures return 400); signing under
+`curated_lab_effect/v1`, and pending signatures now include lab-effect rulings. The Rust payload is
+byte-identical to the Python vectors, including a null-heavy vector added through
+`tests/make_signing_vectors.py`. The shared query type lives in `reviewer_domain` (`LabEffectRecordQuery`).
+
+**Traps.**
+- **A ruling takes effect when SAVED, not when signed.** That is db/092's standing rule: a signature never gates
+  a read. ReportTriage sees a GUI `holds` as confirmed at once.
+- **The Rust service still writes NO class-subject lab ruling, so it writes no `curated_lab_effect_reach`
+  snapshot.** The round that adds class rulings must add BOTH the snapshot and the "class reaches no drug"
+  refusal; `curation_lab_effect.py` is the spec. Do not add one without the other.
+- **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
+  evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
+  pair's question?
+- **The live tests need `db/094`; `drugref_test` is at `db/078`.** Recipe in § "How to run / test" and
+  `reviewer-service/README.md`.
+
+**Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
+and rulings (no free search). The preview does not predict which readings a ruling closes. `reviewed_by` stores the
+display name, so after a rename re-saving the same ruling writes a new revision that needs signing (existing
+signatures stay valid). A pair with no readings left: a new key is refused, an existing ruling stays revisable.
+Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a role.
+
+**Filed from the final review (2026-11-29):** **#310** a "revise this ruling" action (**FIXED by PR #316**: the
+owner ruled to keep a "Revise this ruling" button on each live ruling, prefilled from it; a mistaken `holds` that
+closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the drug
+in the panel; **#312** the duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px quote
+footer and the metrics grid at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0);
+**#315** the ruling form's residual wording and input edge cases.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -7823,6 +7860,12 @@ immortality · #33 MeSH CAS keys name specific forms (behind #68) · #5 INN from
 step 1, the source evaluation, done that day; step 2, the model, is PR #303; steps 3–4 are in ROADMAP; § "Drug
 effects on laboratory values"). Its fourth role's
 consumer side is ReportTriage#36.
+**Lab effects, open:** **#307** a `not_read` reading does not record which decline rule fired · **#308** term
+patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
+**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling) (§ "Lab effects: reviewer review and signing") · from the PR #316
+review: **#317** CI runs no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers ·
+**#319** no router-level authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by
+message text.
 
 ## Verify before the first production load
 
@@ -8185,6 +8228,10 @@ npm run check
 npm run build
 npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
+# The reviewer-service live tests need a database at db/094 (drugref_test stops at db/078):
+# createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
+#   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
+# in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.
 npm run tauri build -- --debug --no-bundle
 cd ..
 

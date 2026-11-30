@@ -10,6 +10,7 @@ use crate::{
     ack_signing::{
         DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT, GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS,
     },
+    lab_effect_signing::CURATED_LAB_EFFECT_V1_FIELDS,
     records::validated_target_key,
     ReviewKind, ValidationError,
 };
@@ -242,6 +243,9 @@ impl ReviewSignatureChallenge {
                 CURATED_INTERACTION_V1_FIELDS.as_slice()
             }
             ("curated_condition", "curated_condition/v1") => CURATED_CONDITION_V1_FIELDS.as_slice(),
+            ("curated_lab_effect", "curated_lab_effect/v1") => {
+                CURATED_LAB_EFFECT_V1_FIELDS.as_slice()
+            }
             (DEPARTURE_ACK_TARGET_KIND, DEPARTURE_ACK_V1_CONTEXT) => {
                 GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS.as_slice()
             }

@@ -12,6 +12,7 @@
     ReviewDecisionRecord,
     ReviewQueueItem,
     Severity,
+    SignedRevisionRecord,
   } from "./lib/types";
 
   /** Ordered severity choices shared with the curated overlay. */
@@ -42,6 +43,10 @@
   let mounted = true;
 
   let requiresGrade = $derived(decision !== "does_not_apply" && decision !== "spurious");
+  let current = $derived(
+    record?.history.find((revision): boolean => revision.revisionId === record?.currentRevisionId) ??
+      null,
+  );
 
   onMount((): void => void refresh());
   onDestroy((): void => {
@@ -123,8 +128,9 @@
   }
 
   /** Replace local history with the service response after verified signing. */
-  function signatureRecorded(updated: ReviewDecisionRecord): void {
-    record = updated;
+  function signatureRecorded(updated: SignedRevisionRecord): void {
+    if ("history" in updated) record = updated;
+    else void refresh(); // a reply of another kind cannot be shown; reload the database's view
   }
 </script>
 
@@ -157,7 +163,7 @@
 {/if}
 
 {#if record}
-  <ReviewSigning {item} {record} onSigned={signatureRecorded} />
+  <ReviewSigning {item} revision={current} onSigned={signatureRecorded} />
 {/if}
 
 <form class="decision-grid" onsubmit={previewRevision}>
