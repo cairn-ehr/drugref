@@ -14,8 +14,8 @@ use reviewer_domain::{
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use uuid::Uuid;
 
-/// Connect to the migrated live test database.
-async fn pool() -> PgPool {
+/// Connect to the migrated live test database (the class write tests share it).
+pub(crate) async fn pool() -> PgPool {
     let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
         .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
     PgPoolOptions::new()

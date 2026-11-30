@@ -8,6 +8,9 @@ mod ack_signing;
 mod administration;
 mod auth;
 mod class_lab_effect_members;
+mod class_lab_effect_write;
+#[cfg(test)]
+mod class_lab_effect_write_tests;
 mod class_lab_effects;
 #[cfg(test)]
 mod class_lab_effects_tests;
@@ -15,6 +18,7 @@ mod decision_targets;
 mod decisions;
 mod departures;
 mod error;
+mod lab_effect_rows;
 mod lab_effect_signing;
 mod lab_effects;
 #[cfg(test)]
@@ -104,6 +108,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/lab-effect-class-record",
             get(class_lab_effects::record_handler),
+        )
+        .route(
+            "/v1/lab-effect-class-rulings",
+            post(class_lab_effect_write::create_handler),
         )
         .route("/v1/graded-pair-departures", get(departures::list_handler))
         .route(

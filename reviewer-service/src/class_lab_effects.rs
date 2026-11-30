@@ -111,10 +111,6 @@ pub(crate) async fn reach_digest(
 /// The upstream releases of the label runs behind the members' readings on the
 /// analyte, joined for a class ruling's `reviewed_against`; `None` when no member has a
 /// reading. The drug `label_release`, aggregated over the class's members.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the class ruling write (#294) cites it next")
-)]
 pub(crate) async fn class_label_release(
     connection: &mut PgConnection,
     target: &ClassLabEffectTarget,

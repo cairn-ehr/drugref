@@ -142,9 +142,10 @@ async fn insert_run(tx: &mut sqlx::PgConnection, release: &str) -> i64 {
     .expect("class seed run")
 }
 
-/// Seed two SPL_LAB runs (the second holds only a `not_an_effect` label), a class with a subclass (and a member-less namesake), and the
-/// four members `ClassSeed` describes. The reading member's (drug, potassium) question
-/// is registered, as the worklist would have done.
+/// Seed two SPL_LAB runs (the second holds only a `not_an_effect` label), a class with
+/// a subclass (and a member-less namesake), and the four members `ClassSeed` describes.
+/// The reading member's (drug, potassium) question is registered, as the worklist would
+/// have done.
 pub(crate) async fn seed_class(pool: &PgPool) -> ClassSeed {
     let tag = Uuid::new_v4().simple().to_string();
     let release = format!("live-class-test-{tag}");

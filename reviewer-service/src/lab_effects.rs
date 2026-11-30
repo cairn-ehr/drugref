@@ -12,11 +12,12 @@ use reviewer_domain::{
     LabEffectReading, LabEffectRecord, LabEffectRole, LabEffectRuling, LabEffectTarget,
     LabEffectVerdict, ReviewKind, SignatureStatus,
 };
-use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
     decision_targets::{lock_target, parse_target, resolve_question, ReviewTarget},
+    lab_effect_rows::{insert_ruling, RulingSubject, RulingValues},
     AppError,
 };
 
@@ -326,17 +327,18 @@ pub(crate) async fn label_release_of(
     .await?)
 }
 
-/// The live row on the ruling's natural key: what the Python writer compares against.
+/// The live row on the ruling's natural key: what the Python writer compares
+/// against (the class write reads the same columns).
 #[derive(FromRow)]
-struct LiveRow {
-    curated_lab_effect_id: i64,
-    verdict: String,
-    onset_min_days: Option<i32>,
-    onset_max_days: Option<i32>,
-    method: Option<String>,
-    question_uuid: Option<Uuid>,
-    reviewed_by: String,
-    reviewed_against: String,
+pub(crate) struct LiveRow {
+    pub(crate) curated_lab_effect_id: i64,
+    pub(crate) verdict: String,
+    pub(crate) onset_min_days: Option<i32>,
+    pub(crate) onset_max_days: Option<i32>,
+    pub(crate) method: Option<String>,
+    pub(crate) question_uuid: Option<Uuid>,
+    pub(crate) reviewed_by: String,
+    pub(crate) reviewed_against: String,
 }
 
 /// Split a wire co-medication into the `(kind, uuid)` pair of the key columns.
@@ -412,9 +414,9 @@ pub async fn create(
     // 4. Insert, then point the old live row at it.
     let new_id = insert_ruling(
         &mut transaction,
-        &target,
-        input,
-        question_uuid,
+        RulingSubject::Moiety(target.moiety_uuid),
+        &RulingValues::of_drug(input, &target.analyte_code),
+        Some(question_uuid),
         reviewed_by,
         &reviewed_against,
     )
@@ -439,56 +441,4 @@ pub async fn create(
     let record = load_in(&mut transaction, &input.target_key).await?;
     transaction.commit().await?;
     Ok(record)
-}
-
-/// INSERT one `curated_lab_effect` row and return its id. Does no domain validation
-/// (the request's `validate()` does); a CHECK violation (SQLSTATE 23514) or a
-/// foreign-key violation (23503, e.g. an unknown co-medication) becomes a 400 naming the
-/// constraint, and every other database error stays a 500.
-pub(crate) async fn insert_ruling(
-    transaction: &mut Transaction<'_, Postgres>,
-    target: &LabEffectTarget,
-    input: &CreateLabEffectRulingRequest,
-    question_uuid: Uuid,
-    reviewed_by: &str,
-    reviewed_against: &str,
-) -> Result<i64, AppError> {
-    let (moiety, class) = match input.co_medication {
-        CoMedication::None => (None, None),
-        CoMedication::Moiety { uuid } => (Some(uuid), None),
-        CoMedication::Class { uuid } => (None, Some(uuid)),
-    };
-    sqlx::query_scalar(
-        "INSERT INTO drugref.curated_lab_effect \
-         (subject_moiety_uuid, analyte_code, direction, role, co_medication_moiety_uuid, \
-          co_medication_class_uuid, verdict, onset_min_days, onset_max_days, method, \
-          question_uuid, source, reviewed_by, reviewed_against) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'DRUGREF', $12, $13) \
-         RETURNING curated_lab_effect_id",
-    )
-    .bind(target.moiety_uuid)
-    .bind(&target.analyte_code)
-    .bind(input.direction.as_str())
-    .bind(input.role.as_str())
-    .bind(moiety)
-    .bind(class)
-    .bind(input.verdict.as_str())
-    .bind(input.onset_min_days)
-    .bind(input.onset_max_days)
-    .bind(&input.method)
-    .bind(question_uuid)
-    .bind(reviewed_by)
-    .bind(reviewed_against)
-    .fetch_one(&mut **transaction)
-    .await
-    .map_err(|error| match &error {
-        // 23514 = CHECK violation, 23503 = foreign-key violation (e.g. unknown co-medication).
-        sqlx::Error::Database(db) if matches!(db.code().as_deref(), Some("23514" | "23503")) => {
-            AppError::bad_request(format!(
-                "{}: the ruling violates a database rule",
-                db.constraint().unwrap_or("database constraint")
-            ))
-        }
-        _ => AppError::from(error),
-    })
 }
