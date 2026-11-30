@@ -74,8 +74,8 @@ everywhere else an unread role stays `not_read`.
   245 substances mentioning low platelets in a boxed warning or warnings section. Curated salience is the later
   refinement.
 - Every class ruling, a withdrawal included, records the drugs it reached when made, so a decision audit can say
-  who it covered then. The reviewer app refuses a class ruling if the class's members changed after the reviewer
-  loaded them.
+  who it covered then. The reviewer app refuses a new or revised "holds" if the class has no members or its
+  members changed after the reviewer loaded them; a withdrawal is never refused for membership.
 - Measured on the first ingest (2026-11-28): three in four prescription-or-unkeyed labels reach no drug, because
   openFDA does not key them and the DailyMed prescription release does not carry them. The test set is reproduced
   for 62 of its 68 rows.

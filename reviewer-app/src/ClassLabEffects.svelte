@@ -87,7 +87,14 @@
     try {
       const loaded = await loadClassRecord(selected.classUuid, analyteCode);
       // A slower load for an earlier pick must not replace a newer one.
-      if (wanted === `${selected?.classUuid}:${analyteCode}`) record = loaded;
+      if (wanted === `${selected?.classUuid}:${analyteCode}`) {
+        // A reload (e.g. after a write in a member's drug panel) found other members: the draft's preview is void.
+        if (record && `${record.classUuid}:${record.analyteCode}` === wanted && record.reachDigest !== loaded.reachDigest) {
+          resetDraft();
+          warning = "The class's members changed since this record was loaded. The record has been reloaded; check it, then draft the ruling again.";
+        }
+        record = loaded;
+      }
       return true;
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
@@ -116,7 +123,7 @@
     draftVersion += 1;
   }
 
-  /** Prefill the draft from a live ruling: revise a `holds`, or re-assert a withdrawn key. */
+  /** Prefill a `holds` draft from a live ruling: revise a `holds`, re-assert a withdrawn key, or revise any other verdict to `holds`. */
   function revise(ruling: LabEffectRuling): void {
     form = { ...rulingFormFromRuling(ruling), verdict: "holds" };
     withdrawing = null;
@@ -124,7 +131,7 @@
     status = "";
   }
 
-  /** Put a live `holds` ruling into the form's withdraw mode. */
+  /** Put a live class ruling (any verdict but `withdrawn`) into the form's withdraw mode. */
   function withdraw(ruling: LabEffectRuling): void {
     form = rulingFormFromRuling(ruling);
     withdrawing = ruling;
@@ -212,11 +219,12 @@
               <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
               {#if ruling.supersededBy === null}
                 <div class="decision-preview-actions">
-                  {#if ruling.verdict === "holds"}
-                    <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>Revise</button>
-                    <button class="secondary-button lab-rule-button" type="button" onclick={() => withdraw(ruling)}>Withdraw</button>
-                  {:else}
+                  {#if ruling.verdict === "withdrawn"}
                     <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>Re-assert</button>
+                  {:else}
+                    <!-- A class `does_not_hold` (written by the Python CLI) can only become `holds` or be withdrawn here. -->
+                    <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>{ruling.verdict === "holds" ? "Revise" : "Revise to holds"}</button>
+                    <button class="secondary-button lab-rule-button" type="button" onclick={() => withdraw(ruling)}>Withdraw</button>
                   {/if}
                 </div>
               {/if}

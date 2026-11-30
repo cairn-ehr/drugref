@@ -128,14 +128,15 @@ panel.
   states: "This ruling is read by consumers as soon as you submit it, for every member
   listed; signing comes after." For a class of **more than 200 members**, **Record
   class ruling** stays disabled until you type the member count.
-- A new class ruling needs evidence: it is refused if no member has a label reading on
-  the analyte. It is also refused if the class's members changed (for example after an
-  ingest) since the record was loaded, or if someone else ruled on the same key: reload
-  the record.
+- A new or revised class ruling needs evidence: it is refused if no member has a label
+  reading on the analyte. It is also refused if the class's members changed (for example
+  after an ingest) since the record was loaded, or if someone else ruled on the same key:
+  reload the record.
 - **Withdraw** takes back a live class ruling. Every member loses the class-confirmed
   effect; members' own rulings and label readings are unchanged, and nothing is marked
-  "no effect". A withdrawn ruling offers **Re-assert**, which records the ruling again
-  as a new revision.
+  "no effect". A withdrawal is never refused because the class's members changed. A
+  withdrawn ruling offers **Re-assert**, which records the ruling again as a new
+  revision.
 - Class rulings and withdrawals are signed like any other ruling, under **Pending
   signatures**.
 

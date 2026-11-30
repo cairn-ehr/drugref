@@ -214,13 +214,13 @@ pub struct ClassLabEffectRecord {
     pub analyte_code: String,
     /// Display name of the analyte.
     pub analyte_name: String,
-    /// Analytes the class has readings for.
+    /// Every analyte, with how many members have a label reading on it.
     pub analytes: Vec<AnalyteChoice>,
     /// Number of members.
     pub member_count: i64,
     /// Every member (uncapped; the summary needs them all, the GUI pages the display).
     pub members: Vec<ClassMemberEvidence>,
-    /// Digest of the member evidence a `holds` ruling must have seen.
+    /// Digest (md5) of the sorted member UUIDs; a `holds` write must echo it back.
     pub reach_digest: String,
     /// Release a new ruling would be made against.
     pub next_reviewed_against: Option<String>,

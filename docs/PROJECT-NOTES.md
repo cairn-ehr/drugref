@@ -7539,9 +7539,9 @@ schema now ends at `db/095`.**
   `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` (members with their readings, own rulings and other
   class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
   `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
-  Refusals: class reaches no drug 400; membership digest changed 409; no member has a reading on the analyte 409;
-  stale revision 409 (the drug path's text). Each write inserts the `curated_lab_effect_reach` snapshot, a
-  withdrawal included.
+  Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
+  a withdrawal is never refused for membership); no member has a reading on the analyte 409; stale revision 409
+  (the drug path's text). Each write inserts the `curated_lab_effect_reach` snapshot, a withdrawal included.
 - **Signing:** pending kind `class_lab_effect`, target key `LABCLASS:<class uuid>:<analyte code>`, signed under
   `curated_lab_effect/v1` like a drug ruling; the Rust payload reproduces two new Python vectors (a class `holds`
   with a class co-medication, a class `withdrawn`). **Signing is never gated on membership.**
@@ -7549,7 +7549,9 @@ schema now ends at `db/095`.**
   source, direction, role, co-medication, `carved_out`), shown read-only under "From a class ruling".
 - **Reviewer app:** a "Class rulings" sidebar screen: search, analyte picker, per-member evidence with a supports /
   contradicts / neither summary, a two-step ruling form whose preview lists every member and marks carve-outs,
-  **Withdraw** on a live `holds`, **Re-assert** on a live `withdrawn`.
+  **Withdraw** on a live `holds`, **Re-assert** on a live `withdrawn`, **Revise to holds** and **Withdraw** on a
+  live class `does_not_hold` (written by the Python CLI). A reload that finds a changed `reach_digest` resets the
+  draft and says so.
 
 **Rulings that matter.**
 - **`withdrawn` is class-only.** Every view reads a verdict by exact value and class rulings never answer readings
@@ -7563,8 +7565,10 @@ schema now ends at `db/095`.**
 - **The 200-member typed count** (`COUNT_CONFIRMATION_THRESHOLD` in `reviewer-app/src/lib/classLabEffects.ts`, its
   one home): strictly more than 200 members means typing the count to submit; it applies to withdrawals too. The
   service does not enforce it (a screen slip guard; the Python writer has none). No class is refused for size.
-- **One member read in the write.** The digest check and the reach snapshot come from the same member read inside
-  the write transaction, so the snapshot is exactly who the ruling reached at commit.
+- **One member read in the write.** The digest check and the reach snapshot come from the same member read, taken
+  once inside the write transaction, so the snapshot equals the membership the digest check approved (under READ
+  COMMITTED, an ingest that commits after that read and before ours is not in it; Python's `snapshot_reach` has
+  the same window).
 - **Absence is never contradiction.** A member's stance on a draft is "contradicts" only for its own
   `does_not_hold` on the drafted key or readings (same co-medication) all in the opposite direction; "labels read,
   nothing found" and "no label read" count as neither.
@@ -7572,8 +7576,9 @@ schema now ends at `db/095`.**
 **Measured** (`EXPLAIN ANALYZE`, read-only, on `drugref_quote294`): the class record for "Cellular or Molecular
 Interactions [MoA]" (**3,626 members**) and potassium loads in **~1–2.3 s** (2.05–2.28 s on a colder cache,
 0.94–1.01 s on a warmer one; the first version took 4.3 s, until the member list was read once and bound as a
-`uuid[]`). The all-analyte picker count dominates (~1.1–1.3 s cold). `drugref_quote294` has no class rulings, so
-the other-class-rulings query was not timed against real rows (expect ~60 ms more).
+`uuid[]`). The all-analyte picker count dominates (~1.1–1.3 s cold). The drug panel's reaching-class-rulings
+query took **22.8 ms** with four live class roots, including the 3,626-member "Cellular or Molecular Interactions
+[MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
 - **The live Rust tests need `db/095`:** a `drugref_test` copy migrated forward (`reviewer-service/README.md`; this
@@ -7938,7 +7943,7 @@ class-rulings branch**) (§ "Lab effects: reviewer review and signing") · from 
 no Rust tests · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#319** no router-level
 authentication test · **#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
 class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give
-"no effect" (§ "Lab effects: class rulings"); that round's deferred review minors are listed in its PR.
+"no effect" (§ "Lab effects: class rulings") · **#322** that round's deferred review minors (class screen and flow).
 
 ## Verify before the first production load
 
