@@ -156,7 +156,8 @@ def test_the_class_interaction_writer_accepts_its_own_question(conn):
 
 def test_a_str_question_uuid_is_the_same_property_ruling(world):
     """#302 item 5, same comparison as the lab-effect writer: a `str` question id must
-    not make an unchanged ruling look new (one more row in every signed release)."""
+    not make an unchanged ruling look new (one more superseded row for every release
+    archive to carry)."""
     conn, a, _b, cond, _k = world
     q = _question(conn, "unconfirmed_class_property",
                   f"CLASSPROP:{a}:CI_with:condition:{cond}")

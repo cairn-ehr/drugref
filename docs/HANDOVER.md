@@ -38,7 +38,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #302 (4 left), #301, #299, #293, #295/#298, #297 then #324 (rest of Rust CI), #292. Close #311?
+above. **Then:** #302 (4 left), #301, #299, #293, #295/#298, #297 then #324/#326 (rest of Rust CI), #292. Close #311?
 
 **⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
 archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
@@ -106,10 +106,10 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
-#297–#299, #301, #302, #304, #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265** (diff
-fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214 open; filed #245, #246.** **Open from
+#297–#299, #301, #302, #304, #307, #308, #311–#315, #318, #320–#322, #324, #326;** **open from #258: #260, #263, #265**
+(diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
 allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
-**#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources now (lab
+**#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab
 effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run
 every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 

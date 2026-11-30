@@ -9,10 +9,16 @@
 //! is lazy and points at a closed port, so a handler that skipped the check and went
 //! to the database would answer 500 here, not 401.
 //!
-//! The requests must be WELL-FORMED because axum parses the query string and the JSON
-//! body before the handler (and its token check) runs: a malformed one is refused
-//! with 400/415/422 whether or not the handler authenticates. The bodies are built
-//! from the request types themselves, so a changed field is a compile error here.
+//! The requests must be WELL-FORMED because axum parses the path parameters, the query
+//! string and the JSON body before the handler (and its token check) runs: a malformed
+//! one is refused with 400/415/422 whether or not the handler authenticates. The
+//! bodies are built from the request types themselves, so a changed field is a compile
+//! error here. The query strings are written by hand: a renamed query field shows up
+//! as this test failing with 400, not as a compile error.
+//!
+//! NOT COVERED HERE (#326): a token that is well-formed but unknown, expired or
+//! revoked, and the `.validate()` call each handler makes after authenticating. Both
+//! need a session, and so a database.
 
 use axum::{
     body::Body,
@@ -31,7 +37,7 @@ use reviewer_domain::{
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::postgres::PgPoolOptions;
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -301,6 +307,13 @@ async fn every_authenticated_route_refuses_a_request_without_a_bearer_token() {
     }
 }
 
+/// How often `name(` is called in `text`: `get(` counts, `budget(` does not.
+fn calls(text: &str, name: &str) -> usize {
+    text.match_indices(&format!("{name}("))
+        .filter(|(at, _)| !text[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        .count()
+}
+
 /// A route added to `router()` must be added to the list above (or to
 /// `PUBLIC_HANDLERS`, if it is open on purpose), or this fails.
 ///
@@ -310,14 +323,52 @@ async fn every_authenticated_route_refuses_a_request_without_a_bearer_token() {
 fn every_route_in_the_router_is_covered() {
     let source = include_str!("lib.rs");
     let start = source.find("pub fn router(").expect("router() exists");
-    let end = source.find(".with_state(state)").expect("router() ends");
-    let handlers: usize = ["get(", "post(", "put(", "delete("]
+    let end = start + source[start..].find("\n}\n").expect("router() ends");
+    let body = &source[start..end];
+
+    // The count below sees only these four methods, written in this function. Any
+    // other way of adding a route would be invisible to it, so each is refused until
+    // this test is taught to count it.
+    for unseen in [
+        "patch",
+        "head",
+        "options",
+        "trace",
+        "connect",
+        "any",
+        "on",
+        "nest",
+        "nest_service",
+        "merge",
+        "route_service",
+        "fallback",
+        "fallback_service",
+    ] {
+        assert_eq!(
+            calls(body, unseen),
+            0,
+            "router() calls {unseen}(, which this test cannot count",
+        );
+    }
+
+    let handlers: usize = ["get", "post", "put", "delete"]
         .iter()
-        .map(|method| source[start..end].matches(method).count())
+        .map(|method| calls(body, method))
         .sum();
+    let listed = authenticated_requests();
     assert_eq!(
         handlers,
-        PUBLIC_HANDLERS + authenticated_requests().len(),
+        PUBLIC_HANDLERS + listed.len(),
         "router() has a route this file does not list",
     );
+
+    // A case listed twice would balance the count against a route left out.
+    let distinct: HashSet<(String, &str)> = listed
+        .iter()
+        .map(|(method, uri, _)| {
+            let path = uri.split('?').next().expect("split yields one item");
+            (method.to_string(), path)
+        })
+        .collect();
+    assert_eq!(distinct.len(), listed.len(), "a route is listed twice");
 }

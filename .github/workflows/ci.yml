@@ -36,10 +36,10 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
-  # Issue 317. Before this job no Rust test ran in CI. The reviewer service signs
-  # clinical rulings over bytes that the Python side (`drugref verify`) rebuilds, and
-  # the tests that reproduce the published signing vectors byte for byte live in these
-  # two crates. A change to the Rust payload could merge green and production would
+  # Issue 317. Before this job no Rust test ran in CI. A reviewer signs a clinical
+  # ruling over bytes these two crates build and the Python side (`drugref verify`)
+  # rebuilds, and the tests that reproduce the published signing vectors byte for byte
+  # live here. A change to the Rust payload could merge green and production would
   # then record signatures the verifier rejects; only the Python half was checked.
   #
   # NOT RUN HERE (issue 324): the tests marked #[ignore], which need a migrated
@@ -76,7 +76,8 @@ jobs:
 
       # --locked everywhere, for the reason `uv sync --locked` is used above: without
       # it cargo quietly re-resolves a stale Cargo.lock and tests other versions than
-      # the ones committed.
+      # the ones committed. It needs a committed Cargo.lock in EACH crate, the library
+      # crate included: with none, --locked fails rather than resolve one.
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
