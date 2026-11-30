@@ -1,9 +1,10 @@
 /** Typed WebView representation of the reviewer service's queue API contract. */
 
+import type { ClassLabEffectRecord } from "./classLabEffectTypes";
 import type { LabEffectRecord } from "./labEffectTypes";
 
 /** Stable kinds of unresolved clinical records exposed by the review service. */
-export type ReviewKind = "interaction_rule" | "condition_contradiction" | "lab_effect";
+export type ReviewKind = "interaction_rule" | "condition_contradiction" | "lab_effect" | "class_lab_effect";
 
 /** Identifier schemes admitted for citation-only working references. */
 export type EvidenceReferenceScheme = "DOI" | "PMID" | "PMCID" | "NCT" | "SPL" | "URL";
@@ -225,7 +226,7 @@ export interface ReviewDecisionRecord {
 }
 
 /** The record returned after a signature, whichever kind of ruling it covered. */
-export type SignedRevisionRecord = ReviewDecisionRecord | LabEffectRecord;
+export type SignedRevisionRecord = ReviewDecisionRecord | LabEffectRecord | ClassLabEffectRecord;
 
 /** One current public signing key enrolled to the authenticated reviewer. */
 export interface SigningKeySummary {

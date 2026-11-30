@@ -3,6 +3,7 @@
 
   import { onMount } from "svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
+  import { classKeyParts, loadClassRecord } from "./lib/classLabEffects";
   import { loadReviewDecision } from "./lib/decisions";
   import { loadLabEffectRecord } from "./lib/labEffects";
   import { workingRecordDate } from "./lib/presentation";
@@ -54,10 +55,13 @@
     recordLoading = true;
     errorMessage = "";
     try {
+      const { classUuid, analyteCode } = classKeyParts(item.targetKey);
       const loaded =
         item.kind === "lab_effect"
           ? await loadLabEffectRecord(item.targetKey)
-          : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
+          : item.kind === "class_lab_effect"
+            ? await loadClassRecord(classUuid, analyteCode)
+            : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
       // A slower load for an earlier click must not show its record under a newer selection.
       if (selected === item) record = loaded;
     } catch (error) {

@@ -6,6 +6,7 @@ import {
   markPreviewDecisionsObjected,
   previewPendingSignatures,
 } from "./decisions";
+import { CLASS_PREVIEW_MESSAGE } from "./classLabEffects";
 import {
   markPreviewLabEffectSigned,
   previewLabEffectPendingSignatures,
@@ -137,6 +138,8 @@ export async function prepareReviewSignature(
   query: ReviewSignatureQuery,
 ): Promise<ReviewSignaturePreview> {
   if (isTauri) return invoke<ReviewSignaturePreview>("prepare_review_signature", { query });
+  // The browser preview has no class records, so it never lists a class ruling to sign.
+  if (query.kind === "class_lab_effect") throw new Error(CLASS_PREVIEW_MESSAGE);
   const signedAt = new Date().toISOString();
   const fields =
     query.kind === "lab_effect"
@@ -160,6 +163,7 @@ const PREVIEW_CONTEXTS: Readonly<Record<ReviewSignatureQuery["kind"], string>> =
   interaction_rule: "curated_interaction/v1",
   condition_contradiction: "curated_condition/v1",
   lab_effect: "curated_lab_effect/v1",
+  class_lab_effect: "curated_lab_effect/v1",
 };
 
 /** Representative complete canonical fields used only for visual workflow testing. */

@@ -26,14 +26,15 @@
     LabEffectRecord,
     LabEffectRuling,
   } from "./lib/labEffectTypes";
-  import type { ReviewQueueItem, SignedRevisionRecord } from "./lib/types";
+  import type { ReviewRecordQuery, SignedRevisionRecord } from "./lib/types";
 
   let {
     item,
     reviewerName,
     onRecorded,
   }: {
-    item: ReviewQueueItem;
+    /** The pair to show: a queue item, or a class member's `LABEFFECT:` key from the class screen. */
+    item: ReviewRecordQuery;
     /** The signed-in reviewer's full name (what the service stores as `reviewed_by`). */
     reviewerName: string;
     onRecorded: (targetKey: string) => void;
@@ -124,7 +125,7 @@
 
   /** Replace the record after a verified signature; a reply of another kind cannot be shown, so reload. */
   function signed(updated: SignedRevisionRecord): void {
-    if ("rulings" in updated) record = updated;
+    if ("openReadings" in updated) record = updated;
     else void refresh();
   }
 
@@ -213,6 +214,21 @@
       <p class="record-empty">No ruling has been recorded for this pair yet; every reading above is unconfirmed.</p>
     {/each}
   </div>
+
+  {#if record.classRulings.length}
+    <!-- #311: class rulings reach this drug read-only; they are ruled on (and withdrawn) on the Class rulings screen. -->
+    <div class="section-heading"><div><p class="section-label">Class rulings</p><h3>From a class ruling</h3></div><span>{record.classRulings.length}</span></div>
+    <div class="decision-history">
+      {#each record.classRulings as ruling (ruling.revisionId)}
+        <article class="decision-revision">
+          <div><strong>holds · {label(ruling.role)} · {label(ruling.direction)}</strong><span>{ruling.carvedOut ? "Carved out" : "Reaches this drug"} · #{ruling.revisionId}</span></div>
+          <small><b>Class</b> {ruling.className} ({ruling.classSource})</small>
+          <small>{coMedicationText(ruling.coMedication, ruling.coMedicationName)}</small>
+          {#if ruling.carvedOut}<small>Carved out: this drug's own "does not hold" on the same direction, role and co-medication keeps the class ruling off it.</small>{/if}
+        </article>
+      {/each}
+    </div>
+  {/if}
 
   {#if grouped.other.length}
     <div class="section-heading"><div><p class="section-label">Other label occurrences</p><h3>Already answered, or read as not an effect</h3></div><span>{grouped.other.length}</span></div>
