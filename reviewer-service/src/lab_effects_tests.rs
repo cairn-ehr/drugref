@@ -338,6 +338,14 @@ async fn live_withdrawing_a_drug_ruling_reopens_its_readings() {
 
     input.verdict = LabEffectVerdict::Withdrawn;
     input.expected_revision_id = Some(ruled_id);
+    // db/097: a withdrawal states nothing, so the database refuses an onset on it even
+    // from a caller that skipped the request's `validate()`.
+    input.onset_min_days = Some(1);
+    let error = create(&pool, &input, "tester")
+        .await
+        .expect_err("onset on a withdrawal");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    input.onset_min_days = None;
     let record = create(&pool, &input, "tester").await.expect("withdraw");
     assert_eq!(record.open_readings.len(), 3, "all three are open again");
     assert_eq!(record.rulings.len(), 2);
@@ -356,11 +364,25 @@ async fn live_withdrawing_a_drug_ruling_reopens_its_readings() {
         .expect("the withdrawal is pending a signature");
     assert_eq!(item.decision, "withdrawn · more_dangerous · high");
 
+    // A withdrawn key has nothing left to take back: a second withdrawal (here by
+    // another reviewer, so it is not the idempotent repeat) writes no row to sign.
+    input.expected_revision_id = Some(withdrawal.revision_id);
+    let error = create(&pool, &input, "another reviewer")
+        .await
+        .expect_err("already withdrawn");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    let unchanged = load(&pool, &seed.target_key).await.expect("record");
+    assert_eq!(unchanged.rulings.len(), 2);
+
     // The key can be ruled on again: the new ruling supersedes the withdrawal.
     input.verdict = LabEffectVerdict::Holds;
-    input.expected_revision_id = Some(withdrawal.revision_id);
     let again = create(&pool, &input, "tester").await.expect("rule again");
     assert_eq!(again.open_readings.len(), 1);
+    assert_eq!(again.rulings.len(), 3);
+    assert_eq!(
+        again.rulings[1].superseded_by,
+        Some(again.rulings[2].revision_id)
+    );
 }
 
 /// A withdrawal aimed at a key no ruling is live on (a slip in the direction) writes

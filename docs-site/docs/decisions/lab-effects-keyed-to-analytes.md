@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Last reviewed:** 2026-12-01 (a drug ruling can be withdrawn too, #302)
-**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/096`, `drugref ingest spl-lab`, `drugref audit lab-effects`
+**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/097`, `drugref ingest spl-lab`, `drugref audit lab-effects`
 **Full derivation:** the [lab-effects design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-27-drugref-lab-effects-design.md)
 
 ## Context
@@ -52,7 +52,7 @@ Only a curator's "does not hold" for all four roles, with no co-medication, read
 "cannot be established" outranks a class-level "does not hold"; "a label was read and said nothing" and "no label
 was read" are both unavailable context, never reassurance.
 
-**7. A ruling can be withdrawn, on a class or on a drug** (owner, 2026-11-30 and 2026-12-01; `db/095`, `db/096`).
+**7. A ruling can be withdrawn, on a class or on a drug** (owner, 2026-11-30 and 2026-12-01; `db/095`–`db/097`).
 Superseding a row alone can never take a ruling back, so a `withdrawn` verdict does: it is the live row on its key
 and it states nothing. No view reads it. A withdrawn class ruling leaves members without the class-confirmed
 effect, with no "no effect", and with their own rulings and label readings. A withdrawn drug ruling answers none of
@@ -60,9 +60,12 @@ that drug's label readings, so the ones the ruling had answered are listed again
 carves the drug out of no class ruling and counts for no coverage state. It is how a ruling filed under the wrong
 role or direction is corrected, which will happen once several clinicians rule: before `db/096` the wrong key could
 only be revised to "does not hold" or "cannot be established", a clinical statement nobody meant. A withdrawal must
-name the ruling it takes back, so a slip in the key cannot write one where nothing stands. From the reviewer app a
-class ruling is only "holds" or `withdrawn`: a class "does not hold" would give every member with no statement of
-its own "no effect", so a "no" stays drug by drug until a preview naming those members exists (#321).
+name the ruling it takes back, so a slip in the key cannot write one where nothing stands; it carries no onset and
+no method, and a key already withdrawn cannot be withdrawn again. Taking a drug's own ruling back leaves any class
+ruling on the same direction, role and co-medication reaching that drug, so the reviewer app names that class
+before the withdrawal is recorded. From the reviewer app a class ruling is only "holds" or `withdrawn`: a class
+"does not hold" would give every member with no statement of its own "no effect", so a "no" stays drug by drug
+until a preview naming those members exists (#321).
 
 **8. Only prescription labels are read, and a combination product's label is attributed to no drug** (#294 step
 3, awaiting owner confirmation). OTC labels are skipped and counted: their "warnings" are consumer advice. A label

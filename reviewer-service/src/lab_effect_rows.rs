@@ -207,6 +207,23 @@ pub(crate) async fn live_ruling(
     .await?)
 }
 
+/// Refuse a withdrawal on a key with no ruling to take back: nothing is live on it, or
+/// the live row is itself a withdrawal. Either would be a stray row to sign. The Python
+/// writer refuses the same; unlike it, an identical repeat is refused here too (no
+/// caller of the service re-runs a curation file).
+pub(crate) fn refuse_empty_withdrawal(
+    live: Option<&LiveRow>,
+    verdict: LabEffectVerdict,
+) -> Result<(), AppError> {
+    let withdrawn = LabEffectVerdict::Withdrawn;
+    if verdict == withdrawn && live.is_none_or(|l| l.verdict == withdrawn.as_str()) {
+        return Err(AppError::bad_request(
+            "nothing to withdraw: no ruling stands on this direction, role and co-medication",
+        ));
+    }
+    Ok(())
+}
+
 /// Point the old live row at its replacement. A 409 (`STALE`) when it is no longer
 /// live: someone else (e.g. the Python CLI) superseded it first.
 pub(crate) async fn supersede(

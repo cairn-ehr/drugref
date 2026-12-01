@@ -16,7 +16,7 @@
     rulingGroups,
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
-  import { readingKey, rulingOutcome, type RulingOutcome } from "./lib/labEffectOutcome";
+  import { classesRulingOnKey, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
   import { signatureStatusLabel, workingRecordDate } from "./lib/presentation";
   import type {
     CoMedication,
@@ -45,7 +45,7 @@
   let outcome = $state<RulingOutcome | null>(null);
   let warning = $state("");
   let form = $state<RulingForm | null>(null);
-  /** Where the open form sits: a reading's `readingKey`, or `ruling:<id>` for a revision. */
+  /** Where the open form sits: a reading's `readingKey`, or `ruling:<id>` for a revision or a withdrawal. */
   let formReading = $state("");
   /** The live ruling the open form takes back (db/096); null when it rules or revises. */
   let withdrawing = $state.raw<LabEffectRuling | null>(null);
@@ -151,6 +151,10 @@
   }
 </script>
 
+{#snippet reopenedList(readings: ClosedReading[])}
+  <ul>{#each readings as reopened (readingKey(reopened.reading))}<li>{label(reopened.reading.direction)} · {label(reopened.reading.roleRead)} · {coMedicationText(reopened.reading.coMedication, reopened.reading.coMedicationName)}{#if reopened.partly} (for {reopened.closedDirections.join(" and ")}){/if}</li>{/each}</ul>
+{/snippet}
+
 {#snippet quote(evidence: LabEffectEvidence, showReading: boolean)}
   {@const parts = quoteParts(evidence)}
   <blockquote class="lab-quote" class:lab-quote--muted={evidence.roleRead === "not_an_effect"}>
@@ -169,15 +173,15 @@
     {#if outcome.unchangedRevisionId !== null}
       <p>No change: identical to revision #{outcome.unchangedRevisionId}. Nothing was written.</p>
     {:else if outcome.withdrawn}
-      <p>Withdrawal recorded: no ruling stands on that direction, role and co-medication.{outcome.reopened.length === 0 ? " It reopened no reading." : " These readings are open again:"}</p>
-      {#if outcome.reopened.length}
-        <ul>{#each outcome.reopened as reopened (readingKey(reopened.reading))}<li>{label(reopened.reading.direction)} · {label(reopened.reading.roleRead)} · {coMedicationText(reopened.reading.coMedication, reopened.reading.coMedicationName)}{#if reopened.partly} (for {reopened.closedDirections.join(" and ")}){/if}</li>{/each}</ul>
-      {/if}
+      <p>Withdrawal recorded: this drug has no ruling of its own on that direction, role and co-medication.{outcome.reopened.length === 0 ? " It reopened no reading." : " These readings are open again:"}</p>
+      {#if outcome.reopened.length}{@render reopenedList(outcome.reopened)}{/if}
+      {#if outcome.statedByClasses.length}<p><strong>The effect is still stated for this drug: the class ruling on {outcome.statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it (see "From a class ruling" below).</strong></p>{/if}
     {:else}
       <p>Ruling recorded.{outcome.closed.length === 0 ? " It closed no reading the panel listed." : " This ruling closed:"}</p>
       {#if outcome.closed.length}
         <ul>{#each outcome.closed as closed (readingKey(closed.reading))}<li>{label(closed.reading.direction)} · {label(closed.reading.roleRead)} · {coMedicationText(closed.reading.coMedication, closed.reading.coMedicationName)}{#if closed.partly} (for {closed.closedDirections.join(" and ")} only){/if}</li>{/each}</ul>
       {/if}
+      {#if outcome.reopened.length}<p>It no longer answers these readings, which are open again:</p>{@render reopenedList(outcome.reopened)}{/if}
     {/if}
     <p>{outcome.stillOpen ? "This pair is still open: the readings below are what the database lists as unanswered." : "No open readings remain for this pair; it has left the review queue."}</p>
   </div>
@@ -215,7 +219,7 @@
           <small>{coMedicationText(ruling.coMedication, ruling.coMedicationName)}</small>
           {#if ruling.onsetMinDays !== null || ruling.onsetMaxDays !== null}<small><b>Onset</b> {onsetLabel(ruling.onsetMinDays, ruling.onsetMaxDays)}</small>{/if}
           {#if ruling.method}<small><b>Assay method</b> {ruling.method}</small>{/if}
-          {#if ruling.verdict === "withdrawn" && ruling.supersededBy === null}<small>Taken back: no ruling stands on this direction, role and co-medication. This is not "no effect".</small>{/if}
+          {#if ruling.verdict === "withdrawn" && ruling.supersededBy === null}{@const classes = classesRulingOnKey(record, ruling)}<small>Taken back: this drug has no ruling of its own on this direction, role and co-medication. This is not "no effect". {#if classes.length}The class ruling on {classes.join(", ")} states the effect for it (see "From a class ruling" below).{/if}</small>{/if}
           <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
           {#if ruling.supersededBy === null}
             {#if form && formRecord && formReading === `ruling:${ruling.revisionId}`}

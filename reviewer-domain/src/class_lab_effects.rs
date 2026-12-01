@@ -177,7 +177,7 @@ pub struct ClassMemberEvidence {
     pub state: MemberState,
     /// Its label readings.
     pub readings: Vec<MemberReading>,
-    /// Its own live rulings.
+    /// Its own live rulings (a withdrawn one states nothing and is left out).
     pub own_rulings: Vec<MemberRuling>,
     /// Other classes' rulings that reach it.
     pub other_class_rulings: Vec<ReachingClassRuling>,

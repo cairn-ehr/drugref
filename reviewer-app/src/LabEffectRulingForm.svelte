@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
    * One lab-effect ruling form: edit every field, preview the exact row, then record it.
+   * In withdraw mode (`withdrawing`) the fields are locked and only show the ruling taken back.
    * `record` is the snapshot taken when the form opened (frozen by the panel), so a reload
    * of the panel never changes which revision this form claims to supersede.
    */
@@ -20,6 +21,7 @@
     withdrawRequest,
     type LabEffectRulingForm,
   } from "./lib/labEffects";
+  import { classesRulingOnKey } from "./lib/labEffectOutcome";
   import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
 
   /** Words the service's 409 uses when another revision landed on this natural key first. */
@@ -63,6 +65,8 @@
     withdrawing ? withdrawRequest(withdrawing, record.targetKey) : formToRequest(form, record.targetKey, expectedRevisionId),
   );
   let onsetHint = $derived(withdrawing ? null : onsetProblem(form));
+  /** Classes whose ruling will state the effect for this drug once its own is taken back. */
+  let statedByClasses = $derived(withdrawing ? classesRulingOnKey(record, withdrawing) : []);
   /** A withdrawal has nothing to edit: the fields only show the ruling being taken back. */
   let locked = $derived(previewing || saving || withdrawing !== null);
   let repeatsLive = $derived(
@@ -85,7 +89,7 @@
     if (choice) form.coMedication = choice.value;
   }
 
-  /** Move a complete draft into the preview step; the fields lock until "Keep editing". */
+  /** Move a complete draft into the preview step; the fields lock until "Keep editing" ("Back" for a withdrawal, whose fields stay locked). */
   function preview(event: SubmitEvent): void {
     event.preventDefault();
     if (request) previewing = true;
@@ -149,7 +153,8 @@
     <small><b>Reviewed against</b> {record.nextReviewedAgainst ?? "the live ruling's release (this pair has no label readings left)"}</small>
     <small><b>Question</b> {record.questionUuid}</small>
     {#if withdrawing}
-    <p>This takes back revision #{withdrawing.revisionId}. Afterwards nothing is stated on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
+    <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
+    {#if statedByClasses.length}<p><strong class="lab-preview-line">The effect will still be stated for this drug: the class ruling on {statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it once this ruling is taken back.</strong></p>{/if}
     <p><strong class="lab-preview-line">Consumers stop reading the ruling as soon as you submit; the withdrawal is signed afterwards.</strong></p>
     {:else}
     <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This is identical to revision #${expectedRevisionId}, so recording it writes nothing new.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>

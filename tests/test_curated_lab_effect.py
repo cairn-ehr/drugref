@@ -303,6 +303,40 @@ def test_withdrawing_a_key_with_no_live_ruling_is_refused(world):
     assert _live(conn, p) == [(held, None)]
 
 
+@pytest.mark.parametrize("subject", ["moiety", "class"])
+def test_withdrawing_a_withdrawn_key_is_refused(world, subject):
+    """A withdrawn key has no ruling to take back. Re-running the same curation file
+    is still a no-op, but another reviewer's withdrawal on top would be one more
+    stray row to sign."""
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
+    kw = ({"subject_moiety_uuid": a} if subject == "moiety"
+          else {"subject_class_uuid": p})
+    _rule(conn, **kw)
+    gone, _ = _rule(conn, verdict="withdrawn", **kw)
+    assert _rule(conn, verdict="withdrawn", **kw) == (gone, False)
+    with pytest.raises(ValueError, match="nothing to withdraw"):
+        curation_lab_effect.record_lab_effect_ruling(
+            conn, analyte_code="potassium", direction="high", role="causes",
+            verdict="withdrawn", reviewed_by="Dr Y", reviewed_against="label 2026",
+            **kw)
+    assert _live(conn, a if subject == "moiety" else p)[-1] == (gone, None)
+
+
+@pytest.mark.parametrize("detail", [
+    {"onset_min_days": 3}, {"onset_max_days": 3},
+    {"role": "interferes", "method": "immunoassay"}])
+def test_a_withdrawal_carries_no_onset_or_method(world, detail):
+    """db/097: a withdrawal states nothing, so the database refuses one that carries
+    an onset or a method, whichever writer sends it."""
+    conn, _r, a, _p = world
+    role = detail.get("role", "causes")
+    _rule(conn, subject_moiety_uuid=a, role=role)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _rule(conn, subject_moiety_uuid=a, verdict="withdrawn",
+              **{"role": role, **detail})
+
+
 def test_a_str_question_uuid_is_the_same_ruling(world):
     """#302 item 5: the idempotence check compared the caller's value with the stored
     UUID, so a `str` question id never matched and every re-run wrote a new row."""

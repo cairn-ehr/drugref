@@ -327,6 +327,12 @@ export async function createLabEffectRuling(
     supersededBy: null,
     signatureStatus: "unsigned",
   });
+  // Preview stand-in for db/092 rule 3: only the drug's own `does_not_hold` on a class ruling's key carves it out.
+  record.classRulings = record.classRulings.map((ruling) =>
+    ruling.direction === input.direction && ruling.role === input.role && sameCoMedication(ruling.coMedication, input.coMedication)
+      ? { ...ruling, carvedOut: input.verdict === "does_not_hold" }
+      : ruling,
+  );
   // Preview stand-in, not db/092: drop only the reading whose own key equals the ruling's key.
   // A withdrawal answers nothing; the preview keeps no closed readings, so it reopens none.
   if (input.verdict === "withdrawn") return structuredClone(record);
@@ -467,7 +473,10 @@ const previewRecords = new Map<string, LabEffectRecord>([
         previewEvidence("Concomitant use with ACE inhibitors increases the risk of hyperkalemia.", "hyperkalemia", { section: "drug_interactions", roleRead: "causes", roleRule: "causes.risk_increase", direction: "high", coMedication: PREVIEW_ACE_CLASS }),
       ],
       evidenceTruncated: false,
-      classRulings: [],
+      // Seed data: ruling #2 below carves spironolactone out of this class ruling, so withdrawing #2 shows the class reaching it again.
+      classRulings: [
+        { revisionId: 90, classUuid: "c1a55e00-0000-5000-8000-000000000090", className: "Diuretics (preview class)", classSource: "MED-RT", direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, carvedOut: true },
+      ],
       rulings: [
         { revisionId: 1, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "cannot_establish", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Rowan Ellis", reviewedAgainst: "openFDA SPL 2026-08-01 (preview)", reviewedAt: "2026-11-20T10:02:00Z", supersededBy: 2, signatureStatus: "signed" },
         { revisionId: 2, direction: "low", role: "causes", coMedication: { kind: "none" }, coMedicationName: null, verdict: "does_not_hold", onsetMinDays: null, onsetMaxDays: null, method: null, reviewedBy: "Dr Maya Chen", reviewedAgainst: "openFDA SPL 2026-09-15 (preview)", reviewedAt: "2026-11-27T15:40:00Z", supersededBy: null, signatureStatus: "unsigned" },

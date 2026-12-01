@@ -199,6 +199,15 @@ async fn live_class_withdraw_then_reassert() {
         .await
         .expect("holds");
     let withdrawn = withdraw(&pool, seed.class_uuid, live(&first).revision_id).await;
+    // A withdrawn key has nothing left to take back: no second withdrawal to sign.
+    let mut twice = holds(&pool, seed.class_uuid).await;
+    twice.verdict = LabEffectVerdict::Withdrawn;
+    twice.expected_revision_id = Some(live(&withdrawn).revision_id);
+    twice.expected_reach_digest = None;
+    let error = create_class(&pool, &twice, "another reviewer")
+        .await
+        .expect_err("already withdrawn");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     let mut again = holds(&pool, seed.class_uuid).await;
     again.expected_revision_id = Some(live(&withdrawn).revision_id);
     let record = create_class(&pool, &again, "tester")

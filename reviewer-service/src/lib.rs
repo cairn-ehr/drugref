@@ -406,7 +406,8 @@ async fn lab_effect_record(
     ))
 }
 
-/// Append (or revise) one authenticated lab-effect ruling and return the refreshed record.
+/// Append (or revise or withdraw) one authenticated lab-effect ruling and return the
+/// refreshed record.
 async fn create_lab_effect_ruling(
     State(state): State<AppState>,
     headers: HeaderMap,

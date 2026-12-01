@@ -18,7 +18,10 @@ use crate::{
     authenticate_headers,
     class_lab_effects::{digest_of, load_class_in, members_of},
     decision_targets::lock_target,
-    lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
+    lab_effect_rows::{
+        insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
+        RulingValues, STALE,
+    },
     lab_effects::label_release_of,
     AppError, AppState,
 };
@@ -73,6 +76,7 @@ pub async fn create_class(
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
         return Err(AppError::conflict(STALE));
     }
+    refuse_empty_withdrawal(live.as_ref(), input.verdict)?;
     // 4. The releases behind the members' readings; failing that, the live row's.
     let reviewed_against =
         match label_release_of(&mut transaction, &members, &target.analyte_code).await? {

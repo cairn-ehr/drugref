@@ -125,6 +125,23 @@ fn drug_withdrawal_needs_the_revision_and_carries_no_detail() {
     assert_eq!(error.0, "a withdrawal carries no onset or method");
 }
 
+/// Each detail field alone makes a withdrawal invalid, a blank method included: the
+/// check runs before `method` is trimmed, so a withdrawal is refused, not normalised.
+#[test]
+fn a_withdrawal_refuses_each_detail_field() {
+    let detail = "a withdrawal carries no onset or method";
+    for (min, max, method) in [
+        (Some(1), None, None),
+        (None, Some(1), None),
+        (None, None, Some("immunoassay".to_string())),
+        (None, None, Some("  ".to_string())),
+    ] {
+        let error = check_withdrawal(Some(7), min, max, &method).expect_err("detail");
+        assert_eq!(error.0, detail);
+    }
+    assert!(check_withdrawal(Some(7), None, None, &None).is_ok());
+}
+
 /// JSON from before `classRulings` existed still parses.
 #[test]
 fn lab_effect_record_without_class_rulings_still_parses() {

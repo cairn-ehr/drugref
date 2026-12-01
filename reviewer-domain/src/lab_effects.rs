@@ -206,7 +206,8 @@ pub struct CreateLabEffectRulingRequest {
     pub onset_max_days: Option<i32>,
     /// Assay method affected; only meaningful for `interferes`.
     pub method: Option<String>,
-    /// Revision the reviewer saw as current, for optimistic concurrency.
+    /// Revision the reviewer saw as current, for optimistic concurrency; required to
+    /// withdraw.
     pub expected_revision_id: Option<i64>,
 }
 

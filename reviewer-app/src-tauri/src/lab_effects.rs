@@ -46,7 +46,7 @@ pub async fn load_lab_effect_record(
     get_json(&client, RECORD_PATH, &LabEffectRecordQuery { target_key }).await
 }
 
-/// Append (or revise) one lab-effect ruling as the signed-in reviewer.
+/// Append (or revise or withdraw) one lab-effect ruling as the signed-in reviewer.
 #[tauri::command]
 pub async fn create_lab_effect_ruling(
     input: CreateLabEffectRulingRequest,

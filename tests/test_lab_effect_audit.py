@@ -98,7 +98,7 @@ def test_a_withdrawn_class_ruling_conflicts_with_nothing(world):
     assert lab_effect_audit.direction_conflicts(conn) == []
 
 
-def test_a_withdrawn_drug_no_conflicts_with_nothing(world):
+def test_a_withdrawn_drug_ruling_conflicts_with_nothing(world):
     """db/096: taking the drug's own "no" back is one way to settle a conflict."""
     conn, _r, a, p = world
     _rule(conn, subject_class_uuid=p, direction="unspecified")

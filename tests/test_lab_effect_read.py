@@ -334,17 +334,33 @@ def test_a_withdrawn_drug_ruling_answers_no_reading(world, verdict):
         "WHERE moiety_uuid = %s", (a,)).fetchall() == [("potassium",)]
 
 
-def test_a_withdrawn_drug_ruling_is_no_carve_out(world):
-    """The member's own "no" kept the class ruling off it; taken back, the class
-    ruling reaches the member again."""
+@pytest.mark.parametrize("own", ["does_not_hold", "holds"])
+def test_a_withdrawn_drug_ruling_is_no_carve_out(world, own):
+    """The member's own ruling on the class key kept the class row off it (a "no"
+    carves it out; a `holds` is listed as the drug's own row instead). Taken back,
+    the class ruling reaches the member again."""
     conn, r, _run, a = world
     p = w.klass(conn, r, "ClassP")
     w.member(conn, r, a, p)
     _rule(conn, subject_class_uuid=p)
-    _rule(conn, subject_moiety_uuid=a, verdict="does_not_hold")
-    assert _rows(conn, a, "reached_via_class_uuid") == []
+    _rule(conn, subject_moiety_uuid=a, verdict=own)
+    assert (p,) not in _rows(conn, a, "reached_via_class_uuid")
     _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
     assert _rows(conn, a, "reached_via_class_uuid") == [(p,)]
+
+
+def test_a_withdrawn_ruling_reopens_only_its_half_of_an_unspecified_reading(world):
+    """A withdrawn `high` beside a live `low`: the unread reading is open again for
+    high only (rule 1 drops the withdrawn row before it compares directions)."""
+    conn, _r, run, a = world
+    lw.reading(conn, run, "k1", "inr_increased", direction_read="unspecified")
+    _rule(conn, subject_moiety_uuid=a, analyte_code="inr")
+    _rule(conn, subject_moiety_uuid=a, analyte_code="inr", direction="low")
+    assert _rows(conn, a, "query_direction, basis") == [
+        ("high", "curated"), ("low", "curated")]
+    _rule(conn, subject_moiety_uuid=a, analyte_code="inr", verdict="withdrawn")
+    assert _rows(conn, a, "query_direction, basis") == [
+        ("high", "label"), ("low", "curated")]
 
 
 def test_two_class_rulings_reaching_one_drug_are_two_rows(world):

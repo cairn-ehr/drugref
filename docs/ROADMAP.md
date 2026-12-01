@@ -1573,13 +1573,15 @@ lists lab-effect rulings that contradict each other across directions, and two c
 are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI) and #326 item 2 (the handlers'
 `.validate()` calls); #302's last item was built the same day (next entry). PROJECT-NOTES § "Debt round 2".
 
-### A drug lab-effect ruling can be withdrawn (#302 item 1) ✅ DONE (2026-12-01) — `db/096`
+### A drug lab-effect ruling can be withdrawn (#302 item 1) ✅ DONE (2026-12-01) — `db/096`, `db/097`
 Owner ruling: mis-keyed rulings will happen once several clinicians rule, so a drug ruling is taken back with
 `withdrawn`, as a class ruling is. A withdrawn drug ruling states nothing: the label readings it had answered are
 listed again and return to the worklist, it carves the drug out of no class ruling, and it counts for no coverage
 state. `db/096` widens the CHECK and makes `db/092` rule 1 skip a withdrawn row in one migration; the reviewer app
-has "Withdraw this ruling" on each live drug ruling. **#302 is closed.** PROJECT-NOTES § "A drug lab-effect ruling
-can be withdrawn".
+has "Withdraw this ruling" on each live drug ruling. The final check added `db/097` (a withdrawal carries no onset
+or method), refused a second withdrawal on a withdrawn key, and made the app name a class ruling that still states
+the effect for the drug. **#302 is closed.** **Left:** #329 (pin that every reader of live moiety rulings names its
+verdicts). PROJECT-NOTES § "A drug lab-effect ruling can be withdrawn".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

@@ -14,13 +14,14 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-01): a drug lab-effect ruling can be WITHDRAWN (PROJECT-NOTES § "A drug lab-effect ruling can
-be withdrawn"); schema ends at `db/096`; #302 closed.** Owner ruling (c): a withdrawn drug ruling states nothing and
-its label readings go back on the worklist. The app has "Withdraw this ruling" on each live drug ruling. The suite
-total lives **only** in PROJECT-NOTES § "How to run / test" (pytest checks). **A new reader of live moiety rulings
-must name the verdicts it wants**, or a withdrawn row hides label statements.
+be withdrawn"); schema ends at `db/097`; #302 closed.** Owner ruling 2026-12-01: a withdrawn drug ruling states
+nothing and its label readings go back on the worklist. The app has "Withdraw this ruling" on each live drug ruling
+and says when a class ruling still states the effect. The suite total lives **only** in PROJECT-NOTES § "How to run
+/ test" (pytest checks). **A new reader of live moiety rulings must name the verdicts it wants**, or a withdrawn row
+hides label statements (pin asked for in **#329**).
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
-takes effect when SAVED, not signed. **Live Rust tests need `db/096`** (`reviewer-service/README.md`; CI runs them).
+takes effect when SAVED, not signed. **Live Rust tests need `db/097`** (`reviewer-service/README.md`; CI runs them).
 **Not done:** biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
