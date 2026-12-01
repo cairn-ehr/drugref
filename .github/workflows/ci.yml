@@ -42,11 +42,31 @@ jobs:
   # live here. A change to the Rust payload could merge green and production would
   # then record signatures the verifier rejects; only the Python half was checked.
   #
-  # NOT RUN HERE (issue 324): the tests marked #[ignore], which need a migrated
-  # PostgreSQL database, and reviewer-app/src-tauri, which needs the Tauri system
-  # libraries and a built frontend. `cargo test` reports the ignored count.
+  # The tests marked #[ignore] are the LIVE ones: they need a migrated PostgreSQL
+  # database, so they run in their own steps at the end, for reviewer-service only
+  # (issue 324 part 1; reviewer-domain has none). They include the only test of which
+  # session tokens are accepted (router_session_tests.rs).
+  #
+  # NOT RUN HERE (issue 324 part 2): reviewer-app/src-tauri, which needs the Tauri
+  # system libraries and a built frontend.
   rust:
     runs-on: ubuntu-latest
+
+    # For the live tests. A service cannot be started for one matrix entry only, so
+    # reviewer-domain gets an idle one too.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: drugref_review_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
 
     strategy:
       # Report both crates even when one fails: they are separate packages.
@@ -83,6 +103,29 @@ jobs:
 
       - name: Tests
         run: cargo test --locked
+
+      - name: Install uv (to migrate the live-test database)
+        if: matrix.crate == 'reviewer-service'
+        uses: astral-sh/setup-uv@v5
+
+      # The database starts empty and gets every db/*.sql, the same way production
+      # does. The live tests seed their own rows; they need no ingested data.
+      - name: Migrate the live-test database
+        if: matrix.crate == 'reviewer-service'
+        working-directory: .
+        run: |
+          uv sync --locked
+          uv run drugref --log-level warning --dsn "host=localhost port=5432 dbname=drugref_review_test user=postgres password=postgres" migrate
+
+      # These cannot pass vacuously by skipping: each live test panics when
+      # DRUGREF_REVIEW_TEST_DATABASE_URL is unset or the database is unreachable.
+      # --test-threads=1 is the README's safe default (the account tests share a lock,
+      # and the queue tests read one snapshot, so parallel runs pass too).
+      - name: Live tests (#[ignore])
+        if: matrix.crate == 'reviewer-service'
+        env:
+          DRUGREF_REVIEW_TEST_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/drugref_review_test"
+        run: cargo test --locked -- --ignored --test-threads=1
 
   pytest:
     runs-on: ubuntu-latest

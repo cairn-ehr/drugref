@@ -7261,7 +7261,8 @@ graded_pair_departure_ack`) or the reviewer GUI (*Departed grades* → *Unsigned
   **Live-test trap:** a class with no members left records `reviewed_against` from the source's latest FINISHED run
   (db/087, LG004), which a scratch database lacks; the batch test keeps a keeper member in the class.
   **Pre-existing flake** [#297](https://github.com/cairn-ehr/drugref/issues/297): the live queue test races the other
-  live tests (counts off by 1–3); it fails at the PR head too and passes alone.
+  live tests (counts off by 1–3); it fails at the PR head too and passes alone. **Fixed by PR #316** (one
+  `REPEATABLE READ` snapshot for the page and its counts); confirmed and closed in § "Debt round 2".
 - **Second review (PR #296, finalcheck):** the registry reads a copied, altered or replay-drifted ack as `signed`
   (it never checks the mathematics), and acks are not in a release, so nothing routinely verified them.
   `graded_pairs.ack_signature_statuses` now runs `signatures.verify_target` over every registry-`signed` ack and,
@@ -7369,8 +7370,10 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
   `tests/test_question_delete_guard.py` now derives the list from the catalog.
 - **Deferred minors from that review are #302** (no withdraw path for a mis-keyed ruling; cross-direction
   conflicts unsurfaced; no quote column yet; double rows under overlapping class rulings; typed idempotence;
-  `citation_audit._TABLES`). **The last two were fixed on 2026-12-01** (§ "Debt round: Rust in CI, router
-  authentication, two #302 items"); the first four are still open there.
+  `citation_audit._TABLES`). The last two were fixed on 2026-12-01 (§ "Debt round: Rust in CI, router
+  authentication, two #302 items"); the quote column came with `db/094`; the conflicts are reported and the
+  double rows pinned since § "Debt round 2". **Only the first is open, and only for a DRUG ruling** (a class
+  ruling has `withdrawn`, `db/095`): an owner call, stated in HANDOVER.
 - **Finalcheck (2026-11-28, +31 tests):** the §13 rulings, the coverage order, the reach refusal and replay checks
   above, `via_pathway` as `bool_and`, and the gaps the review found untested: the single-live guard fired by hand
   (`SET CONSTRAINTS ALL IMMEDIATE`; the `conn` fixture never commits), supersession and direction isolation in
@@ -7625,10 +7628,10 @@ Four small items that needed no owner ruling. No schema change, no ingest, no fi
   for that version): clippy runs with `-D warnings`, and a floating `stable` would turn an unrelated PR red on
   the day a new Rust adds a lint. Raise the pin on purpose, in a PR that fixes what the new lints find.
   **`reviewer-domain/Cargo.lock` is committed now** (it was git-ignored as a library crate's lock): `--locked`
-  fails when a crate has no lock file, and that was the job's first red run. **Not in CI (#324):** the
-  `#[ignore]` live tests (they need a migrated database, and #297's race first) and `reviewer-app/src-tauri`
-  (needs the Tauri system libraries and a built frontend). No build cache: a cold build of both crates is a few
-  minutes.
+  fails when a crate has no lock file, and that was the job's first red run. **Not in CI (#324):**
+  `reviewer-app/src-tauri` (needs the Tauri system libraries and a built frontend). The `#[ignore]` live tests
+  were left out here too and run in CI since § "Debt round 2". No build cache: a cold build of both crates is a
+  few minutes.
 - **Every authenticated route is tested through the router (#319).** `reviewer-service/src/router_auth_tests.rs`
   sends one well-formed request per authenticated route (30 of them) through `router()` with no token, a
   non-bearer scheme and an empty bearer, and expects 401 each time. It needs no database: the pool is lazy and
@@ -7643,10 +7646,10 @@ Four small items that needed no owner ruling. No schema change, no ingest, no fi
   test fails**. That count sees only those four methods inside `router()`, so the test also refuses every other
   way of adding a route (`patch`, `any`, `on`, `.merge`, `.nest`, `.route_service`, `.fallback`, ...) until it is
   taught to count it, and refuses a case listed twice. `tower` (MIT, already in the tree through axum) is a new
-  dev-dependency, for `oneshot`. **Still untested (#326):** the session check itself (`store::authenticate`: an
-  expired or revoked session, an inactive reviewer; `require_admin`'s 403) and the `.validate()` call each
-  handler makes after authenticating. Both need a session, so a database. This also covers #293's router-auth
-  item except its unknown-token case, which is in #326.
+  dev-dependency, for `oneshot`. **Still untested (#326 item 2):** the `.validate()` call each handler makes
+  after authenticating. The session check itself (`store::authenticate`: an unknown token, an expired or
+  revoked session, an inactive reviewer; `require_admin`'s 403) needs a database and is tested since § "Debt
+  round 2", which also finishes #293's router-auth item.
 - **#302, typed idempotence.** `record_lab_effect_ruling` and `record_property_ruling` compare the caller's
   values with the live row to decide whether anything changed. The database returns `question_uuid` as a `UUID`,
   so a caller passing the same id as a `str` never matched and wrote a new row on every call (one more
@@ -7659,6 +7662,54 @@ Four small items that needed no owner ruling. No schema change, no ingest, no fi
   ruling can cite no question (the question asks about a drug), so the census keys on `subject_moiety_uuid`, not
   the generated `subject_uuid`; a test pins that. The census errors on a database older than `db/090` (no
   `curated_lab_effect` table), as it already did below `db/058`.
+
+## Debt round 2: live Rust tests in CI, the session check, #302's conflicts (#297, #324, #326, #302, 2026-12-01) — no migration, suite 4079 → 4094
+
+Items that needed no owner ruling. No schema change, no ingest, no figure moved.
+
+- **#297 was already fixed; confirmed and closed.** PR #316 (`cc0813a`) made both queue tests read the page and its
+  authoritative counts in one `REPEATABLE READ` snapshot, which is the issue's first fix option, but the issue stayed
+  open and HANDOVER still listed it as blocking #324. Checked on a database that already held earlier runs' rows, the
+  condition under which the issue reproduced 6 failures out of 6: six parallel `cargo test -- --ignored` runs, all
+  green.
+- **CI runs the live Rust tests (#324 part 1).** The `rust` job has a Postgres service and three more steps, for
+  `reviewer-service` only: install `uv`, `drugref migrate` into the empty service database, then
+  `cargo test --locked -- --ignored --test-threads=1`. They sit in the existing job, not a new one, so the crate is
+  built once and the toolchain pin is not restated. **The live tests need no ingested data**: all of them pass on an
+  empty database with every `db/*.sql` applied (checked locally before the job was written), because each seeds its
+  own rows. They cannot pass by skipping: a live test panics when `DRUGREF_REVIEW_TEST_DATABASE_URL` is unset or
+  unreachable. A service cannot be started for one matrix entry, so `reviewer-domain` gets an idle one. **Still not in
+  CI (#324 part 2):** `reviewer-app/src-tauri`.
+- **The session check is tested (#326 item 1; finishes #293 item 2).** `reviewer-service/src/router_session_tests.rs`
+  is one live test through `router()`: an unknown token, an expired session, a revoked session and an inactive
+  reviewer's session each get 401, and a reviewer's token on an administrator route gets 403. Each refusal is paired
+  with a control that is let in, so a 401 can only come from the one thing the case changes. Sessions are inserted
+  straight into `auth_session`, back-dated: the service can only issue a session that is live now. **Checked by
+  removing each guard in turn** (`s.expires_at > now()`, the revocation anti-join and `p.active` in
+  `store::authenticate`; `require_admin` in `list_users`): the test failed four times out of four, naming the case.
+  Before this, all four removals left every test green. **Still open (#326 item 2):** the `.validate()` call in each
+  handler.
+- **#302 item 2, cross-direction conflicts are reported.** `db/092`'s carve-out compares directions exactly, so a
+  class `holds ... unspecified` and a member's `does_not_hold ... high` (or the reverse, or a drug's own two rulings)
+  both stay live and the view still lists the drug under `high`. That errs toward showing more, so the view is
+  unchanged. `lab_effect_audit.direction_conflicts` lists every such pair, and **`drugref audit lab-effects`** prints
+  them (exit 0 none, 3 any). The query reads the `lab_effect` view itself joined to the drug's own live
+  `does_not_hold` rows, so it reports exactly "the view says yes where a ruling says no" and cannot drift from the
+  carve-out rule. `high` against `low` is not a conflict (two different questions), and the same direction is the
+  carve-out. Nothing runs this audit automatically, and the reviewer app does not show it.
+- **#302 item 4, two rows for one drug is intended and pinned.** Two class `holds` on the same key that both reach a
+  drug give two `lab_effect` rows, each with its own `curated_lab_effect_id`, onset, method and
+  `reached_via_class_uuid`. Merging them would drop one ruling's provenance. A consumer counting DRUGS counts
+  `DISTINCT subject_uuid` (`tests/test_lab_effect_read.py` pins the two rows; the living decision record says so). The
+  view's catalog comment was not changed: that needs a migration, and it already warns that one fact can have several
+  rows.
+- **#302 item 3 was already done** by `db/094` (`quote_text` and `quote_start` appended to
+  `lab_effect_label_evidence`).
+- **#302 item 1 is half done and half an owner call.** A class ruling can be withdrawn (`db/095`). A DRUG ruling
+  cannot (decision 7 of the living record), so a drug ruling filed under the wrong role or direction can only be
+  revised, on that wrong key, to `does_not_hold` or `cannot_establish`. Either is a clinical statement about a key the
+  curator never meant to rule on, and either keeps that key's label readings answered. The options and their effects
+  are in HANDOVER.
 
 ## The standing open-issue ledger
 
@@ -8003,11 +8054,12 @@ consumer side is ReportTriage#36.
 patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
 **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302**
-four of its six minors remain (items 5 and 6 fixed 2026-12-01) · from the PR #316 review: **#317** CI runs
-no Rust tests and **#319** no router-level authentication test, **both fixed 2026-12-01** (§ "Debt round: Rust in
-CI, router authentication, two #302 items"); what #317 left out is **#324** (the `#[ignore]` live tests and
-`reviewer-app/src-tauri` in CI), and what #319 left out is **#326** (no test of the session check
-`store::authenticate` or of the handlers' `.validate()` calls; both need a live session) · **#318** no
+one of its six minors remains, an owner call: how a mis-keyed DRUG ruling is taken back (§ "Debt round 2") ·
+from the PR #316 review: **#317** CI runs no Rust tests and **#319** no router-level authentication test, **both
+fixed 2026-12-01** (§ "Debt round: Rust in CI, router authentication, two #302 items"); what #317 left out is
+**#324**, of which `reviewer-app/src-tauri` in CI remains (the live tests run there since § "Debt round 2"), and
+what #319 left out is **#326**, of which the handlers' `.validate()` calls remain (the session check is tested
+since the same round) · **#297** (live queue test race) closed 2026-12-01: already fixed by PR #316 · **#318** no
 TypeScript test runner for the reviewer app's pure helpers · **#320** Tauri errors drop the HTTP status, so a
 409 is matched by message text · from the class-rulings round: **#321** a class `does_not_hold` from the GUI,
 with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings") · **#322** that
@@ -8091,7 +8143,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4079 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4094 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8481,9 +8533,10 @@ ran in CI and `ruff` was not even a project dependency.
   + the decision-audit surface (`db/080`–`db/082`, #258): `class_ruling_reach.py` (the reach snapshot writer,
   `audit_ruling`; `departed_reach` was deleted by #281), `archive.py` (the `DRUGREF_ARCHIVE` content-addressed
   store and its verifier), `release_archive.py` (`publish_archived`: build row, release record, curated export),
-  `release_state.py` (the `current_release` read and the release header line), `cli_audit.py` (`drugref audit
-  class-ruling|archive|replay|departures`; the last in `cli_departures.py`) and `release_replay.py` (`replay`,
-  `schedule`: rebuild a release into an empty database; its per-orchestrator `ADAPTERS` live in
+  `release_state.py` (the `current_release` read and the release header line), `cli_audit.py`
+  (`drugref audit class-ruling|archive|replay|departures|lab-effects`; `departures` in `cli_departures.py`, the
+  `lab-effects` query in `lab_effect_audit.py`) and `release_replay.py` (`replay`, `schedule`: rebuild a release
+  into an empty database; its per-orchestrator `ADAPTERS` live in
   `replay_adapters.py`, and its `_Loader` in `replay_loader.py`)
   + the ever-graded surface (`db/083`; `db/084` the per-key ruling refresh; `db/085` their comments; `db/086` the
   ledger lock, #287; `db/087` the departure / leaver / acknowledgement SQL functions, #283; `db/088` acks as a

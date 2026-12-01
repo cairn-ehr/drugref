@@ -44,6 +44,8 @@ mod queue_sql;
 mod records;
 #[cfg(test)]
 mod router_auth_tests;
+#[cfg(test)]
+mod router_session_tests;
 mod signing;
 mod signing_routes;
 mod store;

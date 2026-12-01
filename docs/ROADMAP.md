@@ -1512,14 +1512,13 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
 **Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #293 (class-grain
-live test; router auth tests done but for #326; its lib.rs item is done), #295 and #298 (the native and the service
-`signing.rs` sizes), #297 (the live queue test races the other live tests), #285 (policy writes and ingest finishes
-still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping and accumulation
-tables, once they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an
-archive, under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and
-#262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082` marks every snapshotted ruling) and #268
-(an unreadable archive file read "missing" on Python 3.14) fixed 2026-11-17. Production must be built from nothing with
-the archive set.
+live test; its router auth tests and its lib.rs item are done), #295 and #298 (the native and the service `signing.rs`
+sizes), #285 (policy writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275
+(the question bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only
+if archive disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores
+sources the release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`;
+`db/082` marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on Python 3.14) fixed
+2026-11-17. Production must be built from nothing with the archive set.
 
 ### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
@@ -1564,6 +1563,16 @@ makes an unchanged ruling look new, and the miscited-question census covers lab-
 **#324** (live `#[ignore]` tests and `reviewer-app/src-tauri` in CI) and **#326** (the session check and the
 handlers' validation, which need a live session to test). PROJECT-NOTES § "Debt round: Rust in CI, router
 authentication, two #302 items".
+
+### Debt round 2 (#297, #324 part 1, #326 item 1, more of #302) ✅ DONE (2026-12-01) — no migration
+CI now also runs the live (`#[ignore]`) tests of `reviewer-service`, against an empty database migrated in the job.
+#297, the race that was thought to block this, had been fixed by PR #316 and is closed. A live router test covers
+which session tokens are accepted (unknown, expired, revoked, inactive reviewer: 401; a reviewer on an
+administrator route: 403); removing any of those guards used to leave every test green. `drugref audit lab-effects`
+lists lab-effect rulings that contradict each other across directions, and two class rulings reaching one drug
+are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI), #326 item 2 (the handlers'
+`.validate()` calls), and #302's last item, an owner call on taking back a mis-keyed drug ruling. PROJECT-NOTES
+§ "Debt round 2".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

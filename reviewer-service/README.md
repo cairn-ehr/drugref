@@ -122,3 +122,12 @@ The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 runs alone too, for example `cargo test live_class_withdraw_then_reassert -- --ignored`.
 `--test-threads=1` is the safe default; the queue tests also pass in parallel because they
 read a page and its counts in one `REPEATABLE READ` snapshot.
+
+`live_only_a_live_session_of_an_active_reviewer_is_let_in`
+(`src/router_session_tests.rs`) is the only test of which session tokens the service
+accepts: unknown, expired, revoked and inactive-reviewer tokens get 401, and a reviewer
+on an administrator route gets 403.
+
+CI runs the whole ignored set on every pull request (the `rust` job in
+`.github/workflows/ci.yml`), against an empty database it migrates with
+`drugref migrate`. The live tests need no ingested data: each seeds its own rows.

@@ -16,9 +16,9 @@
 //! error here. The query strings are written by hand: a renamed query field shows up
 //! as this test failing with 400, not as a compile error.
 //!
-//! NOT COVERED HERE (#326): a token that is well-formed but unknown, expired or
-//! revoked, and the `.validate()` call each handler makes after authenticating. Both
-//! need a session, and so a database.
+//! NOT COVERED HERE: a token that is well-formed but unknown, expired or revoked
+//! (`router_session_tests.rs`, a live test: it needs a database), and the
+//! `.validate()` call each handler makes after authenticating (#326 item 2).
 
 use axum::{
     body::Body,

@@ -12,12 +12,15 @@ names, from the archive alone (#259); the work lives in `release_replay`.
 
 `departures` lists every open departure of a reviewed grade, both grains, and
 counts orphaned rulings (#281); the handler lives in `cli_departures`.
+
+`lab-effects` lists lab-effect rulings that contradict each other across directions
+(#302); the query lives in `lab_effect_audit`.
 """
 import json
 import sys
 
-from drugref import (archive, cli_departures, class_ruling_reach, release_replay,
-                     release_state)
+from drugref import (archive, cli_departures, class_ruling_reach, lab_effect_audit,
+                     migration_guard, release_replay, release_state)
 
 
 def _handle_class_ruling(conn, args) -> int:
@@ -214,8 +217,34 @@ def _curated_export_problems(tag, path) -> list[archive.ArchiveProblem]:
     return [archive.ArchiveProblem(tag, f"malformed curated export {path}")]
 
 
+def handle_lab_effects(conn, args) -> int:
+    """`drugref audit lab-effects`: every drug the lab-effect read view answers "yes"
+    for in a direction its own `does_not_hold` ruling denies. Exit 0 none, 3 any."""
+    with migration_guard.guarded(
+            conn, relations=("drugref.lab_effect",), migration="092",
+            consequence="drugref cannot tell whether lab-effect rulings contradict "
+                        "each other"):
+        found = lab_effect_audit.direction_conflicts(conn)
+    print(f"lab-effect direction conflicts: {len(found)}")
+    for c in found:
+        source = (f"class {c['via_class_name']}" if c["via_class_uuid"]
+                  else "the drug's own ruling")
+        print(f"  {c['moiety_name']} ({c['moiety_uuid']}): {c['role']} "
+              f"{c['analyte_code']} {c['query_direction']}\n"
+              f"      yes: ruling {c['holds_id']} holds {c['holds_direction']} "
+              f"({source})\n"
+              f"      no:  ruling {c['does_not_hold_id']} does_not_hold "
+              f"{c['does_not_hold_direction']} (the drug's own ruling)")
+    if found:
+        print("The read view keeps answering yes (it shows more, never less). Only a "
+              "`does_not_hold` in the SAME direction as the `holds` ruling takes the "
+              "drug out of it.")
+    return 3 if found else 0
+
+
 def register(commands) -> None:
-    """Add the `audit` group: `class-ruling`, `archive`, `replay` and `departures`."""
+    """Add the `audit` group: `class-ruling`, `archive`, `replay`, `departures` and
+    `lab-effects`."""
     audit = commands.add_parser(
         "audit", help="reconstruct what was known at decision time")
     sub = audit.add_subparsers(dest="audit_command", required=True)
@@ -236,3 +265,7 @@ def register(commands) -> None:
         "departures", help="every open departure: a reviewed grade that stopped "
                            "reaching a pair and is not acknowledged")
     dp.set_defaults(handler=cli_departures.handle_audit_departures)
+    le = sub.add_parser(
+        "lab-effects", help="lab-effect rulings that contradict each other: a drug "
+                            "listed under a direction its own ruling denies")
+    le.set_defaults(handler=handle_lab_effects)
