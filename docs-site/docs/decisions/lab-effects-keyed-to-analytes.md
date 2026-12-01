@@ -1,8 +1,8 @@
 # Lab effects are keyed to drugref's own analytes
 
 **Status:** Active
-**Last reviewed:** 2026-12-01 (class rulings in the reviewer app, #294 step 4)
-**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/095`, `drugref ingest spl-lab`
+**Last reviewed:** 2026-12-01 (the direction-conflict audit and the two-rows note, #302)
+**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/095`, `drugref ingest spl-lab`, `drugref audit lab-effects`
 **Full derivation:** the [lab-effects design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-27-drugref-lab-effects-design.md)
 
 ## Context
@@ -76,6 +76,13 @@ everywhere else an unread role stays `not_read`.
 - Every class ruling, a withdrawal included, records the drugs it reached when made, so a decision audit can say
   who it covered then. The reviewer app refuses a new or revised "holds" if the class has no members or its
   members changed after the reviewer loaded them; a withdrawal is never refused for membership.
+- Two rulings can disagree across directions without either replacing the other. A direction is high, low or
+  unspecified, and a member's "does not hold" carves it out of a class ruling only when both name the same
+  direction. A class "holds, direction unspecified" and a member's "does not hold, high" therefore both stand, and
+  the read view still lists the member under high: it shows more, never less. `drugref audit lab-effects` lists
+  every such pair (also a drug's own two rulings) so a curator can settle it.
+- A drug reached by two class rulings on the same effect has two rows in the read view, one per ruling, each with
+  that ruling's onset, method and class. A consumer counting drugs counts distinct drugs, not rows.
 - Measured on the first ingest (2026-11-28): three in four prescription-or-unkeyed labels reach no drug, because
   openFDA does not key them and the DailyMed prescription release does not carry them. The test set is reproduced
   for 62 of its 68 rows.

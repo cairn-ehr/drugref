@@ -315,3 +315,16 @@ def test_a_withdrawn_class_ruling_reaches_no_member(world):
     assert (p,) in _rows(conn, a, "reached_via_class_uuid")   # reached while it holds
     _rule(conn, subject_class_uuid=p, verdict="withdrawn")
     assert all(row[0] != p for row in _rows(conn, a, "reached_via_class_uuid"))
+
+
+def test_two_class_rulings_reaching_one_drug_are_two_rows(world):
+    """#302 item 4, pinned as intended. Each row is one ruling's provenance (its own
+    id, onset and method, and the class it came through), so the view does not merge
+    them. A consumer counting DRUGS must count DISTINCT subject_uuid, not rows."""
+    conn, r, _run, a = world
+    p, q = w.klass(conn, r, "ClassP"), w.klass(conn, r, "ClassQ")
+    w.member(conn, r, a, p)
+    w.member(conn, r, a, q)
+    by_p, by_q = _rule(conn, subject_class_uuid=p), _rule(conn, subject_class_uuid=q)
+    assert _rows(conn, a, "reached_via_class_uuid, curated_lab_effect_id") == sorted(
+        [(p, by_p), (q, by_q)], key=repr)

@@ -13,14 +13,19 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-01): debt, no migration; schema ends at `db/095`.** Rust tests in CI (#317), a 401 test per
-route (#319), two #302 minors. The suite total lives **only** in PROJECT-NOTES § "How to run / test" (pytest checks).
+**Last round (2026-12-01): debt round 2 (PROJECT-NOTES § "Debt round 2"), no migration; schema ends at `db/095`.**
+CI runs the live Rust tests (#324 part 1); a live session-check test (#326 item 1); `drugref audit lab-effects`
+(#302); #297 closed. The suite total lives **only** in PROJECT-NOTES § "How to run / test" (pytest checks).
 
-**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing" and § "Lab effects: class rulings"):
-worklist and drug rulings; a "Class rulings" screen whose `holds` and withdrawals carry their reach snapshot;
-signing under `curated_lab_effect/v1`; class rulings in the drug panel (#311). A ruling takes effect when SAVED,
-not signed. **Live Rust tests need `db/095`** (recipe: `reviewer-service/README.md`). **Not done:** biotin-type
-rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
+**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
+takes effect when SAVED, not signed. **Live Rust tests need `db/095`** (`reviewer-service/README.md`; CI runs them).
+**Not done:** biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
+
+**⇒ OWNER, #302's last item:** a DRUG ruling filed under the wrong role or direction cannot be superseded (another
+key) or withdrawn (class-only, `db/095`). Today the wrong key is revised to (a) `does_not_hold`: drugref states the
+effect does not hold there (all four roles so ruled read "no effect"), or (b) `cannot_establish`: coverage reads
+"cannot be established", outranking a class "no". Both keep that key's label readings off the worklist. Or build
+(c), a drug-side `withdrawn` that answers nothing, so the readings reopen (migration on `db/092` rule 1, service, app)?
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
@@ -38,24 +43,21 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #302 (4 left), #301, #299, #293, #295/#298, #297 then #324/#326 (rest of Rust CI), #292. Close #311?
-
-**⇒ OWNER, from #270:** profiles put reviewers' names, qualifications and bios into the archive. Fine while
-archives are node-local; decide before they are shared (with #263). **#275**: the question bookkeeping and
-accumulation tables are still not exported. No writer outside their own modules yet; they name `ingest_run` ids
-the replay renumbers, and the coverage guard will NOT fire for their first writer. Decide with that writer.
+above. **Then:** #326 item 2, #293 item 1, #295/#298 (own PRs), #301, #299, #324 part 2, #292. Close #311?
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
-reconstructable). **Publish refuses on any run ingested before the archive was set**, so production must be built
-from nothing with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`). No `ruff
-format` here (hand style). **Never VALIDATE `db/078`'s `NOT VALID` CHECK.** **No `-p no:cacheprovider` on a full run.**
+reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
+with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`). No
+`ruff format` here. **Never VALIDATE `db/078`'s `NOT VALID` CHECK.** **No `-p no:cacheprovider` on a full run.**
 
-**⇒ NEW, owner:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
+**⇒ OWNER:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
 release record lists the PBS run; fine node-local, decide before archives are shared. **#244** (brand → composition:
 *Augmentin* finds nothing, so its amoxicillin is never allergy-checked): owner design pass; SPL (public domain, on
-disk) has brand names + ingredient UNIIs, not Australian-only brands. **Still owed (#231/#232):** the exclusion
-list applies to search (*glucose* does not find dextrose); from #227: glance at the exclusions and the 12 shadowed
-names.
+disk) has brand names + ingredient UNIIs, not Australian-only brands. **Still owed (#231/#232):** the exclusion list
+applies to search (*glucose* does not find dextrose); from #227: glance at the exclusions and the 12 shadowed names.
+**From #270:** profiles put reviewers' names, qualifications and bios into the archive; fine node-local, decide before
+archives are shared (with #263). **#275**: the question bookkeeping and accumulation tables are not exported; the
+coverage guard will NOT fire for their first writer. Decide with that writer.
 
 **⇒ CARRY TO cairn-ehr's allergy slice (do not edit that repo from here):** `no-match` is NOT "safe" for
 cross-reactivity: case (c), cefalexin for a penicillin allergy, answers `no-match` (no cross-reactivity rule yet,
@@ -100,13 +102,12 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 7. **#155** (PK-axis classes): this round answers it by exclusion (the MED-RT PK and APC axes are never matched).
    Owner to close it or say what remains.
 8. Still open on their own triggers: #164, #169 (SPL); `5c.5` pregnancy/lactation is gated on a clinician review
-   that has not happened. From #258: **#265** (drift scope: needs a node-local source list, owner input); **#275**
-   waits for a writer.
+   that has not happened. From #258: **#265** (drift scope: needs a node-local source list, owner input).
 
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
-#297–#299, #301, #302, #304, #307, #308, #311–#315, #318, #320–#322, #324, #326;** **open from #258: #260, #263, #265**
+#298, #299, #301, #302, #304, #307, #308, #311–#315, #318, #320–#322, #324, #326;** **open from #258: #260, #263, #265**
 (diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
 allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
 **#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab
@@ -120,10 +121,9 @@ every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, th
 - **The lab databases** (never patch any): `drugref_quote294` (`createdb -T drugref_lab304`, `db/094`, SPL_LAB
   run 21, quotes) ← `drugref_lab304` (`-T drugref_hygiene214`, `db/093`, run 20, the tuned reader the `--seed 304`
   sample is drawn from); `drugref_lab294` is step 3's untuned run 20.
-- **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain,
-  the allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How
-  to run / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create
-  a test DB with `createdb` first (pytest creates its session copy beside it).
-- Corpora: `downloads/OPENFDA/` (14 partitions, 2026-08-22), `downloads/DAILYMED/` (6 Human Rx parts,
-  2026-08-21, 17.6 GB). **`downloads/` is gitignored, so every SHA-256 is in the mining record §2** — verify
-  against that table, not a manifest that vanishes with the bytes.
+- **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
+  allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
+  / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test
+  DB with `createdb` first (pytest creates its session copy beside it).
+- Corpora: `downloads/OPENFDA/` (14 partitions, 2026-08-22), `downloads/DAILYMED/` (6 Human Rx parts, 2026-08-21,
+  17.6 GB). **`downloads/` is gitignored, so every SHA-256 is in the mining record §2**: verify against that table.
