@@ -7372,8 +7372,8 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
   conflicts unsurfaced; no quote column yet; double rows under overlapping class rulings; typed idempotence;
   `citation_audit._TABLES`). The last two were fixed on 2026-12-01 (§ "Debt round: Rust in CI, router
   authentication, two #302 items"); the quote column came with `db/094`; the conflicts are reported and the
-  double rows pinned since § "Debt round 2". **Only the first is open, and only for a DRUG ruling** (a class
-  ruling has `withdrawn`, `db/095`): an owner call, stated in HANDOVER.
+  double rows pinned since § "Debt round 2". **The first is done too:** a class ruling has `withdrawn` since
+  `db/095` and a drug ruling since `db/096` (§ "A drug lab-effect ruling can be withdrawn"). #302 is closed.
 - **Finalcheck (2026-11-28, +31 tests):** the §13 rulings, the coverage order, the reach refusal and replay checks
   above, `via_pathway` as `bool_and`, and the gaps the review found untested: the single-live guard fired by hand
   (`SET CONSTRAINTS ALL IMMEDIATE`; the `conn` fixture never commits), supersession and direction isolation in
@@ -7510,7 +7510,7 @@ byte-identical to the Python vectors, including a null-heavy vector added throug
 - **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
   evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
   pair's question?
-- **The live tests need `db/095` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
+- **The live tests need `db/096` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
   § "How to run / test" and `reviewer-service/README.md`.
 
 **Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
@@ -7533,12 +7533,12 @@ residual wording and input edge cases.
 [plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md). **Owner rulings 2026-11-30:** a class
 screen of its own (not a class picker in the drug panel), evidence from the members' label readings, **`holds`
 only** from the GUI, a `withdrawn` state to take a class ruling back, a typed member count above 200 members. **The
-schema now ends at `db/095`.**
+schema ended at `db/095` with this round** (`db/096` since).
 
 **What was built.**
 - **`db/095`:** `curated_lab_effect.verdict` gains `withdrawn`, **class subjects only** (a CHECK refuses a moiety
-  `withdrawn`); no view changes. The Python writer `curation_lab_effect.py` skips its "class reaches no drug"
-  refusal for `withdrawn`, so a class that lost every member can still be taken back.
+  `withdrawn`; `db/096` has since lifted that); no view changes. The Python writer `curation_lab_effect.py` skips
+  its "class reaches no drug" refusal for `withdrawn`, so a class that lost every member can still be taken back.
 - **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`,
   with member counts; `q` at least 2 characters, `%` `_` `\` matched literally, 50 shown);
   `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` (members with their readings, own rulings and other
@@ -7561,10 +7561,11 @@ schema now ends at `db/095`.**
   draft and says so.
 
 **Rulings that matter.**
-- **`withdrawn` is class-only.** Every view reads a verdict by exact value and class rulings never answer readings
-  (db/092 rule 4), so a live class `withdrawn` is read by nothing: members lose the class row and gain no
-  `ruled_no_effect`. A moiety `withdrawn` would answer readings under rule 1 and hide label statements nobody ruled
-  on. A drug ruling is corrected by revising it to another verdict.
+- **`withdrawn` was class-only in this round; `db/096` extended it to drug rulings.** Every view reads a verdict by
+  exact value and class rulings never answer readings (db/092 rule 4), so a live class `withdrawn` is read by
+  nothing: members lose the class row and gain no `ruled_no_effect`. A moiety `withdrawn` would have answered
+  readings under rule 1 and hidden label statements nobody ruled on, which is why `db/096` changes rule 1 in the
+  same migration (§ "A drug lab-effect ruling can be withdrawn").
 - **A class ruling never closes a drug's own readings** (rule 4, owner-confirmed 2026-11-30): each member's
   worklist item stays open. It saves the consumer a lookup, not the curator a drug-by-drug review.
 - **Holds only in the GUI.** A class `does_not_hold` gives `ruled_no_effect`, drugref's only "no effect", to every
@@ -7600,8 +7601,8 @@ query took **22.8 ms** with four live class roots, including the 3,626-member "C
 [MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
-- **The live Rust tests need `db/095`:** a `drugref_test` copy migrated forward (`reviewer-service/README.md`; this
-  round used `drugref_review_class_scratch`). Never a lab database.
+- **The live Rust tests need `db/096` now (`db/095` in this round):** a `drugref_test` copy migrated forward
+  (`reviewer-service/README.md`; this round used `drugref_review_class_scratch`). Never a lab database.
 - **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
   browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
 - **An unknown analyte on a `holds` write is a 409, not a 404** (accepted: nothing is written and the GUI only
@@ -7705,11 +7706,64 @@ Items that needed no owner ruling. No schema change, no ingest, no figure moved.
   rows.
 - **#302 item 3 was already done** by `db/094` (`quote_text` and `quote_start` appended to
   `lab_effect_label_evidence`).
-- **#302 item 1 is half done and half an owner call.** A class ruling can be withdrawn (`db/095`). A DRUG ruling
-  cannot (decision 7 of the living record), so a drug ruling filed under the wrong role or direction can only be
-  revised, on that wrong key, to `does_not_hold` or `cannot_establish`. Either is a clinical statement about a key the
-  curator never meant to rule on, and either keeps that key's label readings answered. The options and their effects
-  are in HANDOVER.
+- **#302 item 1 was half done and half an owner call in this round.** A class ruling could be withdrawn (`db/095`); a
+  DRUG ruling could not, so one filed under the wrong role or direction could only be revised, on that wrong key, to
+  `does_not_hold` or `cannot_establish`. Either is a clinical statement about a key the curator never meant to rule
+  on, and either keeps that key's label readings answered. **The owner ruled the same day: build a drug-side
+  `withdrawn`** (§ "A drug lab-effect ruling can be withdrawn").
+
+## A drug lab-effect ruling can be withdrawn (#302 item 1, 2026-12-01) — `db/096`, suite 4094 → 4102
+
+**Owner ruling 2026-12-01:** "Mis-keyed rulings are likely to happen once we have multiple clinicians working on
+rulings", so a drug ruling is taken back with `withdrawn`, as a class ruling is. **This closes #302** (all six of
+its minors are done). **The schema now ends at `db/096`.**
+
+**What a withdrawn drug ruling means.** It is the live row on its key and it states nothing: not "no effect", not
+"cannot be established". The label readings the ruling had answered are listed again by the read view and go back
+on the worklist. It carves the drug out of no class ruling and counts for no coverage state. The curator then
+rules on the key they meant.
+
+**What was built.**
+- **`db/096`** does two things that must not be separated. The CHECK now lets a moiety carry `withdrawn` (a class is
+  unchanged: `holds`, `does_not_hold` or `withdrawn`, never `cannot_establish`). And `db/092` rule 1
+  (`lab_effect_open_label_statement`) skips a `withdrawn` row, so it answers no reading. Without the second half a
+  withdrawal would hide a label statement with nothing in its place, which is why `db/095` had refused it.
+- **Python** (`curation_lab_effect.py`): the "nothing to withdraw" refusal covers a drug too; a drug withdrawal
+  writes no reach row.
+- **Domain** (`reviewer-domain`): `check_withdrawal` is the one rule for both requests: a withdrawal must name the
+  revision it takes back and carries no onset or method. `lab_effects.rs`'s unit tests moved verbatim to
+  `lab_effects_tests.rs` (the file had reached 522 lines; 47 tests before and after).
+- **Service** (`reviewer-service`): `lab_effects::create` needed one guard (a withdrawal with no live ruling on the
+  key is a 400, so the rule holds for callers that skip the route's validation). The write itself was already
+  generic. The withdrawal is pending a signature like any revision (`withdrawn · role · direction`).
+- **App** (`reviewer-app`): each live drug ruling has "Withdraw this ruling" next to "Revise this ruling". It opens
+  the same form with the fields locked, a preview that says what a withdrawal does and does not state, and "Record
+  withdrawal". A withdrawn key shows "Taken back" and "Rule on this again" (the verdict starts unchosen). After
+  the write the panel lists the readings that are open again, by diffing the two records as it does for closures.
+
+**Traps.**
+- **A new reader of live moiety rulings must name the verdicts it wants.** One that takes "any live row" treats a
+  withdrawn row as a ruling. `db/092`'s other readers already name them (`holds`, `does_not_hold`,
+  `cannot_establish`), so only rule 1 changed. **One such reader existed in the service:** the class screen's
+  "own rulings" column (`own_rulings_by_member`) listed a withdrawn drug row as the member's ruling. It now leaves
+  it out; a live test pins it.
+- **The harm case is pinned by mutation.** Deleting rule 1's `x.verdict <> 'withdrawn'` line from `db/096` fails
+  `test_a_withdrawn_drug_ruling_answers_no_reading` for all three verdicts (2026-12-01).
+- **The browser preview reopens nothing.** Its stand-in record keeps no closed readings, so after a preview
+  withdrawal the panel says "It reopened no reading". Real data is diffed from the database's two answers.
+- **No signing vector was added.** A drug withdrawal has the field set of any drug ruling with another verdict
+  string; the class vectors differ because of the reach digest.
+
+**Verified.** `uv run pytest` 4102 passed; `cargo test` in both crates; the 50 live service tests on an empty
+database migrated to `db/096` (`drugref_review_w302`, dropped afterwards); `npm run check`; the withdraw flow
+walked in the browser preview with Playwright (withdraw, preview, record, rule again). **Not done:** a live GUI
+walk against a running service (live mode is Tauri-only), and no lab database was migrated to `db/096`.
+
+Code map: `db/096_lab_effect_drug_withdrawn.sql` · `src/drugref/curation_lab_effect.py` ·
+`reviewer-domain/src/lab_effects.rs` (`check_withdrawal`) and `lab_effects_tests.rs` ·
+`reviewer-service/src/lab_effects.rs` (`create`) and `class_lab_effect_members.rs` (`own_rulings_by_member`) ·
+`reviewer-app/src/LabEffectReview.svelte`, `LabEffectRulingForm.svelte`, `lib/labEffects.ts` (`withdrawRequest`),
+`lib/labEffectOutcome.ts` (`reopened`).
 
 ## The standing open-issue ledger
 
@@ -8054,7 +8108,8 @@ consumer side is ReportTriage#36.
 patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
 **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302**
-one of its six minors remains, an owner call: how a mis-keyed DRUG ruling is taken back (§ "Debt round 2") ·
+closed 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug
+lab-effect ruling can be withdrawn") ·
 from the PR #316 review: **#317** CI runs no Rust tests and **#319** no router-level authentication test, **both
 fixed 2026-12-01** (§ "Debt round: Rust in CI, router authentication, two #302 items"); what #317 left out is
 **#324**, of which `reviewer-app/src-tauri` in CI remains (the live tests run there since § "Debt round 2"), and
@@ -8143,7 +8198,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4094 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4102 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8428,7 +8483,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/095 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/096 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.

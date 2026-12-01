@@ -317,3 +317,78 @@ async fn live_lab_unknown_co_medication_is_a_bad_request() {
         .message()
         .contains("curated_lab_effect_co_medication_moiety_uuid_fkey"));
 }
+
+/// db/096 (#302): a ruling filed under the wrong role is TAKEN BACK. The readings it
+/// had answered are open again (a withdrawn row answers nothing), the withdrawal is
+/// the live row on the key, and it waits for a signature like any other revision.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_withdrawing_a_drug_ruling_reopens_its_readings() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut input = request(&seed);
+    input.role = LabEffectRole::MoreDangerous;
+    let ruled = create(&pool, &input, "tester").await.expect("create");
+    assert_eq!(
+        ruled.open_readings.len(),
+        1,
+        "the holds closed two readings"
+    );
+    let ruled_id = ruled.rulings[0].revision_id;
+
+    input.verdict = LabEffectVerdict::Withdrawn;
+    input.expected_revision_id = Some(ruled_id);
+    let record = create(&pool, &input, "tester").await.expect("withdraw");
+    assert_eq!(record.open_readings.len(), 3, "all three are open again");
+    assert_eq!(record.rulings.len(), 2);
+    assert_eq!(
+        record.rulings[0].superseded_by,
+        Some(record.rulings[1].revision_id)
+    );
+    let withdrawal = &record.rulings[1];
+    assert_eq!(withdrawal.verdict, LabEffectVerdict::Withdrawn);
+    assert_eq!(withdrawal.superseded_by, None);
+    assert_eq!(withdrawal.reviewed_against, seed.release);
+    let pending = crate::signing::pending(&pool).await.expect("pending");
+    let item = pending
+        .iter()
+        .find(|item| item.revision_id == withdrawal.revision_id)
+        .expect("the withdrawal is pending a signature");
+    assert_eq!(item.decision, "withdrawn · more_dangerous · high");
+
+    // The key can be ruled on again: the new ruling supersedes the withdrawal.
+    input.verdict = LabEffectVerdict::Holds;
+    input.expected_revision_id = Some(withdrawal.revision_id);
+    let again = create(&pool, &input, "tester").await.expect("rule again");
+    assert_eq!(again.open_readings.len(), 1);
+}
+
+/// A withdrawal aimed at a key no ruling is live on (a slip in the direction) writes
+/// nothing and leaves the real ruling live: the form's revision is not that key's.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_withdrawing_another_key_is_refused() {
+    let pool = pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let ruled = create(&pool, &request(&seed), "tester")
+        .await
+        .expect("create");
+    let mut input = request(&seed);
+    input.direction = LabEffectDirection::Low;
+    input.verdict = LabEffectVerdict::Withdrawn;
+    input.expected_revision_id = Some(ruled.rulings[0].revision_id);
+    let error = create(&pool, &input, "tester")
+        .await
+        .expect_err("wrong key");
+    assert_eq!(error.status(), StatusCode::CONFLICT);
+    // Naming no revision does not get past it either (the route's validation refuses
+    // this first; `create` must not depend on every caller validating).
+    input.expected_revision_id = None;
+    let error = create(&pool, &input, "tester")
+        .await
+        .expect_err("nothing live");
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    let record = load(&pool, &seed.target_key).await.expect("record");
+    assert_eq!(record.rulings.len(), 1);
+    assert_eq!(record.rulings[0].verdict, LabEffectVerdict::Holds);
+}

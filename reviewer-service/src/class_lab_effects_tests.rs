@@ -345,7 +345,7 @@ async fn live_carve_out_needs_a_live_does_not_hold_on_the_same_key() {
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
     assert!(record.class_rulings[0].carved_out, "the same key");
 
-    supersede_ruling(&pool, drug, analyte, own, "holds").await;
+    let held = supersede_ruling(&pool, drug, analyte, own, "holds").await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
     assert!(!record.class_rulings[0].carved_out, "superseded");
     let class_record = self::record(&pool, &seed).await;
@@ -360,6 +360,22 @@ async fn live_carve_out_needs_a_live_does_not_hold_on_the_same_key() {
             (LabEffectRole::Causes, LabEffectVerdict::Holds),
             (LabEffectRole::Monitoring, LabEffectVerdict::DoesNotHold),
         ]
+    );
+
+    // db/096: a withdrawn own ruling states nothing, so the class screen does not list
+    // it among the member's own rulings (and it carves nothing out).
+    supersede_ruling(&pool, drug, analyte, held, "withdrawn").await;
+    let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+    assert!(!record.class_rulings[0].carved_out, "withdrawn");
+    let class_record = self::record(&pool, &seed).await;
+    let own_rulings: Vec<_> = member(&class_record, seed.reading_member)
+        .own_rulings
+        .iter()
+        .map(|r| (r.role, r.verdict))
+        .collect();
+    assert_eq!(
+        own_rulings,
+        [(LabEffectRole::Monitoring, LabEffectVerdict::DoesNotHold)]
     );
 }
 

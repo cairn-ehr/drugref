@@ -47,6 +47,8 @@
   let form = $state<RulingForm | null>(null);
   /** Where the open form sits: a reading's `readingKey`, or `ruling:<id>` for a revision. */
   let formReading = $state("");
+  /** The live ruling the open form takes back (db/096); null when it rules or revises. */
+  let withdrawing = $state.raw<LabEffectRuling | null>(null);
   /** The record as it was when the form opened: a reload must not re-target the open form. */
   let formRecord = $state.raw<LabEffectRecord | null>(null);
   let mounted = true;
@@ -79,6 +81,7 @@
   function ruleOn(reading: LabEffectReading): void {
     form = rulingFormFromReading(reading);
     formReading = readingKey(reading);
+    withdrawing = null;
     formRecord = $state.snapshot(record);
     outcome = null;
     warning = "";
@@ -88,9 +91,16 @@
   function revise(ruling: LabEffectRuling): void {
     form = rulingFormFromRuling(ruling);
     formReading = `ruling:${ruling.revisionId}`;
+    withdrawing = null;
     formRecord = $state.snapshot(record);
     outcome = null;
     warning = "";
+  }
+
+  /** Open the form under a live ruling in withdraw mode: it takes the ruling back, stating nothing. */
+  function withdraw(ruling: LabEffectRuling): void {
+    revise(ruling);
+    withdrawing = $state.snapshot(ruling);
   }
 
   /** Close the ruling form without recording anything. */
@@ -98,6 +108,7 @@
     form = null;
     formReading = "";
     formRecord = null;
+    withdrawing = null;
   }
 
   /** Show the database's view after a ruling, say what it closed, and let the queue refresh. */
@@ -157,6 +168,11 @@
   <div class="form-success" role="status">
     {#if outcome.unchangedRevisionId !== null}
       <p>No change: identical to revision #{outcome.unchangedRevisionId}. Nothing was written.</p>
+    {:else if outcome.withdrawn}
+      <p>Withdrawal recorded: no ruling stands on that direction, role and co-medication.{outcome.reopened.length === 0 ? " It reopened no reading." : " These readings are open again:"}</p>
+      {#if outcome.reopened.length}
+        <ul>{#each outcome.reopened as reopened (readingKey(reopened.reading))}<li>{label(reopened.reading.direction)} · {label(reopened.reading.roleRead)} · {coMedicationText(reopened.reading.coMedication, reopened.reading.coMedicationName)}{#if reopened.partly} (for {reopened.closedDirections.join(" and ")}){/if}</li>{/each}</ul>
+      {/if}
     {:else}
       <p>Ruling recorded.{outcome.closed.length === 0 ? " It closed no reading the panel listed." : " This ruling closed:"}</p>
       {#if outcome.closed.length}
@@ -199,12 +215,17 @@
           <small>{coMedicationText(ruling.coMedication, ruling.coMedicationName)}</small>
           {#if ruling.onsetMinDays !== null || ruling.onsetMaxDays !== null}<small><b>Onset</b> {onsetLabel(ruling.onsetMinDays, ruling.onsetMaxDays)}</small>{/if}
           {#if ruling.method}<small><b>Assay method</b> {ruling.method}</small>{/if}
+          {#if ruling.verdict === "withdrawn" && ruling.supersededBy === null}<small>Taken back: no ruling stands on this direction, role and co-medication. This is not "no effect".</small>{/if}
           <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
           {#if ruling.supersededBy === null}
             {#if form && formRecord && formReading === `ruling:${ruling.revisionId}`}
-              <LabEffectRulingForm record={formRecord} {reviewerName} bind:form onRecorded={recorded} onStale={stale} onCancel={closeForm} />
+              <LabEffectRulingForm record={formRecord} {reviewerName} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onCancel={closeForm} />
             {:else}
-              <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>Revise this ruling</button>
+              <div class="decision-preview-actions">
+                <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>{ruling.verdict === "withdrawn" ? "Rule on this again" : "Revise this ruling"}</button>
+                <!-- db/096: a ruling filed under the wrong role or direction is withdrawn here, then ruled on the right key. -->
+                {#if ruling.verdict !== "withdrawn"}<button class="secondary-button lab-rule-button" type="button" onclick={() => withdraw(ruling)}>Withdraw this ruling</button>{/if}
+              </div>
             {/if}
           {/if}
         </article>

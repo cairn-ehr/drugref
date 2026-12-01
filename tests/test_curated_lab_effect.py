@@ -248,10 +248,35 @@ def test_a_class_ruling_may_be_withdrawn(world):
     assert _reach(conn, new) == ([a], "at_ruling")
 
 
-def test_a_moiety_ruling_may_not_be_withdrawn(world):
+def test_a_moiety_ruling_may_be_withdrawn(world):
+    """db/096 (#302): a drug ruling filed under the wrong role or direction is taken
+    back the same way a class ruling is. A drug ruling has no reach to snapshot."""
     conn, _r, a, _p = world
+    old, _ = _rule(conn, subject_moiety_uuid=a)
+    new, written = _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+    assert written is True
+    assert _live(conn, a) == [(old, new), (new, None)]
+    assert conn.execute("SELECT count(*) FROM drugref.curated_lab_effect_reach "
+                        "WHERE curated_lab_effect_id = %s", (new,)).fetchone() == (0,)
+
+
+def test_withdrawing_a_moiety_key_with_no_live_ruling_is_refused(world):
+    """The same slip as on a class: a withdrawal aimed at another direction must not
+    write a stray row and leave the real ruling live."""
+    conn, _r, a, _p = world
+    held, _ = _rule(conn, subject_moiety_uuid=a)                   # high / causes
+    with pytest.raises(ValueError, match="nothing to withdraw"):
+        _rule(conn, subject_moiety_uuid=a, direction="low", verdict="withdrawn")
+    assert _live(conn, a) == [(held, None)]
+
+
+def test_a_class_cannot_establish_is_still_refused(world):
+    """db/096 widened the moiety side only: a class is still holds / does_not_hold /
+    withdrawn (db/058's rule)."""
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
     with pytest.raises(psycopg.errors.CheckViolation):
-        _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+        _rule(conn, subject_class_uuid=p, verdict="cannot_establish")
 
 
 def test_withdrawing_a_class_with_no_members_is_allowed(world):

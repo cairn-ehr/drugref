@@ -1,13 +1,14 @@
 //! Wire types for class-subject lab-effect rulings (#294): a reviewer rules once for a
 //! whole drug class and analyte, seeing every member's label evidence.
 //!
-//! A class target key is `LABCLASS:<class uuid>:<analyte code>`. `withdrawn` is a valid
-//! verdict for class rows only (db/095); the drug request refuses it.
+//! A class target key is `LABCLASS:<class uuid>:<analyte code>`. From the reviewer app a
+//! class ruling is `holds` or `withdrawn` (db/095); a drug ruling can be withdrawn too
+//! (db/096), under the same `check_withdrawal` rule.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::lab_effects::{check_method_and_onset, is_analyte_code};
+use crate::lab_effects::{check_method_and_onset, check_withdrawal, is_analyte_code};
 use crate::{
     CoMedication, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
     ValidationError,
@@ -280,21 +281,12 @@ impl CreateClassLabEffectRulingRequest {
                     ));
                 }
             }
-            LabEffectVerdict::Withdrawn => {
-                if self.expected_revision_id.is_none() {
-                    return Err(ValidationError(
-                        "expectedRevisionId is required to withdraw".into(),
-                    ));
-                }
-                if self.onset_min_days.is_some()
-                    || self.onset_max_days.is_some()
-                    || self.method.is_some()
-                {
-                    return Err(ValidationError(
-                        "a withdrawal carries no onset or method".into(),
-                    ));
-                }
-            }
+            LabEffectVerdict::Withdrawn => check_withdrawal(
+                self.expected_revision_id,
+                self.onset_min_days,
+                self.onset_max_days,
+                &self.method,
+            )?,
             _ => {
                 return Err(ValidationError(
                     "class rulings are holds or withdrawn".into(),

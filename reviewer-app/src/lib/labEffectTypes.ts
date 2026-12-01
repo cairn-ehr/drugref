@@ -10,7 +10,7 @@ export type LabEffectDirection = "high" | "low" | "unspecified";
 /** What a lab-effect statement means clinically (db/090 vocabulary). */
 export type LabEffectRole = "causes" | "more_dangerous" | "monitoring" | "interferes";
 
-/** The reviewer's finding on one lab-effect claim; `withdrawn` exists on class rulings only (db/095). */
+/** The reviewer's finding on one lab-effect claim; `withdrawn` takes the live ruling on a key back (db/095 class, db/096 drug). */
 export type LabEffectVerdict = "holds" | "does_not_hold" | "cannot_establish" | "withdrawn";
 
 /** The co-medication a lab effect depends on, tagged by `kind` on the wire. */

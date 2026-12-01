@@ -16,14 +16,16 @@ A CLASS ruling also snapshots which drugs it reached at that moment (snapshot_re
 because class membership is rebuilt by every ingest and the decision audit (#258)
 must be able to say who a ruling covered when it was made.
 
-A CLASS ruling may also be WITHDRAWN (db/095): supersession alone cannot take a ruling
-back, so `withdrawn` is the live row that says "no ruling stands here" (spec
-2026-11-30-drugref-lab-effect-class-rulings-design.md section 5.4). Moiety rulings
-cannot be withdrawn; no view reads a withdrawn row.
+A ruling may also be WITHDRAWN (db/095 for a class, db/096 for a drug): supersession
+alone cannot take a ruling back, so `withdrawn` is the live row that says "no ruling
+stands here" (spec 2026-11-30-drugref-lab-effect-class-rulings-design.md section 5.4).
+No view reads a withdrawn row: it states nothing, carves nothing out and answers no
+label reading, so a drug's readings on that key go back on the worklist. It is how a
+ruling filed under the wrong role or direction is taken back (#302).
 
 NO VOCABULARY IS RESTATED IN PYTHON (bar the one WITHDRAWN name): direction, role,
-verdict and the method/onset rules live in db/090's CHECKs (widened by db/095), so a
-bad value raises from the database.
+verdict and the method/onset rules live in db/090's CHECKs (widened by db/095 and
+db/096), so a bad value raises from the database.
 NOTHING HERE COMMITS; the caller owns the transaction.
 """
 import uuid
@@ -35,7 +37,8 @@ from drugref import overlay, questions
 _KEY = ("subject_kind", "subject_uuid", "analyte_code", "direction", "role",
         "co_medication_kind", "co_medication_uuid")
 _NIL = uuid.UUID(int=0)
-# db/095's class-only verdict; its one Python spelling (test_overlay_contract pins it).
+# The verdict that takes a ruling back (db/095, db/096); its one Python spelling
+# (test_overlay_contract pins it).
 WITHDRAWN = "withdrawn"
 # The fields that, if any differs from the live row's, make a new row worth signing.
 _COMPARED = ("verdict", "onset_min_days", "onset_max_days", "method", "question_uuid",
@@ -96,10 +99,10 @@ def record_lab_effect_ruling(
     A given question_uuid must be the (moiety, analyte) worklist question for this
     ruling's own subject and analyte, else ValueError; a class subject can cite none.
     A class subject that reaches no drug is refused (ValueError) before anything is
-    written -- except when the verdict is `withdrawn` (db/095, class subjects only):
-    taking a ruling back is always allowed, even after the class lost its members.
-    A `withdrawn` on a key no ruling is live on is refused (ValueError): there is
-    nothing to take back.
+    written -- except when the verdict is `withdrawn`: taking a ruling back is always
+    allowed, even after the class lost its members.
+    A `withdrawn` (class or drug) on a key no ruling is live on is refused
+    (ValueError): there is nothing to take back.
     """
     if (subject_class_uuid is None) == (subject_moiety_uuid is None):
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
@@ -132,10 +135,9 @@ def record_lab_effect_ruling(
         "SELECT curated_lab_effect_id, " + ", ".join(_COMPARED) +
         " FROM drugref.curated_lab_effect WHERE superseded_by IS NULL AND " +
         " AND ".join(f"{c} = %s" for c in _KEY), key).fetchone()
-    # A moiety is left to db/095's CHECK: it refuses a moiety `withdrawn` outright.
-    if live is None and verdict == WITHDRAWN and subject_class_uuid is not None:
+    if live is None and verdict == WITHDRAWN:
         raise ValueError(
-            f"nothing to withdraw: no live ruling on class {subject_class_uuid}, "
+            f"nothing to withdraw: no live ruling on {key[0]} {key[1]}, "
             f"{analyte_code} {direction} {role} (co-medication {co_kind})")
     if live is not None and tuple(live[1:]) == supplied:
         return live[0], False

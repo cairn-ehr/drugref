@@ -121,7 +121,8 @@ struct OwnRulingRow {
     verdict: String,
 }
 
-/// Each member's own live (not superseded) rulings on the analyte.
+/// Each member's own live (not superseded) rulings on the analyte. A `withdrawn` row
+/// (db/096) is left out: it is live, but it says no ruling stands on its key.
 pub(crate) async fn own_rulings_by_member(
     connection: &mut PgConnection,
     members: &[Uuid],
@@ -132,6 +133,7 @@ pub(crate) async fn own_rulings_by_member(
                 co_medication_uuid, verdict \
          FROM drugref.curated_lab_effect \
          WHERE superseded_by IS NULL AND subject_kind = 'moiety' \
+           AND verdict <> 'withdrawn' \
            AND subject_uuid = ANY($1) AND analyte_code = $2 \
          ORDER BY direction, role, co_medication_kind, co_medication_uuid",
     )

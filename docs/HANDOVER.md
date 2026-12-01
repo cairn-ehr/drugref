@@ -13,19 +13,15 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-01): debt round 2 (PROJECT-NOTES § "Debt round 2"), no migration; schema ends at `db/095`.**
-CI runs the live Rust tests (#324 part 1); a live session-check test (#326 item 1); `drugref audit lab-effects`
-(#302); #297 closed. The suite total lives **only** in PROJECT-NOTES § "How to run / test" (pytest checks).
+**Last round (2026-12-01): a drug lab-effect ruling can be WITHDRAWN (PROJECT-NOTES § "A drug lab-effect ruling can
+be withdrawn"); schema ends at `db/096`; #302 closed.** Owner ruling (c): a withdrawn drug ruling states nothing and
+its label readings go back on the worklist. The app has "Withdraw this ruling" on each live drug ruling. The suite
+total lives **only** in PROJECT-NOTES § "How to run / test" (pytest checks). **A new reader of live moiety rulings
+must name the verdicts it wants**, or a withdrawn row hides label statements.
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
-takes effect when SAVED, not signed. **Live Rust tests need `db/095`** (`reviewer-service/README.md`; CI runs them).
+takes effect when SAVED, not signed. **Live Rust tests need `db/096`** (`reviewer-service/README.md`; CI runs them).
 **Not done:** biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
-
-**⇒ OWNER, #302's last item:** a DRUG ruling filed under the wrong role or direction cannot be superseded (another
-key) or withdrawn (class-only, `db/095`). Today the wrong key is revised to (a) `does_not_hold`: drugref states the
-effect does not hold there (all four roles so ruled read "no effect"), or (b) `cannot_establish`: coverage reads
-"cannot be established", outranking a class "no". Both keep that key's label readings off the worklist. Or build
-(c), a drug-side `withdrawn` that answers nothing, so the readings reopen (migration on `db/092` rule 1, service, app)?
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
@@ -107,7 +103,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #293, #295,
-#298, #299, #301, #302, #304, #307, #308, #311–#315, #318, #320–#322, #324, #326;** **open from #258: #260, #263, #265**
+#298, #299, #301, #304, #307, #308, #311–#315, #318, #320–#322, #324, #326;** **open from #258: #260, #263, #265**
 (diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
 allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
 **#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab

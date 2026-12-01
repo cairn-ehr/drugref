@@ -29,6 +29,10 @@ export interface RulingOutcome {
   unchangedRevisionId: number | null;
   /** Readings that left the open list (or lost a direction) between the two records. */
   closed: ClosedReading[];
+  /** Set when the ruling was a withdrawal (db/096): it answers nothing, so it closes nothing. */
+  withdrawn: boolean;
+  /** Readings a withdrawal put back on the open list (`closedDirections` = the directions reopened). */
+  reopened: ClosedReading[];
   /** Whether the database still lists any open reading for the pair. */
   stillOpen: boolean;
 }
@@ -71,6 +75,9 @@ export function rulingOutcome(
   return {
     unchangedRevisionId: unchanged ? request.expectedRevisionId : null,
     closed: unchanged ? [] : closedReadings(before, after),
+    withdrawn: request.verdict === "withdrawn",
+    // The same set difference, the other way round: open after, not open before.
+    reopened: unchanged ? [] : closedReadings(after, before),
     stillOpen: after.openReadings.length > 0,
   };
 }

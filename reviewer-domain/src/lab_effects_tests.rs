@@ -1,0 +1,162 @@
+//! Unit tests for `lab_effects` (its `tests` module, kept in its own file so the
+//! wire types stay under the ~500-line aim). No database is needed.
+
+use super::*;
+use crate::{records::validated_target_key, ReviewKind};
+use serde_json::json;
+
+const MOIETY: &str = "3b9e5c71-2d84-5a06-9f13-6c7a1e8d4b25";
+
+#[test]
+fn record_query_serialises_to_camel_case() {
+    let query = LabEffectRecordQuery {
+        target_key: "k".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(query).unwrap(),
+        json!({"targetKey": "k"})
+    );
+}
+
+fn request() -> CreateLabEffectRulingRequest {
+    CreateLabEffectRulingRequest {
+        target_key: format!("LABEFFECT:{MOIETY}:potassium"),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+    }
+}
+
+/// The one canonical key shape parses; everything else is refused.
+#[test]
+fn target_key_parses_only_the_canonical_shape() {
+    let target = LabEffectTarget::parse_target_key(&format!("LABEFFECT:{MOIETY}:potassium"))
+        .expect("canonical key");
+    assert_eq!(target.moiety_uuid.to_string(), MOIETY);
+    assert_eq!(target.analyte_code, "potassium");
+    for bad in [
+        "LABEFFECT:not-a-uuid:potassium".to_string(),
+        format!("LABEFFECT:{MOIETY}:"),
+        format!("LABEFFECT:{MOIETY}:Potassium"),
+        format!("MOIETY:{MOIETY}/CONDITION:{MOIETY}"),
+        format!("LABEFFECT:{}:potassium", MOIETY.to_uppercase()),
+        format!("LABEFFECT:{}:potassium", MOIETY.replace('-', "")),
+        format!("LABEFFECT:{{{MOIETY}}}:potassium"),
+    ] {
+        assert!(LabEffectTarget::parse_target_key(&bad).is_err(), "{bad}");
+    }
+}
+
+/// Method belongs to interference rulings only.
+#[test]
+fn method_is_refused_unless_the_role_interferes() {
+    let mut input = request();
+    input.method = Some("immunoassay".into());
+    assert!(input.clone().validate().is_err());
+    input.role = LabEffectRole::Interferes;
+    assert_eq!(
+        input.validate().expect("interferes").method.as_deref(),
+        Some("immunoassay")
+    );
+}
+
+/// Onset must be non-negative and ordered; equal bounds are fine.
+#[test]
+fn onset_bounds_are_ordered_and_non_negative() {
+    let mut input = request();
+    input.onset_min_days = Some(10);
+    input.onset_max_days = Some(3);
+    assert!(input.clone().validate().is_err());
+    input.onset_min_days = Some(-1);
+    input.onset_max_days = None;
+    assert!(input.clone().validate().is_err());
+    input.onset_min_days = Some(3);
+    input.onset_max_days = Some(3);
+    assert!(input.validate().is_ok());
+}
+
+/// A blank method is no method.
+#[test]
+fn blank_method_becomes_none() {
+    let mut input = request();
+    input.role = LabEffectRole::Interferes;
+    input.method = Some("  ".into());
+    assert_eq!(input.validate().expect("valid").method, None);
+}
+
+/// Method is prose: it shares the decisions' clinical-prose bound, counted in characters.
+#[test]
+fn method_longer_than_the_prose_bound_is_refused() {
+    let mut input = request();
+    input.role = LabEffectRole::Interferes;
+    input.method = Some("é".repeat(crate::decisions::CLINICAL_PROSE_MAX_LENGTH));
+    assert!(input.clone().validate().is_ok(), "exactly at the bound");
+    input.method = Some("é".repeat(crate::decisions::CLINICAL_PROSE_MAX_LENGTH + 1));
+    let error = input.validate().expect_err("over the bound");
+    assert!(error.0.contains("method"), "{}", error.0);
+}
+
+/// The shared key validator accepts the new kind and trims.
+#[test]
+fn validated_target_key_accepts_lab_effect_keys() {
+    let key = validated_target_key(ReviewKind::LabEffect, &format!(" LABEFFECT:{MOIETY}:inr "))
+        .expect("valid key");
+    assert_eq!(key, format!("LABEFFECT:{MOIETY}:inr"));
+    assert!(validated_target_key(ReviewKind::LabEffect, "MOIETY:a/CONDITION:b").is_err());
+}
+
+/// A drug ruling can be taken back (db/096): the withdrawal names the revision it
+/// takes back and carries no onset or method, like a class withdrawal.
+#[test]
+fn drug_withdrawal_needs_the_revision_and_carries_no_detail() {
+    let mut input = request();
+    input.verdict = LabEffectVerdict::Withdrawn;
+    let error = input.clone().validate().expect_err("no revision named");
+    assert_eq!(error.0, "expectedRevisionId is required to withdraw");
+    input.expected_revision_id = Some(7);
+    assert!(input.clone().validate().is_ok());
+    input.onset_min_days = Some(1);
+    let error = input.validate().expect_err("onset on a withdrawal");
+    assert_eq!(error.0, "a withdrawal carries no onset or method");
+}
+
+/// JSON from before `classRulings` existed still parses.
+#[test]
+fn lab_effect_record_without_class_rulings_still_parses() {
+    let record: LabEffectRecord = serde_json::from_value(json!({
+        "targetKey": "k", "moietyUuid": MOIETY, "subjectName": "D",
+        "analyteCode": "inr", "analyteName": "INR", "questionUuid": MOIETY,
+        "nextReviewedAgainst": null, "openReadings": [], "evidence": [],
+        "evidenceTruncated": false, "rulings": []
+    }))
+    .expect("old shape");
+    assert!(record.class_rulings.is_empty());
+}
+
+/// Wire spellings are frozen.
+#[test]
+fn wire_spellings_are_stable() {
+    assert_eq!(
+        serde_json::to_value(ReviewKind::LabEffect).unwrap(),
+        json!("lab_effect")
+    );
+    let uuid = MOIETY.parse().unwrap();
+    assert_eq!(
+        serde_json::to_value(CoMedication::Moiety { uuid }).unwrap(),
+        json!({"kind": "moiety", "uuid": MOIETY})
+    );
+    assert_eq!(
+        LabEffectRole::parse("more_dangerous"),
+        Some(LabEffectRole::MoreDangerous)
+    );
+    assert_eq!(
+        LabEffectVerdict::CannotEstablish.as_str(),
+        "cannot_establish"
+    );
+    assert_eq!(LabEffectDirection::parse("sideways"), None);
+}

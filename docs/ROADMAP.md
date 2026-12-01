@@ -1544,8 +1544,8 @@ existing reviewer: ✅ 2026-11-29 for the worklist and drug-subject rulings only
 [design](superpowers/specs/2026-11-29-drugref-lab-effect-review-design.md),
 [plan](superpowers/plans/2026-11-29-drugref-lab-effect-review.md)): queue rows, a panel with readings, quoted
 evidence and ruling history, one ruling at a time into `curated_lab_effect`, signing under `curated_lab_effect/v1`
-(Rust payload byte-identical to the Python vectors); class-subject rulings ✅ 2026-12-01 (`db/095`, a class-only
-`withdrawn` verdict; [design](superpowers/specs/2026-11-30-drugref-lab-effect-class-rulings-design.md),
+(Rust payload byte-identical to the Python vectors); class-subject rulings ✅ 2026-12-01 (`db/095`, a `withdrawn`
+verdict, class-only until `db/096`; [design](superpowers/specs/2026-11-30-drugref-lab-effect-class-rulings-design.md),
 [plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md); PROJECT-NOTES § "Lab effects: class
 rulings"): a "Class rulings" screen with the members' label evidence, class `holds` rulings and withdrawals written
 with their reach snapshot and signed under `curated_lab_effect/v1`, and #311 (the drug panel lists class rulings
@@ -1570,9 +1570,16 @@ CI now also runs the live (`#[ignore]`) tests of `reviewer-service`, against an 
 which session tokens are accepted (unknown, expired, revoked, inactive reviewer: 401; a reviewer on an
 administrator route: 403); removing any of those guards used to leave every test green. `drugref audit lab-effects`
 lists lab-effect rulings that contradict each other across directions, and two class rulings reaching one drug
-are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI), #326 item 2 (the handlers'
-`.validate()` calls), and #302's last item, an owner call on taking back a mis-keyed drug ruling. PROJECT-NOTES
-§ "Debt round 2".
+are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI) and #326 item 2 (the handlers'
+`.validate()` calls); #302's last item was built the same day (next entry). PROJECT-NOTES § "Debt round 2".
+
+### A drug lab-effect ruling can be withdrawn (#302 item 1) ✅ DONE (2026-12-01) — `db/096`
+Owner ruling: mis-keyed rulings will happen once several clinicians rule, so a drug ruling is taken back with
+`withdrawn`, as a class ruling is. A withdrawn drug ruling states nothing: the label readings it had answered are
+listed again and return to the worklist, it carves the drug out of no class ruling, and it counts for no coverage
+state. `db/096` widens the CHECK and makes `db/092` rule 1 skip a withdrawn row in one migration; the reviewer app
+has "Withdraw this ruling" on each live drug ruling. **#302 is closed.** PROJECT-NOTES § "A drug lab-effect ruling
+can be withdrawn".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

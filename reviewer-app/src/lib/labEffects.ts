@@ -68,7 +68,7 @@ export const LAB_EFFECT_ROLES: LabEffectRole[] = [
 /** The three directions, in display order. */
 export const LAB_EFFECT_DIRECTIONS: LabEffectDirection[] = ["high", "low", "unspecified"];
 
-/** The three verdicts a drug ruling can carry, in display order (`withdrawn` is class-only, db/095). */
+/** The three verdicts the ruling form offers, in display order (`withdrawn` is the Withdraw action, never a form choice). */
 export const LAB_EFFECT_VERDICTS: LabEffectVerdict[] = [
   "holds",
   "does_not_hold",
@@ -116,13 +116,16 @@ export function rulingFormFromReading(reading: LabEffectReading): LabEffectRulin
   };
 }
 
-/** Prefill a form from a live ruling, to revise it (the panel's only way back to a ruling whose readings are closed). */
+/**
+ * Prefill a form from a live ruling, to revise it (the panel's only way back to a ruling whose
+ * readings are closed). A withdrawn ruling leaves `verdict` null: ruling again needs a choice.
+ */
 export function rulingFormFromRuling(ruling: LabEffectRuling): LabEffectRulingForm {
   return {
     direction: ruling.direction,
     role: ruling.role,
     coMedication: { ...ruling.coMedication },
-    verdict: ruling.verdict,
+    verdict: ruling.verdict === "withdrawn" ? null : ruling.verdict,
     onsetMinDays: ruling.onsetMinDays,
     onsetMaxDays: ruling.onsetMaxDays,
     method: ruling.method ?? "",
@@ -173,6 +176,27 @@ export function formToRequest(
     onsetMaxDays: onsetDays(form.onsetMaxDays),
     method: method || null,
     expectedRevisionId,
+  };
+}
+
+/**
+ * Build the request that takes one live drug ruling back (db/096): the same key, no onset or
+ * method, and the revision being withdrawn, so a stale panel cannot withdraw a newer ruling.
+ */
+export function withdrawRequest(
+  ruling: LabEffectRuling,
+  targetKey: string,
+): CreateLabEffectRulingRequest {
+  return {
+    targetKey,
+    direction: ruling.direction,
+    role: ruling.role,
+    coMedication: { ...ruling.coMedication },
+    verdict: "withdrawn",
+    onsetMinDays: null,
+    onsetMaxDays: null,
+    method: null,
+    expectedRevisionId: ruling.revisionId,
   };
 }
 
@@ -304,6 +328,8 @@ export async function createLabEffectRuling(
     signatureStatus: "unsigned",
   });
   // Preview stand-in, not db/092: drop only the reading whose own key equals the ruling's key.
+  // A withdrawal answers nothing; the preview keeps no closed readings, so it reopens none.
+  if (input.verdict === "withdrawn") return structuredClone(record);
   record.openReadings = record.openReadings.filter(
     (reading): boolean =>
       !(

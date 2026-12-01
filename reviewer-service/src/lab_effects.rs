@@ -330,8 +330,8 @@ pub(crate) async fn label_release_of(
     .await?)
 }
 
-/// Append a ruling (or revise the live one) atomically, then return the refreshed
-/// record. Idempotent: an identical live row is left alone.
+/// Append a ruling (or revise or withdraw the live one) atomically, then return the
+/// refreshed record. Idempotent: an identical live row is left alone.
 pub async fn create(
     pool: &PgPool,
     input: &CreateLabEffectRulingRequest,
@@ -349,6 +349,13 @@ pub async fn create(
     let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
         return Err(AppError::conflict(STALE));
+    }
+    // A withdrawal (db/096) takes a live ruling back. On a key nothing is live on it
+    // would be a stray row to sign; the Python writer refuses the same thing.
+    if live.is_none() && input.verdict == LabEffectVerdict::Withdrawn {
+        return Err(AppError::bad_request(
+            "nothing to withdraw: no ruling is live on this direction, role and co-medication",
+        ));
     }
     // The release the labels came from; failing that, the one the live ruling cited.
     let reviewed_against = match label_release(&mut transaction, &target).await? {

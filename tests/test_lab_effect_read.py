@@ -317,6 +317,36 @@ def test_a_withdrawn_class_ruling_reaches_no_member(world):
     assert all(row[0] != p for row in _rows(conn, a, "reached_via_class_uuid"))
 
 
+@pytest.mark.parametrize("verdict", ["does_not_hold", "cannot_establish", "holds"])
+def test_a_withdrawn_drug_ruling_answers_no_reading(world, verdict):
+    """db/096 (#302): a ruling answers the reading in its key (rule 1); once it is
+    withdrawn the reading is listed again, unconfirmed, and is back on the worklist.
+    Fewer rows is the harm direction, so a withdrawal must never hide a label row."""
+    conn, _r, run, a = world
+    lw.reading(conn, run, "k1", "hyperkalemia")
+    label_row = _rows(conn, a)
+    _rule(conn, subject_moiety_uuid=a, verdict=verdict)
+    assert _rows(conn, a) != label_row                      # the ruling answered it
+    _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+    assert _rows(conn, a) == label_row
+    assert conn.execute(
+        "SELECT analyte_code FROM drugref.gap_unconfirmed_label_lab_effect "
+        "WHERE moiety_uuid = %s", (a,)).fetchall() == [("potassium",)]
+
+
+def test_a_withdrawn_drug_ruling_is_no_carve_out(world):
+    """The member's own "no" kept the class ruling off it; taken back, the class
+    ruling reaches the member again."""
+    conn, r, _run, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule(conn, subject_class_uuid=p)
+    _rule(conn, subject_moiety_uuid=a, verdict="does_not_hold")
+    assert _rows(conn, a, "reached_via_class_uuid") == []
+    _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+    assert _rows(conn, a, "reached_via_class_uuid") == [(p,)]
+
+
 def test_two_class_rulings_reaching_one_drug_are_two_rows(world):
     """#302 item 4, pinned as intended. Each row is one ruling's provenance (its own
     id, onset and method, and the class it came through), so the view does not merge
