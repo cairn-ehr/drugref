@@ -10,7 +10,7 @@ import uuid
 import psycopg
 import pytest
 
-from drugref import curation_lab_effect, releases, signing_contexts
+from drugref import curation_lab_effect, ids, releases, signing_contexts
 from tests import class_profile_world as w
 
 NIL = uuid.UUID(int=0)
@@ -276,3 +276,18 @@ def test_withdrawing_a_key_with_no_live_ruling_is_refused(world):
     with pytest.raises(ValueError, match="nothing to withdraw"):
         _rule(conn, subject_class_uuid=p, direction="low", verdict="withdrawn")
     assert _live(conn, p) == [(held, None)]
+
+
+def test_a_str_question_uuid_is_the_same_ruling(world):
+    """#302 item 5: the idempotence check compared the caller's value with the stored
+    UUID, so a `str` question id never matched and every re-run wrote a new row."""
+    conn, r, a, _p = world
+    q = ids.mint_question_uuid("unconfirmed_label_lab_effect", f"LABEFFECT:{a}:potassium")
+    conn.execute(
+        "INSERT INTO drugref.open_question (question_uuid, gap_kind, gap_key, "
+        "question_text, first_derived_ingest, last_derived_ingest) "
+        "VALUES (%s, 'unconfirmed_label_lab_effect', %s, 'q', %s, %s)",
+        (q, f"LABEFFECT:{a}:potassium", r, r))
+    rid, _ = _rule(conn, subject_moiety_uuid=a, question_uuid=q)
+    assert _rule(conn, subject_moiety_uuid=a, question_uuid=str(q)) == (rid, False)
+    assert len(_live(conn, a)) == 1

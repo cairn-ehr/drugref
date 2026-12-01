@@ -42,6 +42,8 @@ mod live_queue_seed;
 mod queue;
 mod queue_sql;
 mod records;
+#[cfg(test)]
+mod router_auth_tests;
 mod signing;
 mod signing_routes;
 mod store;

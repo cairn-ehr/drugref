@@ -83,6 +83,10 @@ def record_property_ruling(
     key = (subject_kind, subject, relationship, object_kind, object_uuid)
     questions.require_question_for(conn, question_uuid, answerable_questions(
         subject_moiety_uuid, relationship, object_kind, object_uuid))
+    # The database hands back a UUID: a `str` id would never equal it below, and
+    # every re-run would write a new row (#302).
+    if question_uuid is not None:
+        question_uuid = uuid.UUID(str(question_uuid))
 
     live = conn.execute(
         "SELECT curated_property_ruling_id, verdict, question_uuid, reviewed_by, "

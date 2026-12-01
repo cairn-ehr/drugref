@@ -9,7 +9,8 @@ import contextlib
 
 import pytest
 
-from drugref import citation_audit, curation, curation_property, ids, questions
+from drugref import (citation_audit, curation, curation_lab_effect, curation_property, ids,
+                     questions)
 from tests import class_profile_world as w
 from tools import citation_census
 
@@ -151,3 +152,44 @@ def test_census_tool_help_has_a_description(capsys):
     with pytest.raises(SystemExit):
         citation_census.main(["--help"])
     assert "Report curated rows that cite a question" in capsys.readouterr().out
+
+
+def _lab_ruling(conn, question_uuid, **subject):
+    return curation_lab_effect.record_lab_effect_ruling(
+        conn, analyte_code="potassium", direction="high", role="causes", verdict="holds",
+        question_uuid=question_uuid, reviewed_by="t", reviewed_against="t", **subject)
+
+
+def test_a_lab_effect_ruling_is_in_the_census(world):
+    """#302 item 6: curated_lab_effect was missing from _TABLES, so a miscited
+    lab-effect ruling was never reported. Its own question is not a finding."""
+    conn, r, a, b, _k1, _k2, _cond, unrelated = world
+    _lab_ruling(conn, unrelated, subject_moiety_uuid=a)
+    _lab_ruling(conn, _question(conn, r, "unconfirmed_label_lab_effect",
+                                f"LABEFFECT:{b}:potassium"), subject_moiety_uuid=b)
+    (found,) = citation_audit.miscited(conn)
+    assert (found["table"], found["question_uuid"]) == ("curated_lab_effect", unrelated)
+
+
+def test_a_class_subject_lab_effect_ruling_citing_anything_is_reported(world):
+    """A lab-effect question asks about a DRUG, never a class, so a class ruling can
+    cite nothing: not even a question keyed by its own class uuid. That pins the census
+    to subject_moiety_uuid (NULL here), not the generated subject_uuid column."""
+    conn, r, a, _b, k1, _k2, _cond, _unrelated = world
+    w.member(conn, r, a, k1)  # the writer refuses a ruling on a class with no member
+    _lab_ruling(conn, _question(conn, r, "unconfirmed_label_lab_effect",
+                                f"LABEFFECT:{k1}:potassium"), subject_class_uuid=k1)
+    assert _who(citation_audit.miscited(conn)) == ["curated_lab_effect"]
+
+
+def test_the_census_covers_every_curated_table_citing_a_question(conn):
+    """The catalog decides, as in test_question_delete_guard: the next curated table
+    with a question_uuid FK cannot be left out the way curated_lab_effect was. (The
+    reviewer's notes and the question bookkeeping tables cite a question by design
+    and answer none, so only `curated_*` tables are held to this.)"""
+    citing = {t.removeprefix("drugref.") for (t,) in conn.execute(
+        "SELECT c.conrelid::regclass::text FROM pg_constraint c "
+        "WHERE c.contype = 'f' AND c.confrelid = 'drugref.open_question'::regclass")}
+    curated = {t for t in citing if t.startswith("curated_")}
+    assert curated, "no curated FK into open_question found -- vacuous pass"
+    assert curated == set(citation_audit._TABLES)

@@ -1511,15 +1511,15 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial
-class-grain provenance), #293 (class-grain live test, router auth tests; its lib.rs item is done), #295 and #298 (the
-native and the service `signing.rs` sizes), #297 (the live queue test races the other live tests), #285 (policy writes and
-ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping
-and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive disk use
-grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
-release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082`
-marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on Python 3.14) fixed
-2026-11-17. Production must be built from nothing with the archive set.
+**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #293 (class-grain
+live test; router auth tests done but for #326; its lib.rs item is done), #295 and #298 (the native and the service
+`signing.rs` sizes), #297 (the live queue test races the other live tests), #285 (policy writes and ingest finishes
+still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping and accumulation
+tables, once they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an
+archive, under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and
+#262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082` marks every snapshotted ruling) and #268
+(an unreadable archive file read "missing" on Python 3.14) fixed 2026-11-17. Production must be built from nothing with
+the archive set.
 
 ### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
@@ -1555,6 +1555,15 @@ class `does_not_hold` from the GUI, with a preview naming the members it would g
 labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests
 (public domain). Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory
 values".
+
+### Debt round (#317, #319, part of #302) ✅ DONE (2026-12-01) — no migration
+CI now runs the Rust checks and non-ignored tests of `reviewer-domain` and `reviewer-service` on a pinned toolchain,
+so the Rust half of the signing-vector contract is checked on every PR. A router-level test holds every
+authenticated reviewer-service route to a 401 without a token. Two #302 minors fixed: a `str` question id no longer
+makes an unchanged ruling look new, and the miscited-question census covers lab-effect rulings. Left out and filed:
+**#324** (live `#[ignore]` tests and `reviewer-app/src-tauri` in CI) and **#326** (the session check and the
+handlers' validation, which need a live session to test). PROJECT-NOTES § "Debt round: Rust in CI, router
+authentication, two #302 items".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
