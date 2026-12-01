@@ -1511,9 +1511,9 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #293 (class-grain
-live test; its router auth tests and its lib.rs item are done), #295 and #298 (the native and the service `signing.rs`
-sizes), #285 (policy writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275
+**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #295 and #298
+(the native and the service `signing.rs` sizes; #293 done 2026-12-02), #285 (policy writes and ingest finishes still
+run the ~5 s full refresh; rulings are per key since db/084), #275
 (the question bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only
 if archive disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores
 sources the release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`;
@@ -1570,8 +1570,9 @@ CI now also runs the live (`#[ignore]`) tests of `reviewer-service`, against an 
 which session tokens are accepted (unknown, expired, revoked, inactive reviewer: 401; a reviewer on an
 administrator route: 403); removing any of those guards used to leave every test green. `drugref audit lab-effects`
 lists lab-effect rulings that contradict each other across directions, and two class rulings reaching one drug
-are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI) and #326 item 2 (the handlers'
-`.validate()` calls); #302's last item was built the same day (next entry). PROJECT-NOTES § "Debt round 2".
+are pinned as two rows. **Left:** #324 part 2 (`reviewer-app/src-tauri` in CI); #326 item 2 (the handlers'
+`.validate()` calls) was done in Debt round 3 below; #302's last item was built the same day (next entry).
+PROJECT-NOTES § "Debt round 2".
 
 ### A drug lab-effect ruling can be withdrawn (#302 item 1) ✅ DONE (2026-12-01) — `db/096`, `db/097`
 Owner ruling: mis-keyed rulings will happen once several clinicians rule, so a drug ruling is taken back with
@@ -1580,8 +1581,16 @@ listed again and return to the worklist, it carves the drug out of no class ruli
 state. `db/096` widens the CHECK and makes `db/092` rule 1 skip a withdrawn row in one migration; the reviewer app
 has "Withdraw this ruling" on each live drug ruling. The final check added `db/097` (a withdrawal carries no onset
 or method), refused a second withdrawal on a withdrawn key, and made the app name a class ruling that still states
-the effect for the drug. **#302 is closed.** **Left:** #329 (pin that every reader of live moiety rulings names its
-verdicts). PROJECT-NOTES § "A drug lab-effect ruling can be withdrawn".
+the effect for the drug. **#302 is closed.** #329 (pin that every reader of live moiety rulings names its verdicts)
+was done the next day (next entry). PROJECT-NOTES § "A drug lab-effect ruling can be withdrawn".
+
+### Debt round 3 (#329, #326 item 2, #293 item 1) ✅ DONE (2026-12-02) — no migration, tests only
+Three test pins that needed no owner ruling. `tests/test_lab_effect_reader_contract.py` lists every file that reads
+`curated_lab_effect` in SQL, Python or Rust, with the verdicts each reader wants; a new reader fails it until it is
+added (a live row can be `withdrawn`, which states nothing). A live router test sends one invalid request to every
+route that validates and expects the validation's own message; removing any handler's validation used to leave every
+test green. The class grain of the departures list has a live test with a leaver on each side. **#329, #326 and #293
+are done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round 3".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

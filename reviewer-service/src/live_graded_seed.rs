@@ -142,3 +142,93 @@ pub(crate) async fn seed_gui_moiety_ruling(pool: &PgPool) -> SeededRuling {
         release,
     }
 }
+
+/// What `seed_class_ruling` wrote: a class x class ruling grading four pairs.
+pub(crate) struct SeededClassRuling {
+    /// The ruling's subject class, named `subject_class_name`.
+    pub subject_class: Uuid,
+    /// The subject class's display name (unique per call).
+    pub subject_class_name: String,
+}
+
+/// Seed a class S (two members) contraindicated with a class O (two members) and
+/// grade the rule `applies` / `major`, so all four (subject, partner) pairs are
+/// observed when this returns.
+///
+/// The service has no class-grain write path (class rules are written by the Python
+/// CLI), so the ruling is a plain INSERT. Its COMMIT fires the same db/084 refresh a
+/// CLI ruling fires. `members` are S's two members, then O's two, each with its
+/// display name: the caller picks the UUIDs so it can control how they sort.
+pub(crate) async fn seed_class_ruling(
+    pool: &PgPool,
+    members: [(Uuid, &str); 4],
+) -> SeededClassRuling {
+    let (subject_class, object_class) = (Uuid::new_v4(), Uuid::new_v4());
+    let subject_class_name = format!("Subject class {}", subject_class.simple());
+    let mut tx = pool.begin().await.expect("seed transaction");
+    let run_id: i64 = sqlx::query_scalar(
+        "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, writer) \
+         VALUES ('MED-RT', $1, 'deadbeef', 'medrt_run') RETURNING ingest_run_id",
+    )
+    .bind(format!("class-departure-test-{subject_class}"))
+    .fetch_one(&mut *tx)
+    .await
+    .expect("test ingest run");
+    for (class, name) in [
+        (subject_class, subject_class_name.as_str()),
+        (object_class, "Object class"),
+    ] {
+        sqlx::query(
+            "INSERT INTO drugref.substance_class \
+             (class_uuid, source, source_code, class_name, concept_type, first_seen_ingest) \
+             VALUES ($1, 'MED-RT', $2, $3, 'MoA', $4)",
+        )
+        .bind(class)
+        .bind(format!("N{}", class.simple()))
+        .bind(name)
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .expect("test class");
+    }
+    // Members 0 and 1 belong to the subject class, 2 and 3 to the object class.
+    for (index, (member, name)) in members.into_iter().enumerate() {
+        sqlx::query(
+            "WITH moiety AS ( \
+                 INSERT INTO drugref.substance_moiety (moiety_uuid, display_name, first_seen_ingest) \
+                 VALUES ($1, $2, $4)) \
+             INSERT INTO drugref.class_membership (moiety_uuid, class_uuid, relationship, ingest_run) \
+             VALUES ($1, $3, 'has_MoA', $4)",
+        )
+        .bind(member)
+        .bind(name)
+        .bind(if index < 2 { subject_class } else { object_class })
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .expect("test member");
+    }
+    // The candidate rule, then drugref's grade on it.
+    sqlx::query(
+        "WITH candidate AS ( \
+             INSERT INTO drugref.class_pair_contraindication \
+             (subject_class_uuid, object_class_uuid, relationship, source, ingest_run) \
+             VALUES ($1, $2, 'CI_MoA', 'ONCHIGH', $3)) \
+         INSERT INTO drugref.curated_class_interaction \
+         (subject_class_uuid, object_class_uuid, relationship, applies, severity, \
+          evidence_grade, source, reviewed_by, reviewed_against) \
+         VALUES ($1, $2, 'CI_MoA', true, 'major', 'established', 'DRUGREF', \
+                 'Test Reviewer', 'Test paper')",
+    )
+    .bind(subject_class)
+    .bind(object_class)
+    .bind(run_id)
+    .execute(&mut *tx)
+    .await
+    .expect("test class ruling");
+    tx.commit().await.expect("commit class seed");
+    SeededClassRuling {
+        subject_class,
+        subject_class_name,
+    }
+}

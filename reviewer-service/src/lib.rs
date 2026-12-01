@@ -46,6 +46,8 @@ mod records;
 mod router_auth_tests;
 #[cfg(test)]
 mod router_session_tests;
+#[cfg(test)]
+mod router_validation_tests;
 mod signing;
 mod signing_routes;
 mod store;

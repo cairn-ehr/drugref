@@ -128,6 +128,18 @@ read a page and its counts in one `REPEATABLE READ` snapshot.
 accepts: unknown, expired, revoked and inactive-reviewer tokens get 401, and a reviewer
 on an administrator route gets 403.
 
+`live_every_validating_route_refuses_invalid_input_with_its_message`
+(`src/router_validation_tests.rs`) sends one invalid request to every route that
+validates its input, with a live administrator session, and expects 400 with the
+validation's own message. It is the only test that fails when a handler stops
+validating. It seeds an administrator, so it holds the account tests' lock and names
+the account `live-admin-test-*`. A new route that takes a body or a query string must
+be added to one of that file's two lists, or its database-free test fails.
+
+`live_class_departure_lists_both_sides_leavers_by_name` (`src/departures.rs`) covers
+the class grain of the departures list: a class ruling that loses one drug on each
+side.
+
 CI runs the whole ignored set on every pull request (the `rust` job in
 `.github/workflows/ci.yml`), against an empty database it migrates with
 `drugref migrate`. The live tests need no ingested data: each seeds its own rows.
