@@ -71,7 +71,7 @@ export interface ClassMemberEvidence {
   state: MemberState;
   /** Its label readings. */
   readings: MemberReading[];
-  /** Its own live rulings. */
+  /** Its own live rulings (a withdrawn one states nothing and is left out). */
   ownRulings: MemberRuling[];
   /** Other classes' live rulings that reach it. */
   otherClassRulings: ReachingClassRuling[];

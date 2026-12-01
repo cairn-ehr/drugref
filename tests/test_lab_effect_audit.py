@@ -98,6 +98,16 @@ def test_a_withdrawn_class_ruling_conflicts_with_nothing(world):
     assert lab_effect_audit.direction_conflicts(conn) == []
 
 
+def test_a_withdrawn_drug_ruling_conflicts_with_nothing(world):
+    """db/096: taking the drug's own "no" back is one way to settle a conflict."""
+    conn, _r, a, p = world
+    _rule(conn, subject_class_uuid=p, direction="unspecified")
+    _rule(conn, subject_moiety_uuid=a, verdict="does_not_hold")
+    assert len(lab_effect_audit.direction_conflicts(conn)) == 1
+    _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+    assert lab_effect_audit.direction_conflicts(conn) == []
+
+
 def test_the_cli_lists_each_conflict_and_exits_3(world, capsys):
     conn, _r, a, p = world
     holds = _rule(conn, subject_class_uuid=p, direction="unspecified")

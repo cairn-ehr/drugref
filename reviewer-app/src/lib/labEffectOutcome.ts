@@ -8,18 +8,25 @@
 
 import { coMedicationKey, liveRevisionFor } from "./labEffects";
 import type {
+  CoMedication,
   CreateLabEffectRulingRequest,
+  LabEffectDirection,
   LabEffectReading,
   LabEffectRecord,
+  LabEffectRole,
 } from "./labEffectTypes";
 
-/** One reading the database listed as open before the ruling and (partly) not after it. */
+/**
+ * One reading whose open directions differ between two records. As a CLOSED reading it
+ * was open in the first record and (partly) not in the second; `rulingOutcome` reuses the
+ * shape for a REOPENED reading by swapping the records, so read "closed" as "reopened".
+ */
 export interface ClosedReading {
-  /** The reading as it was listed before the ruling. */
+  /** The reading as the first record listed it. */
   reading: LabEffectReading;
-  /** The query directions (high / low) that are no longer open. */
+  /** The query directions (high / low) the second record no longer lists as open. */
   closedDirections: string[];
-  /** True when the reading is still listed with other directions open. */
+  /** True when the second record still lists the reading, with other directions open. */
   partly: boolean;
 }
 
@@ -29,6 +36,18 @@ export interface RulingOutcome {
   unchangedRevisionId: number | null;
   /** Readings that left the open list (or lost a direction) between the two records. */
   closed: ClosedReading[];
+  /** Set when the ruling was a withdrawal (db/096): it answers nothing, so it closes nothing. */
+  withdrawn: boolean;
+  /**
+   * Readings that came back onto the open list (`closedDirections` = the directions
+   * reopened). A withdrawal does this, and so does a `holds` revised to another verdict.
+   */
+  reopened: ClosedReading[];
+  /**
+   * Classes whose ruling states the effect for this drug on the withdrawn key (db/092
+   * rule 2): the drug's own ruling is gone, the class ruling is not. Empty unless withdrawn.
+   */
+  statedByClasses: string[];
   /** Whether the database still lists any open reading for the pair. */
   stillOpen: boolean;
 }
@@ -36,6 +55,25 @@ export interface RulingOutcome {
 /** Identify a reading by what it claims (direction, role read, co-medication), not by position. */
 export function readingKey(reading: LabEffectReading): string {
   return `${reading.direction}|${reading.roleRead}|${coMedicationKey(reading.coMedication)}`;
+}
+
+/**
+ * Name the classes whose live `holds` ruling sits on `key`'s direction, role and
+ * co-medication. Once the drug has no ruling of its own on that key (a withdrawn one
+ * carves nothing out, db/096), each of them states the effect for the drug.
+ */
+export function classesRulingOnKey(
+  record: LabEffectRecord,
+  key: { direction: LabEffectDirection; role: LabEffectRole; coMedication: CoMedication },
+): string[] {
+  return record.classRulings
+    .filter(
+      (ruling): boolean =>
+        ruling.direction === key.direction &&
+        ruling.role === key.role &&
+        coMedicationKey(ruling.coMedication) === coMedicationKey(key.coMedication),
+    )
+    .map((ruling): string => ruling.className);
 }
 
 /**
@@ -71,6 +109,10 @@ export function rulingOutcome(
   return {
     unchangedRevisionId: unchanged ? request.expectedRevisionId : null,
     closed: unchanged ? [] : closedReadings(before, after),
+    withdrawn: request.verdict === "withdrawn",
+    statedByClasses: request.verdict === "withdrawn" ? classesRulingOnKey(after, request) : [],
+    // The same set difference, the other way round: open after, not open before.
+    reopened: unchanged ? [] : closedReadings(after, before),
     stillOpen: after.openReadings.length > 0,
   };
 }

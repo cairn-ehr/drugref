@@ -191,3 +191,18 @@ def test_a_withdrawn_class_ruling_is_not_no_effect(world):
     for role in ROLES:
         _rule(conn, subject_class_uuid=p, role=role, verdict="withdrawn")
     assert _state(conn, a) != "ruled_no_effect"
+
+
+def test_a_withdrawn_drug_ruling_counts_for_no_state(world):
+    """db/096 (#302): a withdrawn drug ruling states nothing, so it is neither
+    "cannot be established" nor one of the four roles of "no effect"."""
+    conn, _r, a = world
+    _rule(conn, subject_moiety_uuid=a, verdict="cannot_establish")
+    assert _state(conn, a) == "cannot_establish"
+    _rule(conn, subject_moiety_uuid=a, verdict="withdrawn")
+    assert _state(conn, a) == "not_examined"
+    _rule_out(conn, subject_moiety_uuid=a)
+    assert _state(conn, a) == "ruled_no_effect"
+    _rule(conn, subject_moiety_uuid=a, role="monitoring", verdict="withdrawn")
+    assert _state(conn, a) == "not_examined"
+    assert "monitoring" not in _ruled_out(conn, a)

@@ -17,7 +17,10 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{lock_target, parse_target, resolve_question, ReviewTarget},
-    lab_effect_rows::{insert_ruling, live_ruling, supersede, RulingSubject, RulingValues, STALE},
+    lab_effect_rows::{
+        insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
+        RulingValues, STALE,
+    },
     AppError,
 };
 
@@ -330,8 +333,8 @@ pub(crate) async fn label_release_of(
     .await?)
 }
 
-/// Append a ruling (or revise the live one) atomically, then return the refreshed
-/// record. Idempotent: an identical live row is left alone.
+/// Append a ruling (or revise or withdraw the live one) atomically, then return the
+/// refreshed record. Idempotent: an identical live row is left alone.
 pub async fn create(
     pool: &PgPool,
     input: &CreateLabEffectRulingRequest,
@@ -350,6 +353,8 @@ pub async fn create(
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
         return Err(AppError::conflict(STALE));
     }
+    // A withdrawal (db/096) takes a live ruling back; with none on the key it is refused.
+    refuse_empty_withdrawal(live.as_ref(), input.verdict)?;
     // The release the labels came from; failing that, the one the live ruling cited.
     let reviewed_against = match label_release(&mut transaction, &target).await? {
         Some(value) => value,

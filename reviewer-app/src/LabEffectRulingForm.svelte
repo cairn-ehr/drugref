@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
    * One lab-effect ruling form: edit every field, preview the exact row, then record it.
+   * In withdraw mode (`withdrawing`) the fields are locked and only show the ruling taken back.
    * `record` is the snapshot taken when the form opened (frozen by the panel), so a reload
    * of the panel never changes which revision this form claims to supersede.
    */
@@ -17,9 +18,11 @@
     onsetLabel,
     onsetProblem,
     repeatsLiveRuling,
+    withdrawRequest,
     type LabEffectRulingForm,
   } from "./lib/labEffects";
-  import type { CreateLabEffectRulingRequest, LabEffectRecord } from "./lib/labEffectTypes";
+  import { classesRulingOnKey } from "./lib/labEffectOutcome";
+  import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
 
   /** Words the service's 409 uses when another revision landed on this natural key first. */
   const STALE_FORM_MESSAGE = "changed since this form was loaded";
@@ -28,6 +31,7 @@
     record,
     reviewerName,
     form = $bindable(),
+    withdrawing = null,
     onRecorded,
     onStale,
     onCancel,
@@ -37,6 +41,8 @@
     /** The signed-in reviewer's full name, which the service stores as `reviewed_by`. */
     reviewerName: string;
     form: LabEffectRulingForm;
+    /** The live ruling this form takes back (db/096); null for an ordinary ruling. */
+    withdrawing?: LabEffectRuling | null;
     onRecorded: (record: LabEffectRecord, request: CreateLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
     onCancel: () => void;
@@ -55,8 +61,14 @@
           coMedication: form.coMedication,
         }),
   );
-  let request = $derived(formToRequest(form, record.targetKey, expectedRevisionId));
-  let onsetHint = $derived(onsetProblem(form));
+  let request = $derived(
+    withdrawing ? withdrawRequest(withdrawing, record.targetKey) : formToRequest(form, record.targetKey, expectedRevisionId),
+  );
+  let onsetHint = $derived(withdrawing ? null : onsetProblem(form));
+  /** Classes whose ruling will state the effect for this drug once its own is taken back. */
+  let statedByClasses = $derived(withdrawing ? classesRulingOnKey(record, withdrawing) : []);
+  /** A withdrawal has nothing to edit: the fields only show the ruling being taken back. */
+  let locked = $derived(previewing || saving || withdrawing !== null);
   let repeatsLive = $derived(
     request !== null &&
       repeatsLiveRuling(
@@ -77,7 +89,7 @@
     if (choice) form.coMedication = choice.value;
   }
 
-  /** Move a complete draft into the preview step; the fields lock until "Keep editing". */
+  /** Move a complete draft into the preview step; the fields lock until "Keep editing" ("Back" for a withdrawal, whose fields stay locked). */
   function preview(event: SubmitEvent): void {
     event.preventDefault();
     if (request) previewing = true;
@@ -110,22 +122,24 @@
 </script>
 
 <form class="decision-grid lab-ruling-form" onsubmit={preview}>
-  <p class="wide lab-form-note">Ruling on {record.subjectName} and {record.analyteName}. Every field stays editable: the machine's direction or role may be the error.</p>
-  <label><span>Direction</span><select bind:value={form.direction} disabled={previewing || saving}>{#each LAB_EFFECT_DIRECTIONS as value}<option {value}>{label(value)}</option>{/each}</select></label>
-  <label><span>Role</span><select bind:value={form.role} required disabled={previewing || saving}><option value={null} disabled>Choose a role</option>{#each LAB_EFFECT_ROLES as value}<option {value}>{label(value)}</option>{/each}</select></label>
-  <label class="wide"><span>Co-medication</span><select value={coMedicationKey(form.coMedication)} onchange={(event) => pickCoMedication(event.currentTarget.value)} disabled={previewing || saving}>{#each choices as choice (coMedicationKey(choice.value))}<option value={coMedicationKey(choice.value)}>{choice.label}</option>{/each}</select></label>
-  <label><span>Verdict</span><select bind:value={form.verdict} required disabled={previewing || saving}><option value={null} disabled>Choose a verdict</option>{#each LAB_EFFECT_VERDICTS as value}<option {value}>{label(value)}</option>{/each}</select></label>
+  <p class="wide lab-form-note">{#if withdrawing}Withdrawing revision #{withdrawing.revisionId} on {record.subjectName} and {record.analyteName}. The fields show the ruling being taken back.{:else}Ruling on {record.subjectName} and {record.analyteName}. Every field stays editable: the machine's direction or role may be the error.{/if}</p>
+  <label><span>Direction</span><select bind:value={form.direction} disabled={locked}>{#each LAB_EFFECT_DIRECTIONS as value}<option {value}>{label(value)}</option>{/each}</select></label>
+  <label><span>Role</span><select bind:value={form.role} required disabled={locked}><option value={null} disabled>Choose a role</option>{#each LAB_EFFECT_ROLES as value}<option {value}>{label(value)}</option>{/each}</select></label>
+  <label class="wide"><span>Co-medication</span><select value={coMedicationKey(form.coMedication)} onchange={(event) => pickCoMedication(event.currentTarget.value)} disabled={locked}>{#each choices as choice (coMedicationKey(choice.value))}<option value={coMedicationKey(choice.value)}>{choice.label}</option>{/each}</select></label>
+  <label><span>Verdict</span><select bind:value={form.verdict} required disabled={locked}><option value={null} disabled>Choose a verdict</option>{#each LAB_EFFECT_VERDICTS as value}<option {value}>{label(value)}</option>{/each}</select></label>
   <span></span>
+  {#if !withdrawing}
   <label><span>Earliest onset (days, optional)</span><input type="number" min="0" step="1" bind:value={form.onsetMinDays} disabled={previewing || saving} /></label>
   <label><span>Latest onset (days, optional)</span><input type="number" min="0" step="1" bind:value={form.onsetMaxDays} disabled={previewing || saving} /></label>
   {#if form.role === "interferes"}
     <label class="wide"><span>Assay method affected (optional)</span><input bind:value={form.method} placeholder="e.g. immunoassay" disabled={previewing || saving} /></label>
   {/if}
+  {/if}
   {#if errorMessage}<p class="wide form-error" role="alert">{errorMessage}</p>{/if}
   <div class="wide decision-preview-actions">
     {#if onsetHint}<span class="lab-form-note" role="alert">{onsetHint}</span>{:else if !request}<span class="lab-form-note">Choose a role and a verdict to preview.</span>{/if}
     <button class="secondary-button" type="button" disabled={saving} onclick={onCancel}>Cancel</button>
-    <button class="secondary-button" type="submit" disabled={!request || previewing || saving}>Preview ruling</button>
+    <button class="secondary-button" type="submit" disabled={!request || previewing || saving}>{withdrawing ? "Preview withdrawal" : "Preview ruling"}</button>
   </div>
 </form>
 
@@ -134,12 +148,18 @@
     <div><p class="section-label">Immutable ruling preview</p><strong>{label(request.verdict)}</strong><span>{label(request.role)} · {label(request.direction)} · {coMedicationLabel}</span></div>
     <small><b>Drug</b> {record.subjectName}</small>
     <small><b>Analyte</b> {record.analyteName} ({record.analyteCode})</small>
-    <small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>
+    {#if !withdrawing}<small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>{/if}
     {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
     <small><b>Reviewed against</b> {record.nextReviewedAgainst ?? "the live ruling's release (this pair has no label readings left)"}</small>
     <small><b>Question</b> {record.questionUuid}</small>
+    {#if withdrawing}
+    <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
+    {#if statedByClasses.length}<p><strong class="lab-preview-line">The effect will still be stated for this drug: the class ruling on {statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it once this ruling is taken back.</strong></p>{/if}
+    <p><strong class="lab-preview-line">Consumers stop reading the ruling as soon as you submit; the withdrawal is signed afterwards.</strong></p>
+    {:else}
     <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This is identical to revision #${expectedRevisionId}, so recording it writes nothing new.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
     <p><strong class="lab-preview-line">This ruling is read by consumers as soon as you submit it; signing comes after.</strong></p>
-    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>Keep editing</button><button class="primary-button primary-button--compact" type="button" disabled={saving} onclick={() => void submit()}>{saving ? "Recording…" : "Record ruling"}</button></div>
+    {/if}
+    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={saving} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>
   </article>
 {/if}

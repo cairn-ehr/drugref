@@ -79,11 +79,23 @@ editing** to go back. To correct a ruling, choose **Revise this ruling** under i
 form opens prefilled from that ruling, even when its reading has closed. A correction
 supersedes the earlier ruling and never edits it. Saving the same ruling twice changes
 nothing, and the panel says "No change". After saving, the panel lists which readings the
-ruling closed and whether the pair is still open; it stays on screen even when the pair
-has left the queue. If a new ruling was saved on the same direction, role and
-co-medication after the form was loaded (by another reviewer, or by you in another
-window), the save is refused and the panel asks you to reload. Onset is whole days, zero
-or more: a fraction keeps **Preview ruling** disabled.
+ruling closed, any readings it no longer answers (they are open again), and whether the
+pair is still open; it stays on screen even when the pair has left the queue. If a new
+ruling was saved on the same direction, role and co-medication after the form was loaded
+(by another reviewer, or by you in another window), the save is refused and the panel
+asks you to reload. Onset is whole days, zero or more: a fraction keeps **Preview
+ruling** disabled.
+
+To take a ruling back, choose **Withdraw this ruling** under it. Use it when a ruling was
+filed under the wrong direction, role or co-medication: revising it there would add a
+second ruling on the right key and leave the wrong one in force. The form opens locked,
+showing the ruling being taken back. Choose **Preview withdrawal**, then **Record
+withdrawal**. A withdrawn ruling states nothing: it is not "does not hold" and not
+"cannot establish". The label readings it had answered go back on the list, and the
+panel names them under "These readings are open again". If a class ruling holds on the
+same direction, role and co-medication, the preview and the panel say that the effect is
+still stated for the drug through that class. A withdrawn ruling shows "Taken back" and
+offers **Rule on this again**. A withdrawal is signed like any other ruling.
 
 - **A ruling takes effect when it is saved, not when it is signed.** Signing adds
   attribution; it never decides what a reader sees.

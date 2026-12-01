@@ -311,7 +311,8 @@ pub(crate) mod tests {
 
     /// A ruling appears in `pending` as `holds · causes · high`, is signed through
     /// challenge and submit, returns the lab-effect record as `signed`, and leaves
-    /// `pending`; a superseded revision cannot be signed (409).
+    /// `pending`; a superseded revision cannot be signed (409); the withdrawal that
+    /// superseded it is signed the same way.
     #[tokio::test]
     #[ignore = "requires a migrated Drugref PostgreSQL database"]
     async fn live_lab_effect_signing_round_trip() {
@@ -336,6 +337,28 @@ pub(crate) mod tests {
             .connect(&url)
             .await
             .expect("lab signing test database");
+        /// Challenge, sign and submit the revision `query` names.
+        async fn sign(
+            pool: &sqlx::PgPool,
+            key: &SigningKey,
+            query: &ReviewSignatureQuery,
+            reviewer_uuid: uuid::Uuid,
+        ) -> SignedRevisionRecord {
+            let prepared = challenge(pool, query, reviewer_uuid)
+                .await
+                .expect("challenge");
+            let payload = prepared.canonical_payload().expect("payload");
+            let request = SubmitReviewSignatureRequest {
+                query: query.clone(),
+                signed_at: prepared.signed_at,
+                payload_digest: prepared.payload_digest,
+                signature_hex: encode_hex(&key.sign(&payload).to_bytes()),
+            };
+            submit(pool, &request, reviewer_uuid)
+                .await
+                .expect("signature accepted")
+        }
+
         let seed = seed_lab_effect_pair(&pool).await;
         let reviewer_uuid = seed_reviewer(&pool).await;
         let ruling = |expected_revision_id, verdict| CreateLabEffectRulingRequest {
@@ -384,22 +407,7 @@ pub(crate) mod tests {
             revision_id,
             key_fingerprint: enrolled.key_fingerprint,
         };
-        let prepared = challenge(&pool, &query, reviewer_uuid)
-            .await
-            .expect("challenge");
-        let payload = prepared.canonical_payload().expect("payload");
-        let signed = submit(
-            &pool,
-            &SubmitReviewSignatureRequest {
-                query: query.clone(),
-                signed_at: prepared.signed_at,
-                payload_digest: prepared.payload_digest,
-                signature_hex: encode_hex(&key.sign(&payload).to_bytes()),
-            },
-            reviewer_uuid,
-        )
-        .await
-        .expect("signature accepted");
+        let signed = sign(&pool, &key, &query, reviewer_uuid).await;
         let SignedRevisionRecord::LabEffect(record) = signed else {
             panic!("a lab-effect signature returns the lab-effect record");
         };
@@ -410,18 +418,30 @@ pub(crate) mod tests {
             .iter()
             .any(|item| item.kind == ReviewKind::LabEffect && item.revision_id == revision_id));
 
-        // Supersede the signed ruling; the old revision may no longer be signed.
-        create(
+        // Take the signed ruling back; the old revision may no longer be signed.
+        let withdrawn = create(
             &pool,
-            &ruling(Some(revision_id), LabEffectVerdict::DoesNotHold),
+            &ruling(Some(revision_id), LabEffectVerdict::Withdrawn),
             "Lab Signing Reviewer",
         )
         .await
-        .expect("superseding ruling");
+        .expect("withdrawal");
         let refused = challenge(&pool, &query, reviewer_uuid)
             .await
             .expect_err("superseded revision");
         assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
+
+        // The withdrawal (db/096) is signed like any other revision.
+        let query = ReviewSignatureQuery {
+            revision_id: withdrawn.rulings[1].revision_id,
+            ..query
+        };
+        let SignedRevisionRecord::LabEffect(record) =
+            sign(&pool, &key, &query, reviewer_uuid).await
+        else {
+            panic!("a lab-effect signature returns the lab-effect record");
+        };
+        assert_eq!(record.rulings[1].signature_status, SignatureStatus::Signed);
     }
 
     /// A live revision id asked for under ANOTHER pair's target key is refused (409),
