@@ -21,28 +21,39 @@ use sqlx::{postgres::PgPoolOptions, PgPool};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::{auth::token_digest, router, AppState};
+use crate::{auth::token_digest, live_accounts::TEST_ADMIN_PREFIX, router, AppState};
 
 /// Any authenticated route a plain reviewer may read, with no side effect.
 const REVIEWER_ROUTE: &str = "/v1/signing-keys/current";
 /// A route only an administrator may read.
 const ADMINISTRATOR_ROUTE: &str = "/v1/users";
 
-/// Seed a reviewer (role `reviewer`) whose current profile is active or not.
-async fn seed_reviewer(pool: &PgPool, active: bool) -> Uuid {
+/// Seed an account with this role (`reviewer` or `administrator`) whose current
+/// profile is active or not.
+///
+/// An administrator gets the `TEST_ADMIN_PREFIX` username, so the account
+/// administration test can retire it afterwards (it needs a database with no
+/// administrator). A caller that seeds one must also hold `live_accounts::serialise`.
+pub(super) async fn seed_reviewer(pool: &PgPool, role: &str, active: bool) -> Uuid {
     let reviewer_uuid = Uuid::new_v4();
+    let prefix = if role == "administrator" {
+        TEST_ADMIN_PREFIX
+    } else {
+        "s"
+    };
     sqlx::query("INSERT INTO drugref.reviewer_account (reviewer_uuid, username) VALUES ($1, $2)")
         .bind(reviewer_uuid)
-        .bind(format!("s{}", reviewer_uuid.simple()))
+        .bind(format!("{prefix}{}", reviewer_uuid.simple()))
         .execute(pool)
         .await
         .expect("test reviewer");
     sqlx::query(
         "INSERT INTO drugref.reviewer_profile \
          (reviewer_uuid, full_name, role, active, recorded_by) \
-         VALUES ($1, 'Session Test Reviewer', 'reviewer', $2, $1)",
+         VALUES ($1, 'Session Test Reviewer', $2, $3, $1)",
     )
     .bind(reviewer_uuid)
+    .bind(role)
     .bind(active)
     .execute(pool)
     .await
@@ -52,7 +63,11 @@ async fn seed_reviewer(pool: &PgPool, active: bool) -> Uuid {
 
 /// Seed a session issued two hours ago that expires `expires_in_hours` from now
 /// (negative = already expired), and return its raw bearer token.
-async fn seed_session(pool: &PgPool, reviewer_uuid: Uuid, expires_in_hours: i32) -> String {
+pub(super) async fn seed_session(
+    pool: &PgPool,
+    reviewer_uuid: Uuid,
+    expires_in_hours: i32,
+) -> String {
     let token = format!("live-session-test-{}", Uuid::new_v4().simple());
     sqlx::query(
         "INSERT INTO drugref.auth_session \
@@ -93,7 +108,7 @@ async fn live_only_a_live_session_of_an_active_reviewer_is_let_in() {
         .connect(&database_url)
         .await
         .expect("session test database");
-    let reviewer = seed_reviewer(&pool, true).await;
+    let reviewer = seed_reviewer(&pool, "reviewer", true).await;
 
     // CONTROL: a live session of an active reviewer is let in.
     let live = seed_session(&pool, reviewer, 1).await;
@@ -138,7 +153,7 @@ async fn live_only_a_live_session_of_an_active_reviewer_is_let_in() {
     );
 
     // An unexpired, unrevoked session of a reviewer whose profile is inactive.
-    let inactive = seed_reviewer(&pool, false).await;
+    let inactive = seed_reviewer(&pool, "reviewer", false).await;
     let inactive_session = seed_session(&pool, inactive, 1).await;
     assert_eq!(
         status_of(&pool, REVIEWER_ROUTE, &inactive_session).await,

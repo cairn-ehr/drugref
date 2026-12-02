@@ -217,7 +217,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::{acknowledge, list, refusal, DepartureRow};
-    use crate::live_graded_seed::{live_pool, seed_gui_moiety_ruling};
+    use crate::live_graded_seed::{live_pool, seed_class_ruling, seed_gui_moiety_ruling};
 
     /// Two open episodes of one pair (`test_two_open_episodes_for_one_pair_are_both_
     /// acknowledged`) come back from SQL as two array entries; the GUI must count the
@@ -326,5 +326,63 @@ mod tests {
             .await
             .expect_err("nothing left to acknowledge");
         assert_eq!(again.status(), StatusCode::CONFLICT);
+    }
+
+    /// The class grain (#293 item 1): a class x class ruling loses one drug on EACH
+    /// side. The list names the subject by its class name, lists both leavers (the
+    /// subject-side one too), and keeps each leaver's name beside its own UUID.
+    #[tokio::test]
+    #[ignore = "requires a migrated Drugref PostgreSQL database"]
+    async fn live_class_departure_lists_both_sides_leavers_by_name() {
+        let pool = live_pool().await;
+        // The two leavers' names sort OPPOSITE to their UUIDs. `LIST_SQL` builds the
+        // UUIDs and the names as two arrays; if one were ever ordered by UUID and the
+        // other by name, the wrong drug would sit beside the Acknowledge button, and
+        // this choice of names is what makes that show up here.
+        let mut leavers = [Uuid::new_v4(), Uuid::new_v4()];
+        leavers.sort_unstable();
+        let [subject_leaver, partner_leaver] = leavers; // smaller UUID, later name
+        let seeded = seed_class_ruling(
+            &pool,
+            [
+                (Uuid::new_v4(), "Subject stayer"),
+                (subject_leaver, "Zulu leaver"),
+                (partner_leaver, "Alpha leaver"),
+                (Uuid::new_v4(), "Partner stayer"),
+            ],
+        )
+        .await;
+        sqlx::query("DELETE FROM drugref.class_membership WHERE moiety_uuid = ANY($1)")
+            .bind(leavers.as_slice())
+            .execute(&pool)
+            .await
+            .expect("one drug leaves each class");
+
+        let listed: Vec<GradedPairDeparture> = list(&pool)
+            .await
+            .expect("departures")
+            .into_iter()
+            .filter(|d| d.subject_key == seeded.subject_class)
+            .collect();
+        assert_eq!(listed.len(), 1, "one ruling is one departure");
+        let departure = &listed[0];
+        assert_eq!(departure.rule_grain, RuleGrain::ClassRule);
+        // From the `substance_class` join, not the UUID fallback.
+        assert_eq!(departure.subject_name, seeded.subject_class_name);
+        // Three of the four pairs departed; (subject stayer, partner stayer) is graded.
+        assert_eq!(departure.pair_count, 3);
+        let shown: Vec<(Uuid, &str, u32)> = departure
+            .leavers
+            .iter()
+            .map(|l| (l.moiety_uuid, l.display_name.as_str(), l.closes))
+            .collect();
+        // In name order, each with its own UUID. Each leaver is in two departed pairs.
+        assert_eq!(
+            shown,
+            [
+                (partner_leaver, "Alpha leaver", 2),
+                (subject_leaver, "Zulu leaver", 2),
+            ]
+        );
     }
 }

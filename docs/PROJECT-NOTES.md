@@ -7649,8 +7649,8 @@ Four small items that needed no owner ruling. No schema change, no ingest, no fi
   test fails**. That count sees only those four methods inside `router()`, so the test also refuses every other
   way of adding a route (`patch`, `any`, `on`, `.merge`, `.nest`, `.route_service`, `.fallback`, ...) until it is
   taught to count it, and refuses a case listed twice. `tower` (MIT, already in the tree through axum) is a new
-  dev-dependency, for `oneshot`. **Still untested (#326 item 2):** the `.validate()` call each handler makes
-  after authenticating. The session check itself (`store::authenticate`: an unknown token, an expired or
+  dev-dependency, for `oneshot`. The `.validate()` call each handler makes after authenticating (#326 item 2) is
+  tested since § "Debt round 3". The session check itself (`store::authenticate`: an unknown token, an expired or
   revoked session, an inactive reviewer; `require_admin`'s 403) needs a database and is tested since § "Debt
   round 2", which also finishes #293's router-auth item.
 - **#302, typed idempotence.** `record_lab_effect_ruling` and `record_property_ruling` compare the caller's
@@ -7690,8 +7690,8 @@ Items that needed no owner ruling. No schema change, no ingest, no figure moved.
   straight into `auth_session`, back-dated: the service can only issue a session that is live now. **Checked by
   removing each guard in turn** (`s.expires_at > now()`, the revocation anti-join and `p.active` in
   `store::authenticate`; `require_admin` in `list_users`): the test failed four times out of four, naming the case.
-  Before this, all four removals left every test green. **Still open (#326 item 2):** the `.validate()` call in each
-  handler.
+  Before this, all four removals left every test green. The `.validate()` call in each handler (#326 item 2) is
+  tested since § "Debt round 3".
 - **#302 item 2, cross-direction conflicts are reported.** `db/092`'s carve-out compares directions exactly, so a
   class `holds ... unspecified` and a member's `does_not_hold ... high` (or the reverse, or a drug's own two rulings)
   both stay live and the view still lists the drug under `high`. That errs toward showing more, so the view is
@@ -7794,6 +7794,69 @@ Code map: `db/096_lab_effect_drug_withdrawn.sql`, `db/097_lab_effect_withdrawn_n
 (`refuse_empty_withdrawal`) and `class_lab_effect_members.rs` (`own_rulings_by_member`) ·
 `reviewer-app/src/LabEffectReview.svelte`, `LabEffectRulingForm.svelte`, `lib/labEffects.ts` (`withdrawRequest`),
 `lib/labEffectOutcome.ts` (`reopened`, `classesRulingOnKey`).
+
+## Debt round 3: three test pins (#329, #326 item 2, #293 item 1, 2026-12-02) — no migration, suite 4109 → 4111
+
+Items that needed no owner ruling. Tests only: no schema change, no ingest, no figure moved, no behaviour changed.
+`reviewer-service` goes from 25 to 26 database-free tests and from 50 to 52 live ones.
+
+- **Every reader of `curated_lab_effect` is listed with the verdicts it wants (#329).**
+  `tests/test_lab_effect_reader_contract.py` counts, per file, how often the table is read across `db/**/*.sql`,
+  `src/drugref/**/*.py`, `tools/` and `reviewer-service/src/**/*.rs`, and compares that with a hand-written list. A read
+  is the table after `FROM`, `JOIN` or a comma, a use of the Rust SQL fragment `PAYLOAD_SELECT`, or a call of the Rust
+  helper `live_ruling` (the final check added the last two and the comma: each hands a caller a row of any verdict that
+  the first version did not count). Each entry says which verdicts the reader names, why it takes every row on purpose,
+  or that it takes one row by id. A new read changes a count, the test fails, and its message tells the author that a
+  live row can be `withdrawn` (`db/096`). **It is a count, not a check that the statement mentions `verdict`:** `db/092`
+  reads the table into a CTE and names its verdicts up to 40 lines later, so no window around the `FROM` can tell a
+  correct reader from a wrong one. The pin cannot judge the SQL; it makes the question unavoidable. **Not seen by it**
+  (the file lists each, and says which are safe and which are not): code that builds the table name from a variable (for
+  example `overlay.supersede`, export, replay, `signatures.py`; all carry every row and decide nothing clinical),
+  readers of the views, test files, a read swapped for another in one file, and a second shared fragment or helper until
+  its name is added to the pin. `db/092`'s first rule 1 is listed too, although `db/096` replaced it: an applied
+  migration's text does not change.
+- **A handler that stops validating now fails a test (#326 item 2).** `reviewer-service/src/router_validation_tests.rs`
+  sends the request list of `router_auth_tests.rs` again, with a live administrator session, and expects 400 **with the
+  validation's own message** for each of the 19 routes that validate, plus the public bootstrap route. The messages are
+  written out by hand in `REFUSALS`. A 400 alone could come from anywhere; these texts exist only in `reviewer-domain`.
+  (The final check added a 20th entry, `GET /v1/lab-effect-record`: its key is parsed behind the handler and the text is
+  the service's own.) **Checked by deleting each of the 20 validation statements in turn** (the 19 `.validate()` calls
+  in `lib.rs`, `signing_routes.rs`, `ack_signing.rs`, `departures.rs` and `class_lab_effect_write.rs`, and
+  `validate_signing_key_fingerprint`): 19 failed the test and one (`review_queue`) no longer compiled, because its
+  validation changes the type. Before this, deleting one left every test green, with two exceptions: `review_queue`'s
+  (the same compile error) and the one in `create_class`, which sits in the inner function and was already caught by
+  `live_class_does_not_hold_is_refused`. Three requests in the shared list were valid and were made invalid (`?page=0`,
+  ruling id 0, profile revision 0); the 401 test does not care, because the token check comes first. **The issue's other
+  option, moving validation into each inner function, was not taken:** it rewrites the functions behind about 18
+  handlers to get what one test now pins. A second, database-free test makes every AUTHENTICATED route appear in exactly
+  one of three lists: `REFUSALS`, `PARSED_BEHIND_THE_HANDLER` (two routes with a query string and nothing to refuse) or
+  `NO_INPUT`. It also counts the `Query<..>` extractors in the handler files against the requests that carry a query
+  string, so a handler with an all-optional query cannot be filed as taking no input. The public routes are outside it
+  (bootstrap is pinned by hand in the live test; login has no validation step).
+- **TRAP found on the way: a live test that seeds an administrator must follow `live_accounts.rs`.** The first
+  version seeded one named `s<uuid>` without the account tests' lock, and
+  `live_account_administration_round_trip` then failed on every later run against that database (it needs a
+  database whose only administrators are named `live-admin-test-*`, which it retires). `seed_reviewer` now names an
+  administrator with `TEST_ADMIN_PREFIX`, and the validation test holds `live_accounts::serialise`. The whole
+  ignored set was run twice in a row on one database to confirm.
+- **The class grain of the departures list has a live test (#293 item 1).**
+  `live_class_departure_lists_both_sides_leavers_by_name` (`departures.rs`) seeds a class x class ruling with two
+  members on each side (`live_graded_seed::seed_class_ruling`; a plain INSERT, because only the Python CLI writes
+  class rules) and removes one drug from each class. It asserts one departure, the subject shown by its class name,
+  three departed pairs, and both leavers (the subject-side one too) each beside its own UUID. The two leavers'
+  names sort opposite to their UUIDs, so a list that ordered one array by UUID and the other by name would fail.
+  **Checked by breaking `LIST_SQL` twice** (names ordered by UUID; the class-name join disabled): the test failed
+  both times.
+
+**Verified.** `uv run pytest` 4111 passed; `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` in
+`reviewer-service` (26 passed); the 52 live tests twice on a `drugref_test` copy migrated to `db/097`
+(`drugref_review_debt329`, dropped afterwards). The final check (PR #330 review) changed tests and comments only
+and was verified the same way (`drugref_review_fix330`, dropped). **Not done:** `reviewer-domain` and the reviewer
+app were not touched and not re-run.
+
+Code map: `tests/test_lab_effect_reader_contract.py` · `reviewer-service/src/router_validation_tests.rs`,
+`router_auth_tests.rs` (the shared request list), `router_session_tests.rs` (`seed_reviewer`, `seed_session`),
+`live_graded_seed.rs` (`seed_class_ruling`), `departures.rs`.
 
 ## The standing open-issue ledger
 
@@ -8012,7 +8075,8 @@ functions (owner: one home, not a Rust copy); `graded_pairs.py` calls them, and 
 +9 tests, -1 (its race can no longer be staged), 3729 → 3737.
 **Signed acknowledgements (2026-11-26)** — **[#284](https://github.com/cairn-ehr/drugref/issues/284) FIXED**
 (`db/088`, § "Signed departure acknowledgements"): acks are a signature target kind (CLI and GUI batch signing),
-NOT release content (owner). #293 item 3 (service `lib.rs` size) done; filed
+NOT release content (owner). #293 item 3 (service `lib.rs` size) done (#293 itself done 2026-12-02, § "Debt round
+3"); filed
 **[#295](https://github.com/cairn-ehr/drugref/issues/295)** (Tauri `signing.rs` 779 lines), and in review **[#297](https://github.com/cairn-ehr/drugref/issues/297)** (live queue
 test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (service `signing.rs` 1224 lines);
 second review **[#299](https://github.com/cairn-ehr/drugref/issues/299)** (the GUI's unsigned lists trust registry
@@ -8138,12 +8202,12 @@ patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ 
 **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302**
 closed 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug
-lab-effect ruling can be withdrawn") · **#329** pin that every reader of live moiety rulings names its verdicts
-(from that PR's final check) · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no
+lab-effect ruling can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts)
+**done 2026-12-02** (§ "Debt round 3") · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no
 router-level authentication test, **both fixed 2026-12-01** (§ "Debt round: Rust in CI, router authentication,
 two #302 items"); what #317 left out is **#324**, of which `reviewer-app/src-tauri` in CI remains (the live tests
-run there since § "Debt round 2"), and what #319 left out is **#326**, of which the handlers' `.validate()` calls
-remain (the session check is tested since the same round) · **#297** (live queue test race) closed 2026-12-01:
+run there since § "Debt round 2"), and what #319 left out is **#326**, **done 2026-12-02** (the session check in
+§ "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#320** Tauri
 errors drop the HTTP status, so a 409 is matched by message text · from the class-rulings round: **#321** a class
 `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
@@ -8227,7 +8291,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4109 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4111 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

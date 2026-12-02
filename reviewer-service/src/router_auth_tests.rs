@@ -16,9 +16,15 @@
 //! error here. The query strings are written by hand: a renamed query field shows up
 //! as this test failing with 400, not as a compile error.
 //!
+//! WELL-FORMED BUT INVALID. Every request below whose handler validates its input
+//! carries input that validation refuses (a target key of `k`, a ruling id of 0).
+//! That costs this file nothing, because the token check comes first, and it lets
+//! `router_validation_tests.rs` send the same list with a real session and expect 400.
+//!
 //! NOT COVERED HERE: a token that is well-formed but unknown, expired or revoked
-//! (`router_session_tests.rs`, a live test: it needs a database), and the
-//! `.validate()` call each handler makes after authenticating (#326 item 2).
+//! (`router_session_tests.rs`), and the validation each handler runs after
+//! authenticating (`router_validation_tests.rs`). Both are live tests: they need a
+//! database.
 
 use axum::{
     body::Body,
@@ -47,7 +53,7 @@ use crate::{router, AppState};
 const PUBLIC_HANDLERS: usize = 4;
 
 /// One request: its method, its path with any query string, and its JSON body.
-type Case = (Method, String, Option<Value>);
+pub(super) type Case = (Method, String, Option<Value>);
 
 /// Serialise a request type into the JSON body the route expects.
 fn body<T: Serialize>(input: T) -> Option<Value> {
@@ -55,7 +61,7 @@ fn body<T: Serialize>(input: T) -> Option<Value> {
 }
 
 /// One well-formed request for every authenticated route, in `router()` order.
-fn authenticated_requests() -> Vec<Case> {
+pub(super) fn authenticated_requests() -> Vec<Case> {
     let nil = Uuid::nil();
     // The wire spelling of a review kind, for the query strings below.
     let kind = serde_json::to_value(ReviewKind::LabEffect).expect("kind serialises");
@@ -72,7 +78,7 @@ fn authenticated_requests() -> Vec<Case> {
     };
     vec![
         (Method::POST, "/v1/sessions/current".into(), None),
-        (Method::GET, "/v1/review-queue".into(), None),
+        (Method::GET, "/v1/review-queue?page=0".into(), None),
         (
             Method::GET,
             format!("/v1/review-record?kind={kind}&targetKey=k"),
@@ -155,7 +161,7 @@ fn authenticated_requests() -> Vec<Case> {
             "/v1/graded-pair-departures/acknowledgements".into(),
             body(AcknowledgeDepartureRequest {
                 rule_grain: RuleGrain::MoietyRule,
-                ruling_id: 1,
+                ruling_id: 0,
                 moiety_uuid: nil,
                 rationale: "r".into(),
             }),
@@ -247,7 +253,7 @@ fn authenticated_requests() -> Vec<Case> {
                 bio_markdown: "b".into(),
                 role: ReviewerRole::Reviewer,
                 active: true,
-                expected_profile_revision_id: 1,
+                expected_profile_revision_id: 0,
             }),
         ),
         (
