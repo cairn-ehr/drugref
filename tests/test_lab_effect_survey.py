@@ -223,11 +223,29 @@ def test_a_keyed_otc_label_stays_skipped_whatever_the_map_says():
                                                                       "not_prescription")
 
 
+def test_subjects_from_rows_refuses_what_db093_cannot_hold():
+    """A repeated label (two runs side by side), a resolution the ingest never
+    writes, or a blank name would each make a label vanish or double silently."""
+    for rows in ([("a", "1", "unresolved", None), ("a", "1", "unresolved", None)],
+                 [("a", "1", "made_up_route", None)],
+                 [("u", "1", "dailymed_active_moiety", "")]):
+        with pytest.raises(ValueError):
+            subjects_from_rows(rows)
+
+
 def test_a_label_the_ingest_did_not_hold_is_counted_not_guessed():
     """Another export (a different version) must not borrow this run's subjects."""
-    assert label_subject(_unkeyed("zz"), SUBJECTS) == (None, "not_in_ingest")
-    assert label_subject({**_unkeyed("u"), "version": "2"}, SUBJECTS) == (None,
+    assert label_subject(_unkeyed("zz", boxed_warning="x"), SUBJECTS) == (None,
                                                                           "not_in_ingest")
+    assert label_subject({**_unkeyed("u", boxed_warning="x"), "version": "2"},
+                         SUBJECTS) == (None, "not_in_ingest")
+
+
+def test_a_label_with_no_section_is_what_the_ingest_dropped_not_a_mismatch():
+    """The ingest drops it as `no_section` (blank text counts as absent), so on the
+    SAME export it must not inflate `not_in_ingest`, the export-mismatch signal."""
+    assert label_subject(_unkeyed("zz"), SUBJECTS) == (None, "no_section")
+    assert label_subject(_unkeyed("zz", warnings=" "), SUBJECTS) == (None, "no_section")
 
 
 def test_the_resolved_survey_counts_each_route_and_each_skip(tmp_path):
@@ -236,19 +254,61 @@ def test_the_resolved_survey_counts_each_route_and_each_skip(tmp_path):
         _unkeyed("u", adverse_reactions="Hyperkalemia."),
         _unkeyed("a", boxed_warning="Hyperkalemia."),
         _keyed("o", "HUMAN OTC DRUG", warnings="Hyperkalemia."),
+        _unkeyed("zz", boxed_warning="Hyperkalemia."),
+        _unkeyed("nn"),
     ])
     result = survey([path], SUBJECTS)
     assert result["population"] == "ingest_resolved"
     assert result["single_substance_rx_labels"] == 2
     assert result["kept_by_route"] == {"openfda_unii": 1, "dailymed_active_moiety": 1,
                                        "dailymed_active_substance": 0}
-    assert result["skipped"] == {"not_prescription": 1, "combination": 0,
+    assert result["skipped"] == {"not_prescription": 1, "no_section": 1,
                                  "absent_from_dailymed": 1, "unresolved": 0,
-                                 "not_in_ingest": 0}
-    # the unkeyed boxed-warning label is still skipped, so the gap stays visible
-    assert result["unkeyed_with_prescription_sections"] == 1
+                                 "combination": 0, "not_in_ingest": 1}
+    # the unkeyed boxed-warning labels are still skipped, so the gap stays visible
+    assert result["unkeyed_with_prescription_sections"] == 2
     assert result["test_set"][0]["drugs"]["losartan"] == {
         "substances": ["losartan", "losartan potassium"], "strongest": "boxed_warning"}
+
+
+def _main_with_subjects(monkeypatch, tmp_path, subjects, records, dsn="x"):
+    """`main --dsn` with the database replaced by `subjects`."""
+    import contextlib
+
+    import tools.lab_effect_survey as tool
+    monkeypatch.setattr(tool.db, "connect", lambda dsn: contextlib.nullcontext())
+    monkeypatch.setattr(tool, "load_subjects", lambda conn: subjects)
+    return main(["--dsn", dsn, str(_partition(tmp_path, records))])
+
+
+#: Carries every ranked section, so main's "section never seen" refusal stays quiet.
+_ALL = {f: "Hyperkalemia." for f in ("boxed_warning", "warnings_and_cautions",
+        "warnings", "precautions", "laboratory_tests", "drug_interactions",
+        "adverse_reactions", "adverse_reactions_table")}
+
+
+def test_main_with_a_dsn_surveys_the_resolved_population(monkeypatch, tmp_path, capsys):
+    assert _main_with_subjects(monkeypatch, tmp_path, SUBJECTS,
+                               [_unkeyed("u", **_ALL)]) == 0
+    assert json.loads(capsys.readouterr().out)["population"] == "ingest_resolved"
+
+
+def test_main_refuses_an_empty_subject_table(monkeypatch, tmp_path, capsys):
+    assert _main_with_subjects(monkeypatch, tmp_path, {}, [_unkeyed("u", **_ALL)]) == 1
+    assert "no SPL_LAB subjects" in capsys.readouterr().err
+
+
+def test_main_refuses_a_blank_dsn_rather_than_falling_back(monkeypatch, tmp_path):
+    """`--dsn "$UNSET_VAR"` must not quietly run the openFDA-keyed survey."""
+    assert _main_with_subjects(monkeypatch, tmp_path, SUBJECTS,
+                               [_unkeyed("u", **_ALL)], dsn=" ") == 2
+
+
+def test_main_refuses_labels_the_ingest_does_not_hold(monkeypatch, tmp_path, capsys):
+    """A database built over another export must not pass for this one."""
+    assert _main_with_subjects(monkeypatch, tmp_path, SUBJECTS,
+                               [_unkeyed("u", **_ALL), _unkeyed("zz", **_ALL)]) == 1
+    assert "not_in_ingest" in capsys.readouterr().err
 
 
 def test_the_subjects_are_read_from_the_lab_ingest(conn):

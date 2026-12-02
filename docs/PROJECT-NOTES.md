@@ -7932,7 +7932,7 @@ no live GUI walk; the frontend was not rebuilt (no TypeScript changed).
 
 Code map: `reviewer-app/src-tauri/src/signing.rs`, `signing/vault.rs`, `signing/tests.rs`.
 
-## The lab survey on the resolved population (#301, 2026-12-03) — no migration, suite 4111 → 4119
+## The lab survey on the resolved population (#301, 2026-12-03) — no migration, suite 4111 → 4125
 
 `tools/lab_effect_survey.py` kept only openFDA-keyed labels (an `openfda` block saying prescription, one substance
 name): 32,998 labels, 1,931 substances. **`--dsn` now keys every label by the subject the lab ingest already
@@ -7940,20 +7940,23 @@ recorded** (`spl_lab_label_subject`), so the DailyMed resolution is the ingest's
 The run went on `drugref_lab304` (SPL_LAB run 20, same openFDA export). Without `--dsn` nothing changes.
 
 - **The rule:** a keyed OTC label is skipped first (the ingest never read it); otherwise the label's
-  `(set_id, version)` is looked up, the set_id read as `spl.extract_section` reads it. A label the run does not
-  hold is `not_in_ingest`, never guessed, so a different export cannot borrow this run's subjects.
-  `subjects_from_rows` refuses a name on a non-resolving route or a missing name on a resolving one (db/093's
-  CHECK). The output gains `population` and `kept_by_route`.
+  `(set_id, version)` is looked up, the set_id read as `spl.extract_section` reads it. A label the ingest dropped
+  for carrying none of its sections (blank text is absent, `spl.extract_section`) is `no_section`, as the ingest
+  counts it; any other label the run does not hold is `not_in_ingest`, never guessed, and `main` refuses the run
+  when there is one (another export). `subjects_from_rows` refuses an unknown resolution, a repeated label (two
+  runs side by side), and a name — blank included — off the resolving routes or missing on one (db/093's CHECK).
+  `survey` refuses a skip reason it would not print. A blank `--dsn` is refused, not read as "no `--dsn`". The
+  output gains `population` and `kept_by_route`.
 - **Figures** (the source evaluation's §3.1 addendum): 44,491 labels over 2,311 moieties (31,646 openFDA UNII,
-  12,804 DailyMed moiety, 41 DailyMed salt). Test set 67/68 (was 66), 64 in a warnings-grade section (was 63).
-  **Aspirin's miss was the filter**: one single-substance Rx label, DailyMed-resolved, names bleeding in warnings
-  and cautions. **Trimethoprim and the INR still misses.** Every effect's mention counts grow by a fifth to a third;
-  the grade still cuts each to a quarter to a half.
+  12,804 DailyMed moiety, 41 DailyMed salt). Test set 67/68 (was 66), 64 in a boxed warning or a warnings or
+  precautions section (was 63). **Aspirin's miss was the filter**: one single-substance Rx label,
+  DailyMed-resolved, names bleeding in warnings and cautions. **Trimethoprim and the INR still misses.** Every
+  effect's mention counts grow by a fifth to a third; the grade still cuts each to a quarter to a half.
 - **Traps:** 2,311 is MOIETIES at drugref's grain, salt and base apart (#67): 439 names also appear with a salt
-  suffix, so about 1,870 or more distinct drugs. Of the 29,132 unkeyed prescription-format labels still skipped,
-  27,823 are absent from the DailyMed release (a release gap), 1,035 combinations, 176 unresolved, 98 not in
-  the ingest. `not_in_ingest` overall (6,777) equals the ingest's `no_section` count, so the run and the
-  export agree.
+  suffix, so at most about 1,870 distinct drugs (fewer where one base has several salts). Of the 29,132 unkeyed
+  prescription-format labels still skipped, 27,823 are absent from the DailyMed release (a release gap), 1,035
+  combinations, 176 unresolved, 98 `no_section` (present but blank). Overall `no_section` is 6,777, the ingest's
+  own count, and `not_in_ingest` is 0, so the run and the export agree (re-run after the PR #334 review).
 
 Code map: `tools/lab_effect_survey.py` (`subjects_from_rows`, `load_subjects`, `label_subject`),
 `tests/test_lab_effect_survey.py`.
@@ -8395,7 +8398,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4119 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4125 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

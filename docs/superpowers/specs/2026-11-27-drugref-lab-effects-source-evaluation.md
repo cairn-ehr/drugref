@@ -155,15 +155,17 @@ prescription label at all. The fourth role will need curated additions sooner th
 **Addendum, the resolved population (2026-12-03, [#301](https://github.com/cairn-ehr/drugref/issues/301)).**
 `tools/lab_effect_survey.py --dsn` keys every label by the subject the lab ingest recorded for it
 (`spl_lab_label_subject` on `drugref_lab304`, SPL_LAB run 20 over this same export and DailyMed 2026-08-21). That
-is the DDI subject rule, DailyMed included, with a multi-moiety label filed as a combination. The population
-grows from **32,998 labels and 1,931 substances to 44,491 labels and 2,311 moieties**: 31,646 through openFDA's
-UNIIs, 12,804 through DailyMed's active moiety and 41 through its active substance (the salt). Skipped: 155,365
-absent from the DailyMed Human Rx release, 49,577 OTC, 5,523 combinations, 299 unresolved, and 6,777 with none
-of the ingest's sections (`not_in_ingest`). 29,132 skipped unkeyed labels still carry a prescription-format
-section: 27,823 are absent from the DailyMed release (a release gap, not a resolution gap), 1,035 are
-combinations, 176 unresolved and 98 not in the ingest.
+is the DDI subject rule, DailyMed included, with a multi-moiety label filed as a combination. The population grows
+from **32,998 labels and 1,931 substances to 44,491 labels and 2,311 moieties**: 31,646 through openFDA's UNIIs,
+12,804 through DailyMed's active moiety and 41 through its active substance (the salt). Skipped: 155,365 absent
+from the DailyMed Human Rx release, 49,577 not prescription labels, 5,523 combinations, 299 unresolved, and 6,777
+with none of the ingest's sections (`no_section`, as the ingest counts them; `not_in_ingest` is 0). 29,132 skipped
+unkeyed labels still carry a prescription-format section: 27,823 are absent from the DailyMed release (a release
+gap, not a resolution gap), 1,035 are combinations, 176 unresolved and 98 `no_section` (the section present but
+blank).
 **2,311 counts moieties at drugref's grain, where a salt is its own moiety (#67):** 439 of the names also appear
-with a salt suffix (abacavir and abacavir sulfate), so there are at least about 1,870 distinct drugs.
+with a salt suffix (abacavir and abacavir sulfate), so there are at most about 1,870 distinct drugs (fewer where
+one base has several salts).
 
 - **Test set:** 67 of 68 found (was 66), 64 in a boxed warning or a warnings or precautions section (was 63).
   **aspirin** has one single-substance prescription label, resolved through DailyMed, that names bleeding in

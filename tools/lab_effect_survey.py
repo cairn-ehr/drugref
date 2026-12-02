@@ -17,8 +17,9 @@ across all its labels. A label with more than one substance is skipped: a
 combination product's warning cannot be attributed to one ingredient.
 
 **Most labels carry no `openfda` block at all** (measured: 175,458 of 262,032,
-of which 36,375 carry a prescription-format section,
-`unkeyed_with_prescription_sections`). Read alone, openFDA cannot say whether
+of which 36,375 carry a prescription-format section in the default run,
+`unkeyed_with_prescription_sections`, which counts the unkeyed labels SKIPPED in
+either run). Read alone, openFDA cannot say whether
 they are prescription or single-substance, so the default run skips them. Each
 skip reason is COUNTED in the output (`skipped`) so the population is never
 mistaken for "every US prescription label".
@@ -29,8 +30,10 @@ included (`drugref.ingest.spl_lab.resolve`). With `--dsn` the survey keys EVERY
 label by that recorded subject, named by the moiety's display name, rather than
 repeating the 17.6 GB DailyMed scan. `kept_by_route` says how many labels each
 route brought in. The database must hold an SPL_LAB run over the SAME openFDA
-export: a label the run does not hold at the same `(set_id, version)` is
-counted as `not_in_ingest`, never guessed.
+export: a label the ingest dropped for carrying none of its sections is
+`no_section`, as the ingest counts it, and any OTHER label the run does not hold
+at the same `(set_id, version)` is `not_in_ingest`, never guessed; the run is
+refused when there is one, since it means another export.
 
 **A MENTION IS NOT A STATEMENT.** "Do not use in patients with hyperkalemia"
 names hyperkalaemia without saying the drug causes it. Every figure here is a
@@ -50,6 +53,7 @@ import sys
 from collections.abc import Iterable, Mapping
 
 from drugref import db, server_messages
+from drugref.ingest import spl, spl_lab
 from drugref.ingest.spl import iter_partition_records
 from drugref.ingest.spl_subject import RESOLVING_ROUTES
 
@@ -178,13 +182,14 @@ def skip_reason(record: Mapping) -> str | None:
 
 #: What `label_subject` calls a label kept on openFDA's own substance list.
 OPENFDA_SUBSTANCE_NAME = "openfda_substance_name"
-#: Skip reasons in the default run (openFDA alone) and the resolved run (--dsn).
+#: Skip reasons in the default run (openFDA alone).
 KEYED_SKIPS = ("no_openfda_block", "not_prescription", "no_substance_name",
                "combination")
-#: The ingest's non-resolving routes (spl_lab.RESOLUTIONS minus the resolving
-#: ones), plus OTC labels the ingest never read and labels it does not hold.
-RESOLVED_SKIPS = ("not_prescription", "combination", "absent_from_dailymed",
-                  "unresolved", "not_in_ingest")
+#: Skip reasons in the resolved run (--dsn): the ingest's own skips, its
+#: non-resolving routes, and labels it does not hold.
+RESOLVED_SKIPS = (*spl_lab.SKIP_REASONS,
+                  *(r for r in spl_lab.RESOLUTIONS if r not in RESOLVING_ROUTES),
+                  "not_in_ingest")
 
 #: `(set_id, version) -> (resolution, lower-cased name or None)`.
 Subjects = Mapping[tuple[str, str], tuple[str, str | None]]
@@ -193,16 +198,24 @@ Subjects = Mapping[tuple[str, str], tuple[str, str | None]]
 def subjects_from_rows(rows: Iterable[tuple]) -> Subjects:
     """The `Subjects` map from database rows. Pure.
 
-    Rows are `(set_id, version, resolution, display_name)`. A name must be present
-    on exactly the resolving routes (db/093's CHECK); a row breaking that is
-    refused, so a hand-built map cannot count a label the ingest never resolved.
+    Rows are `(set_id, version, resolution, display_name)`. Refused, because each
+    would make a label vanish from the counts or be counted on a guess:
+    a resolution the ingest never writes (`spl_lab.RESOLUTIONS`); a name that is
+    not present on exactly the resolving routes (db/093's CHECK), blank included;
+    and a label seen twice (db/093 is unique per run, so two runs side by side).
     """
     out = {}
     for set_id, version, resolution, name in rows:
-        if (resolution in RESOLVING_ROUTES) != (name is not None):
+        if resolution not in spl_lab.RESOLUTIONS:
+            raise ValueError(f"label {set_id} v{version}: unknown resolution "
+                             f"{resolution!r}; expected one of {spl_lab.RESOLUTIONS}")
+        if (resolution in RESOLVING_ROUTES) != bool(name and name.strip()):
             raise ValueError(
                 f"label {set_id} v{version}: resolution {resolution!r} with name "
                 f"{name!r}; a name belongs on exactly {RESOLVING_ROUTES}")
+        if (set_id, version) in out:
+            raise ValueError(f"label {set_id} v{version} recorded twice "
+                             "(more than one SPL_LAB run?)")
         out[(set_id, version)] = (resolution, name.lower() if name else None)
     return out
 
@@ -232,8 +245,15 @@ def label_subject(record: Mapping, subjects: Subjects | None = None
         return None, "not_prescription"
     # the label's identity as spl.extract_section reads it (the ingest's key)
     key = (record.get("set_id") or record.get("id") or "", record.get("version"))
-    resolution, name = subjects.get(key, ("not_in_ingest", None))
-    return name, resolution
+    if key in subjects:
+        resolution, name = subjects[key]
+        return name, resolution
+    # the ingest's own test for a section (blank text is absent), so a label it
+    # dropped is not mistaken for one from another export
+    if not any(spl.extract_section(record, field_name=f) is not None
+               for f in spl_lab.SECTIONS):
+        return None, "no_section"
+    return None, "not_in_ingest"
 
 
 def survey(partitions, subjects: Subjects | None = None) -> dict:
@@ -255,6 +275,7 @@ def survey(partitions, subjects: Subjects | None = None) -> dict:
             if substance is None:
                 skipped[route] += 1
                 # the gap left: skipped and unkeyed, yet prescription-format
+                # (a present section, blank or not: the published figure's rule)
                 if not record.get("openfda") and any(
                         record.get(f) for f in RX_FORMAT_SECTIONS):
                     unkeyed_rx_format += 1
@@ -292,14 +313,18 @@ def survey(partitions, subjects: Subjects | None = None) -> dict:
         by_effect[name] = {"any_mention": sum(grades.values()),
                            "by_strongest_section": {f: grades[f] for f in SECTION_RANK}}
     routes = (OPENFDA_SUBSTANCE_NAME,) if subjects is None else RESOLVING_ROUTES
+    reasons = KEYED_SKIPS if subjects is None else RESOLVED_SKIPS
+    # every record is kept or skipped for a listed reason; a reason outside the
+    # list would drop its labels from the output unseen
+    if set(skipped) - set(reasons):
+        raise ValueError(f"skip reasons not reported: {set(skipped) - set(reasons)}")
     return {
         "population": "openfda_keyed" if subjects is None else "ingest_resolved",
         "records_read": records,
         "single_substance_rx_labels": rx,
         "single_substance_rx_substances": len(labels_per_substance),
         "kept_by_route": {r: kept_by_route[r] for r in routes},
-        "skipped": {r: skipped[r] for r in
-                    (KEYED_SKIPS if subjects is None else RESOLVED_SKIPS)},
+        "skipped": {r: skipped[r] for r in reasons},
         "unkeyed_with_prescription_sections": unkeyed_rx_format,
         "labels_with_section": {f: labels_with_section[f] for f in SECTION_RANK},
         "by_effect": by_effect,
@@ -324,7 +349,10 @@ def main(argv: list[str]) -> int:
               file=sys.stderr)
         return 2
     subjects = None
-    if args.dsn:
+    if args.dsn is not None:
+        if not args.dsn.strip():
+            print("refused: --dsn is blank (an unset variable?)", file=sys.stderr)
+            return 2
         with db.connect(args.dsn) as conn:
             subjects = load_subjects(conn)
         if not subjects:
@@ -340,6 +368,11 @@ def main(argv: list[str]) -> int:
               file=sys.stderr)
         return 1
     print(json.dumps(result, indent=1, ensure_ascii=False))
+    missing = result["skipped"].get("not_in_ingest", 0)
+    if missing:
+        print(f"refused: {missing} labels not_in_ingest; the SPL_LAB run was built "
+              "over another openFDA export", file=sys.stderr)
+        return 1
     return 0
 
 
