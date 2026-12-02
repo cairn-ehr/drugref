@@ -7860,9 +7860,9 @@ Code map: `tests/test_lab_effect_reader_contract.py` · `reviewer-service/src/ro
 
 ## The service `signing.rs` split (#298, #331, 2026-12-02) — no migration, no behaviour change, test count unchanged
 
-`reviewer-service/src/signing.rs` was 1,306 lines (844 of code, 460 of tests). It is now four files, each under the
-~500-line cap. Every function body moved unchanged; only the `use` lines, the module headers and the visibility of two
-constants differ.
+`reviewer-service/src/signing.rs` was 1,306 lines (844 of code, a blank line, 461 of tests). It is now four files, each
+under the ~500-line cap. Every function body moved unchanged; only the `use` lines, the module headers and the
+visibility of two constants differ.
 
 - **`signing.rs` (436 lines)** keeps the ruling path: the payload rows, `pending` (the unsigned queue), `challenge`,
   `submit`, `challenge_at`, the two `*_fields` builders and `named_fields`.
@@ -7874,25 +7874,28 @@ constants differ.
   **This goes one step past the issue**, which proposed leaving enrolment in `signing.rs`: with only the shared
   helpers and the tests moved out, `signing.rs` was still about 690 lines.
 - **`live_signing.rs` (361)** holds the one live test, `live_detached_signing_round_trip`, following
-  `live_ack_signing.rs`. It is no longer inside a `mod tests`, so rustfmt re-joined seven statements that the
-  shallower indent now fits on one line. Its name is unchanged, so `cargo test live_detached_signing_round_trip
-  -- --ignored` (`reviewer-service/README.md`) still finds it.
+  `live_ack_signing.rs`. It is no longer inside a `mod tests`, so rustfmt re-joined eight statements that the shallower
+  indent now fits on one line (three `sqlx::query` inserts, four `.any(...)` closures, one `.find(...)` closure). Its
+  name is unchanged, so `cargo test live_detached_signing_round_trip -- --ignored` (`reviewer-service/README.md`) still
+  finds it.
 - **No re-exports.** The callers import from the module that owns the item (`ack_signing.rs`,
   `lab_effect_signing.rs`, `signing_routes.rs`, `live_ack_signing.rs`, `class_lab_effect_signing_tests.rs`).
 - **How the move was checked:** the script that cut the file asserted the first and last line of every range; after
   it, every non-blank line of the old file was looked up in the four new ones ignoring indentation. Nothing was lost
-  except the old `use` block, the old one-line module header and the seven re-joined statements above.
+  except the old `use` block, the old one-line module header, the private spelling of the two constants and the eight
+  re-joined statements above.
 - **`decisions.rs` got the same treatment (#331, filed and done in this round).** It was 650 lines and was noted as
   over the cap with no issue. Its two live tests (`live_decision_revision_round_trip`,
   `live_decision_is_observed_as_a_graded_pair`) moved to `live_decisions.rs` (212 lines); `decisions.rs` is 444 and
-  keeps its one unit test. No non-test line changed. **No file in `reviewer-service/src` is over 500 lines now.**
-- **At the cap, not over it:** `reviewer-service/src/lib.rs` is 500 lines (six `mod` lines added) and
-  `lab_effect_signing.rs` is 500. The next handler added to `lib.rs` must go to a routes module, as
-  `signing_routes.rs` did.
+  keeps its one unit test. No code line changed; the module header gained a pointer to the live tests. **No file in
+  `reviewer-service/src` is over 500 lines now.**
+- **At the cap, not over it:** `reviewer-service/src/lib.rs` is 500 lines (six lines added: four `mod` lines and two
+  `#[cfg(test)]` attributes) and `lab_effect_signing.rs` is 500. The next handler added to `lib.rs` must go to a routes
+  module, as `signing_routes.rs` did.
 
-**Verified.** `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test` in `reviewer-service`:
-26 passed, 52 ignored, 78 listed, the same three numbers as before the move. The 52 live tests passed on a
-`drugref_test` copy migrated to `db/097`, once after each move (`drugref_review_split298_scratch`,
+**Verified.** `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` in
+`reviewer-service`: 26 passed, 52 ignored, 78 listed, the same three numbers as before the move. The 52 live tests
+passed on a `drugref_test` copy migrated to `db/097`, once after each move (`drugref_review_split298_scratch`,
 `drugref_review_split331_scratch`; both dropped). `uv run pytest` passed with the total unchanged (§ "How to run /
 test"). **Not done:** `reviewer-domain` and the reviewer app were not touched and not re-run in that PR; the sibling
 split of the native `signing.rs` is the next section.

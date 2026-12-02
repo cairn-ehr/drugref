@@ -1,6 +1,6 @@
 //! Signing-key enrolment: list a reviewer's keys, enrol a new key, replace one.
 //! Moved verbatim out of `signing.rs` to keep that module under the ~500-line cap
-//! (#298); the challenge and submit path stays there.
+//! (#298); the challenge and submit path stays there. Tested in `live_signing.rs`.
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{
