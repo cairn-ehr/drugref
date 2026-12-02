@@ -34,6 +34,8 @@ mod live_ack_signing;
 #[cfg(test)]
 mod live_class_seed;
 #[cfg(test)]
+mod live_decisions;
+#[cfg(test)]
 mod live_graded_seed;
 #[cfg(test)]
 mod live_lab_seed;

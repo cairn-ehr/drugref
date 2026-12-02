@@ -1592,13 +1592,14 @@ that validates and expects the validation's own message; removing a handler's `.
 test green. The class grain of the departures list has a live test with a leaver on each side. **#329, #326 and #293 are
 done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round 3".
 
-### The service `signing.rs` split (#298) ✅ DONE (2026-12-02) — no migration, no behaviour change
+### The service `signing.rs` split (#298, #331) ✅ DONE (2026-12-02) — no migration, no behaviour change
 `reviewer-service/src/signing.rs` (1,306 lines) is now four files under the ~500-line cap: `signing.rs` (queue,
 challenge, submit), `signing_core.rs` (the helpers shared with acknowledgement signing, and their unit tests),
 `signing_keys.rs` (key enrolment) and `live_signing.rs` (the live test). Function bodies moved unchanged and the test
-count is the same. **Left:** #295, the same split for the native `reviewer-app/src-tauri/src/signing.rs` (its own
-PR: key-custody code), and #331 (`reviewer-service/src/decisions.rs`, 650 lines: move its live tests out).
-PROJECT-NOTES § "The service `signing.rs` split".
+count is the same. `decisions.rs` (650 lines; #331, filed in this round) lost its two live tests to
+`live_decisions.rs` the same way, so no file in `reviewer-service/src` is over 500 lines. **Left:** #295, the same
+split for the native `reviewer-app/src-tauri/src/signing.rs` (its own PR: key-custody code). PROJECT-NOTES § "The
+service `signing.rs` split".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

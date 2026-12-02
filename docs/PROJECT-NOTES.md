@@ -7858,7 +7858,7 @@ Code map: `tests/test_lab_effect_reader_contract.py` · `reviewer-service/src/ro
 `router_auth_tests.rs` (the shared request list), `router_session_tests.rs` (`seed_reviewer`, `seed_session`),
 `live_graded_seed.rs` (`seed_class_ruling`), `departures.rs`.
 
-## The service `signing.rs` split (#298, 2026-12-02) — no migration, no behaviour change, test count unchanged
+## The service `signing.rs` split (#298, #331, 2026-12-02) — no migration, no behaviour change, test count unchanged
 
 `reviewer-service/src/signing.rs` was 1,306 lines (844 of code, 460 of tests). It is now four files, each under the
 ~500-line cap. Every function body moved unchanged; only the `use` lines, the module headers and the visibility of two
@@ -7882,19 +7882,24 @@ constants differ.
 - **How the move was checked:** the script that cut the file asserted the first and last line of every range; after
   it, every non-blank line of the old file was looked up in the four new ones ignoring indentation. Nothing was lost
   except the old `use` block, the old one-line module header and the seven re-joined statements above.
-- **Near the cap, not over it:** `reviewer-service/src/lib.rs` is 498 lines (four `mod` lines added) and
-  `lab_effect_signing.rs` is 500. The next handler added to `lib.rs` should go to a routes module, as
-  `signing_routes.rs` did. `decisions.rs` (650) is over the cap and had no issue: filed **#331** (move its two live
-  tests to `live_decisions.rs`, which leaves about 450 lines).
+- **`decisions.rs` got the same treatment (#331, filed and done in this round).** It was 650 lines and was noted as
+  over the cap with no issue. Its two live tests (`live_decision_revision_round_trip`,
+  `live_decision_is_observed_as_a_graded_pair`) moved to `live_decisions.rs` (212 lines); `decisions.rs` is 444 and
+  keeps its one unit test. No non-test line changed. **No file in `reviewer-service/src` is over 500 lines now.**
+- **At the cap, not over it:** `reviewer-service/src/lib.rs` is 500 lines (six `mod` lines added) and
+  `lab_effect_signing.rs` is 500. The next handler added to `lib.rs` must go to a routes module, as
+  `signing_routes.rs` did.
 
 **Verified.** `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test` in `reviewer-service`:
 26 passed, 52 ignored, 78 listed, the same three numbers as before the move. The 52 live tests passed on a
-`drugref_test` copy migrated to `db/097` (`drugref_review_split298_scratch`, dropped afterwards). `uv run pytest`
-passed with the total unchanged (§ "How to run / test"). **Not done:** `reviewer-domain` and the reviewer app were
+`drugref_test` copy migrated to `db/097`, once after each move (`drugref_review_split298_scratch`,
+`drugref_review_split331_scratch`; both dropped). `uv run pytest` passed with the total unchanged (§ "How to run /
+test"). **Not done:** `reviewer-domain` and the reviewer app were
 not touched and not re-run; the sibling split of the native `reviewer-app/src-tauri/src/signing.rs` (905 lines) is
 **#295**, still open, in its own PR because it is the key-custody code.
 
-Code map: `reviewer-service/src/signing.rs`, `signing_core.rs`, `signing_keys.rs`, `live_signing.rs`.
+Code map: `reviewer-service/src/signing.rs`, `signing_core.rs`, `signing_keys.rs`, `live_signing.rs`, `decisions.rs`,
+`live_decisions.rs`.
 
 ## The standing open-issue ledger
 
@@ -8118,8 +8123,8 @@ NOT release content (owner). #293 item 3 (service `lib.rs` size) done (#293 itse
 **[#295](https://github.com/cairn-ehr/drugref/issues/295)** (Tauri `signing.rs` 779 lines), and in review **[#297](https://github.com/cairn-ehr/drugref/issues/297)** (live queue
 test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (service `signing.rs` 1224 lines;
 **done 2026-12-02**, § "The service `signing.rs` split", which filed
-**[#331](https://github.com/cairn-ehr/drugref/issues/331)**: `reviewer-service/src/decisions.rs` is 650 lines,
-move its two live tests to `live_decisions.rs`);
+**[#331](https://github.com/cairn-ehr/drugref/issues/331)**, `reviewer-service/src/decisions.rs` at 650 lines, and
+did it the same day);
 second review **[#299](https://github.com/cairn-ehr/drugref/issues/299)** (the GUI's unsigned lists trust registry
 status, never the mathematics). +15 tests, 3737 → 3752.
 **Lab effects, source evaluation (2026-11-27)** — [#294](https://github.com/cairn-ehr/drugref/issues/294) step 1
