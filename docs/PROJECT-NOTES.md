@@ -7307,7 +7307,8 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
   boxed warning or warnings section).
 - **The population is the openFDA-keyed subset**: 175,458 of 262,032 records have no `openfda` block and are
   skipped, 36,375 of them in prescription format; the tool counts each skip reason, and DailyMed resolution is
-  **#301**. Both misses hold against the unkeyed labels (checked by product-name prefix). The PR #300 review
+  **#301**. Both misses hold against the unkeyed labels (checked by product-name prefix). **#301 done
+  2026-12-03: the aspirin miss did NOT hold** (§ "The lab survey on the resolved population"). The PR #300 review
   found the potassium patterns matching salt names ("losartan potassium") and creatinine matching "creatinine
   clearance" dosing text; fixed, which moved only the potassium, creatinine and platelet rows of the table.
 - **The interference section is thin and mixed**: 161 substances; of a 41 sample, 20 method interference (2 of
@@ -7931,6 +7932,32 @@ no live GUI walk; the frontend was not rebuilt (no TypeScript changed).
 
 Code map: `reviewer-app/src-tauri/src/signing.rs`, `signing/vault.rs`, `signing/tests.rs`.
 
+## The lab survey on the resolved population (#301, 2026-12-03) — no migration, suite 4111 → 4119
+
+`tools/lab_effect_survey.py` kept only openFDA-keyed labels (an `openfda` block saying prescription, one substance
+name): 32,998 labels, 1,931 substances. **`--dsn` now keys every label by the subject the lab ingest already
+recorded** (`spl_lab_label_subject`), so the DailyMed resolution is the ingest's, not a second 17.6 GB scan.
+The run went on `drugref_lab304` (SPL_LAB run 20, same openFDA export). Without `--dsn` nothing changes.
+
+- **The rule:** a keyed OTC label is skipped first (the ingest never read it); otherwise the label's
+  `(set_id, version)` is looked up, the set_id read as `spl.extract_section` reads it. A label the run does not
+  hold is `not_in_ingest`, never guessed, so a different export cannot borrow this run's subjects.
+  `subjects_from_rows` refuses a name on a non-resolving route or a missing name on a resolving one (db/093's
+  CHECK). The output gains `population` and `kept_by_route`.
+- **Figures** (the source evaluation's §3.1 addendum): 44,491 labels over 2,311 moieties (31,646 openFDA UNII,
+  12,804 DailyMed moiety, 41 DailyMed salt). Test set 67/68 (was 66), 64 in a warnings-grade section (was 63).
+  **Aspirin's miss was the filter**: one single-substance Rx label, DailyMed-resolved, names bleeding in warnings
+  and cautions. **Trimethoprim and the INR still misses.** Every effect's mention counts grow by a fifth to a third;
+  the grade still cuts each to a quarter to a half.
+- **Traps:** 2,311 is MOIETIES at drugref's grain, salt and base apart (#67): 439 names also appear with a salt
+  suffix, so about 1,870 or more distinct drugs. Of the 29,132 unkeyed prescription-format labels still skipped,
+  27,823 are absent from the DailyMed release (a release gap), 1,035 combinations, 176 unresolved, 98 not in
+  the ingest. `not_in_ingest` overall (6,777) equals the ingest's `no_section` count, so the run and the
+  export agree.
+
+Code map: `tools/lab_effect_survey.py` (`subjects_from_rows`, `load_subjects`, `label_subject`),
+`tests/test_lab_effect_survey.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8160,7 +8187,8 @@ status, never the mathematics). +15 tests, 3737 → 3752.
 **Lab effects, source evaluation (2026-11-27)** — [#294](https://github.com/cairn-ehr/drugref/issues/294) step 1
 of 4 (§ "Drug effects on laboratory values"); its review filed
 **[#301](https://github.com/cairn-ehr/drugref/issues/301)** (175,458 labels with no `openfda` block are skipped:
-resolve them through DailyMed before quoting the survey's denominators). +16 tests, 3752 → 3768.
+resolve them through DailyMed before quoting the survey's denominators; **done 2026-12-03**, § "The lab survey on
+the resolved population"). +16 tests, 3752 → 3768.
 **Lab effects, the first ingest (2026-11-28)** — #294 step 3 (§ "Lab effects: the first label ingest"); `db/093`.
 +113 tests, 3888 → 4001.
 **Filed by the class-profiles round (2026-11-07)** —
@@ -8367,7 +8395,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4111 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4119 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -10,12 +10,17 @@ one-partition zip built in `tmp_path`.
 import json
 import zipfile
 
+import pytest
+
 from tools.lab_effect_survey import (
     EFFECTS,
+    label_subject,
+    load_subjects,
     main,
     single_substance,
     skip_reason,
     strongest_section,
+    subjects_from_rows,
     survey,
 )
 
@@ -158,3 +163,101 @@ def test_main_refuses_a_partition_given_twice(tmp_path):
 def test_main_refuses_a_run_that_never_saw_a_ranked_section(tmp_path):
     """Zeros from a misspelt field name must not pass for real zeros."""
     assert main([str(_partition(tmp_path, [_rx("X", warnings="None.")]))]) == 1
+
+
+# --- #301: the population resolved through the lab ingest's subject rule
+
+
+def _keyed(set_id, product_type="HUMAN PRESCRIPTION DRUG", **sections):
+    return {"set_id": set_id, "version": "1",
+            "openfda": {"product_type": [product_type], "substance_name": ["X"]},
+            **_label(**sections)}
+
+
+def _unkeyed(set_id, **sections):
+    return {"set_id": set_id, "version": "1", **_label(**sections)}
+
+
+#: What `load_subjects` returns: (set_id, version) -> (resolution, name or None).
+SUBJECTS = subjects_from_rows([
+    ("k", "1", "openfda_unii", "Losartan Potassium"),
+    ("u", "1", "dailymed_active_moiety", "Losartan"),
+    ("s", "1", "dailymed_active_substance", "Heparin Sodium"),
+    ("a", "1", "absent_from_dailymed", None),
+    ("c", "1", "combination", None),
+    ("x", "1", "unresolved", None),
+])
+
+
+def test_subjects_from_rows_names_only_the_resolving_routes():
+    assert SUBJECTS[("u", "1")] == ("dailymed_active_moiety", "losartan")
+    assert SUBJECTS[("a", "1")] == ("absent_from_dailymed", None)
+
+
+def test_subjects_from_rows_refuses_a_name_on_a_route_that_resolves_nothing():
+    """db/093's CHECK makes it unrepresentable; a hand-made map must not sneak it in."""
+    with pytest.raises(ValueError):
+        subjects_from_rows([("a", "1", "absent_from_dailymed", "Losartan")])
+    with pytest.raises(ValueError):
+        subjects_from_rows([("u", "1", "dailymed_active_moiety", None)])
+
+
+def test_without_subjects_the_label_is_keyed_by_openfda_as_before():
+    assert label_subject(_rx("LOSARTAN POTASSIUM")) == ("losartan potassium",
+                                                        "openfda_substance_name")
+    assert label_subject(_label(boxed_warning="x")) == (None, "no_openfda_block")
+
+
+def test_with_subjects_every_label_takes_the_ingest_subject():
+    assert label_subject(_keyed("k"), SUBJECTS) == ("losartan potassium", "openfda_unii")
+    assert label_subject(_unkeyed("u"), SUBJECTS) == ("losartan", "dailymed_active_moiety")
+    assert label_subject(_unkeyed("s"), SUBJECTS) == ("heparin sodium",
+                                                      "dailymed_active_substance")
+    for set_id, reason in (("a", "absent_from_dailymed"), ("c", "combination"),
+                           ("x", "unresolved")):
+        assert label_subject(_unkeyed(set_id), SUBJECTS) == (None, reason)
+
+
+def test_a_keyed_otc_label_stays_skipped_whatever_the_map_says():
+    assert label_subject(_keyed("k", "HUMAN OTC DRUG"), SUBJECTS) == (None,
+                                                                      "not_prescription")
+
+
+def test_a_label_the_ingest_did_not_hold_is_counted_not_guessed():
+    """Another export (a different version) must not borrow this run's subjects."""
+    assert label_subject(_unkeyed("zz"), SUBJECTS) == (None, "not_in_ingest")
+    assert label_subject({**_unkeyed("u"), "version": "2"}, SUBJECTS) == (None,
+                                                                          "not_in_ingest")
+
+
+def test_the_resolved_survey_counts_each_route_and_each_skip(tmp_path):
+    path = _partition(tmp_path, [
+        _keyed("k", boxed_warning="Hyperkalemia."),
+        _unkeyed("u", adverse_reactions="Hyperkalemia."),
+        _unkeyed("a", boxed_warning="Hyperkalemia."),
+        _keyed("o", "HUMAN OTC DRUG", warnings="Hyperkalemia."),
+    ])
+    result = survey([path], SUBJECTS)
+    assert result["population"] == "ingest_resolved"
+    assert result["single_substance_rx_labels"] == 2
+    assert result["kept_by_route"] == {"openfda_unii": 1, "dailymed_active_moiety": 1,
+                                       "dailymed_active_substance": 0}
+    assert result["skipped"] == {"not_prescription": 1, "combination": 0,
+                                 "absent_from_dailymed": 1, "unresolved": 0,
+                                 "not_in_ingest": 0}
+    # the unkeyed boxed-warning label is still skipped, so the gap stays visible
+    assert result["unkeyed_with_prescription_sections"] == 1
+    assert result["test_set"][0]["drugs"]["losartan"] == {
+        "substances": ["losartan", "losartan potassium"], "strongest": "boxed_warning"}
+
+
+def test_the_subjects_are_read_from_the_lab_ingest(conn):
+    from tests import class_profile_world as w
+    from tests import lab_effect_world as lw
+    r = w.run(conn)
+    drug = w.moiety(conn, r, "lisinopril")
+    run = lw.lab_run(conn)
+    lw.label(conn, run, "a", drug)
+    lw.label(conn, run, "u", None)
+    assert load_subjects(conn) == {("a", "1"): ("openfda_unii", "lisinopril"),
+                                   ("u", "1"): ("unresolved", None)}

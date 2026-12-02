@@ -110,6 +110,8 @@ structural, not signal failures:
 - **trimethoprim and the INR**: the warfarin warning sits on the sulfamethoxazole/trimethoprim combination
   label, which the survey skips. The unkeyed single-substance trimethoprim labels do not mention the INR either.
   Combination labels need an attribution rule (§5).
+- *(Addendum, 2026-12-03, #301: on the resolved population the **aspirin miss was the filter**, the
+  trimethoprim one holds. See the addendum at the end of §3.1.)*
 
 Weak spots: trimethoprim and creatinine is found only in adverse reactions. naproxen and creatinine, furosemide
 and creatinine, and trimethoprim and potassium reach only precautions. Amiodarone, the azoles and metronidazole
@@ -149,6 +151,41 @@ So the section is the right place for the fourth role, and often names the **met
 Benedict's and Fehling's solutions"), which matters because interference is usually method-specific. But it is
 thin. Interference statements also appear in other sections. Biotin, the most common real-world case, has no
 prescription label at all. The fourth role will need curated additions sooner than the other three.
+
+**Addendum, the resolved population (2026-12-03, [#301](https://github.com/cairn-ehr/drugref/issues/301)).**
+`tools/lab_effect_survey.py --dsn` keys every label by the subject the lab ingest recorded for it
+(`spl_lab_label_subject` on `drugref_lab304`, SPL_LAB run 20 over this same export and DailyMed 2026-08-21). That
+is the DDI subject rule, DailyMed included, with a multi-moiety label filed as a combination. The population
+grows from **32,998 labels and 1,931 substances to 44,491 labels and 2,311 moieties**: 31,646 through openFDA's
+UNIIs, 12,804 through DailyMed's active moiety and 41 through its active substance (the salt). Skipped: 155,365
+absent from the DailyMed Human Rx release, 49,577 OTC, 5,523 combinations, 299 unresolved, and 6,777 with none
+of the ingest's sections (`not_in_ingest`). 29,132 skipped unkeyed labels still carry a prescription-format
+section: 27,823 are absent from the DailyMed release (a release gap, not a resolution gap), 1,035 are
+combinations, 176 unresolved and 98 not in the ingest.
+**2,311 counts moieties at drugref's grain, where a salt is its own moiety (#67):** 439 of the names also appear
+with a salt suffix (abacavir and abacavir sulfate), so there are at least about 1,870 distinct drugs.
+
+- **Test set:** 67 of 68 found (was 66), 64 in a boxed warning or a warnings or precautions section (was 63).
+  **aspirin** has one single-substance prescription label, resolved through DailyMed, that names bleeding in
+  warnings and cautions: the miss above was the openFDA-keyed filter. **trimethoprim and the INR still
+  misses**: its two DailyMed-resolved labels do not mention the INR either. Furosemide and creatinine moves from
+  precautions to warnings and cautions, so it leaves the weak spots; potassium chloride and potassium high moves
+  from warnings to warnings and cautions.
+- **Over-inclusion** (moieties with any mention / boxed or warnings / boxed only; keyed → resolved). The grade
+  still cuts each list to between a quarter and a half:
+
+| Effect | Any mention | Boxed or warnings | Boxed only |
+|---|---:|---:|---:|
+| potassium high | 223 → 277 | 76 → 102 | 5 → 7 |
+| potassium low | 403 → 491 | 179 → 208 | 9 → 9 |
+| sodium low | 283 → 348 | 82 → 101 | 2 → 2 |
+| creatinine high | 571 → 687 | 215 → 261 | 22 → 23 |
+| bleeding | 852 → 1,061 | 411 → 506 | 68 → 88 |
+| INR high | 297 → 394 | 80 → 102 | 3 → 4 |
+| neutrophils low | 618 → 760 | 241 → 293 | 16 → 22 |
+| platelets low | 746 → 931 | 245 → 288 | 14 → 20 |
+
+- **The interference section** is present for 256 moieties (was 161); the sample above was not re-read.
 
 ### 3.2 MED-RT: a partial seed, with the role always missing
 

@@ -18,28 +18,40 @@ combination product's warning cannot be attributed to one ingredient.
 
 **Most labels carry no `openfda` block at all** (measured: 175,458 of 262,032,
 of which 36,375 carry a prescription-format section,
-`unkeyed_with_prescription_sections`), so this survey cannot tell
-whether they are prescription or single-substance and skips them. Each skip
-reason is COUNTED in the output (`skipped`) so the population is never
-mistaken for "every US prescription label"; resolving those labels through
-DailyMed (as `drugref.ingest.spl_subject` does for the ingest) is issue #301.
+`unkeyed_with_prescription_sections`). Read alone, openFDA cannot say whether
+they are prescription or single-substance, so the default run skips them. Each
+skip reason is COUNTED in the output (`skipped`) so the population is never
+mistaken for "every US prescription label".
+
+**`--dsn` resolves them (issue #301)**: the lab ingest (`drugref ingest spl-lab`)
+has already given every label it kept a subject by the DDI subject rule, DailyMed
+included (`drugref.ingest.spl_lab.resolve`). With `--dsn` the survey keys EVERY
+label by that recorded subject, named by the moiety's display name, rather than
+repeating the 17.6 GB DailyMed scan. `kept_by_route` says how many labels each
+route brought in. The database must hold an SPL_LAB run over the SAME openFDA
+export: a label the run does not hold at the same `(set_id, version)` is
+counted as `not_in_ingest`, never guessed.
 
 **A MENTION IS NOT A STATEMENT.** "Do not use in patients with hyperkalemia"
 names hyperkalaemia without saying the drug causes it. Every figure here is a
 mention-level UPPER bound on what a statement-level reader would find.
 
-Usage: ``uv run python -m tools.lab_effect_survey downloads/OPENFDA/*.json.zip``
+Partitions are ``downloads/OPENFDA/*.json.zip``.
+
+Usage: ``uv run python -m tools.lab_effect_survey [--dsn DSN] PARTITION ...``
 """
 from __future__ import annotations
 
+import argparse
 import collections
 import json
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
-from drugref import server_messages
+from drugref import db, server_messages
 from drugref.ingest.spl import iter_partition_records
+from drugref.ingest.spl_subject import RESOLVING_ROUTES
 
 #: openFDA section fields, STRONGEST FIRST. The interference section
 #: (`drug_and_or_laboratory_test_interactions`) is deliberately absent: a false
@@ -164,28 +176,90 @@ def skip_reason(record: Mapping) -> str | None:
     return "combination" if count > 1 else None
 
 
-def survey(partitions) -> dict:
-    """Stream every partition once; return the published figures."""
+#: What `label_subject` calls a label kept on openFDA's own substance list.
+OPENFDA_SUBSTANCE_NAME = "openfda_substance_name"
+#: Skip reasons in the default run (openFDA alone) and the resolved run (--dsn).
+KEYED_SKIPS = ("no_openfda_block", "not_prescription", "no_substance_name",
+               "combination")
+#: The ingest's non-resolving routes (spl_lab.RESOLUTIONS minus the resolving
+#: ones), plus OTC labels the ingest never read and labels it does not hold.
+RESOLVED_SKIPS = ("not_prescription", "combination", "absent_from_dailymed",
+                  "unresolved", "not_in_ingest")
+
+#: `(set_id, version) -> (resolution, lower-cased name or None)`.
+Subjects = Mapping[tuple[str, str], tuple[str, str | None]]
+
+
+def subjects_from_rows(rows: Iterable[tuple]) -> Subjects:
+    """The `Subjects` map from database rows. Pure.
+
+    Rows are `(set_id, version, resolution, display_name)`. A name must be present
+    on exactly the resolving routes (db/093's CHECK); a row breaking that is
+    refused, so a hand-built map cannot count a label the ingest never resolved.
+    """
+    out = {}
+    for set_id, version, resolution, name in rows:
+        if (resolution in RESOLVING_ROUTES) != (name is not None):
+            raise ValueError(
+                f"label {set_id} v{version}: resolution {resolution!r} with name "
+                f"{name!r}; a name belongs on exactly {RESOLVING_ROUTES}")
+        out[(set_id, version)] = (resolution, name.lower() if name else None)
+    return out
+
+
+def load_subjects(conn) -> Subjects:
+    """Every subject the lab ingest recorded. SPL_LAB is rebuilt per run (delete and
+    rebuild), so the table holds one run's rows."""
+    return subjects_from_rows(conn.execute(
+        "SELECT s.set_id, s.version, s.resolution, m.display_name "
+        "FROM drugref.spl_lab_label_subject s "
+        "LEFT JOIN drugref.substance_moiety m USING (moiety_uuid)").fetchall())
+
+
+def label_subject(record: Mapping, subjects: Subjects | None = None
+                  ) -> tuple[str | None, str]:
+    """`(substance, route)` for a kept label, `(None, skip reason)` otherwise.
+
+    Without `subjects`: openFDA's single substance name (`skip_reason`'s rules).
+    With them: the lab ingest's recorded subject. A keyed OTC label is skipped
+    first, as the ingest skips it (`spl_lab._is_prescription_or_unkeyed`).
+    """
+    if subjects is None:
+        reason = skip_reason(record)
+        return (None, reason) if reason else (single_substance(record),
+                                              OPENFDA_SUBSTANCE_NAME)
+    if record.get("openfda") and not _is_rx(record):
+        return None, "not_prescription"
+    # the label's identity as spl.extract_section reads it (the ingest's key)
+    key = (record.get("set_id") or record.get("id") or "", record.get("version"))
+    resolution, name = subjects.get(key, ("not_in_ingest", None))
+    return name, resolution
+
+
+def survey(partitions, subjects: Subjects | None = None) -> dict:
+    """Stream every partition once; return the published figures. `subjects` (from
+    `load_subjects`) switches to the ingest-resolved population (#301)."""
     rank = {f: i for i, f in enumerate(SECTION_RANK)}
     # (effect, substance) -> strongest section seen across that substance's labels
     best: dict[tuple[str, str], str] = {}
     labels_per_substance = collections.Counter()
     interference: dict[str, str] = {}
     skipped = collections.Counter()
+    kept_by_route = collections.Counter()
     labels_with_section = collections.Counter()
     records = rx = unkeyed_rx_format = 0
     for partition in partitions:
         for record in iter_partition_records(partition):
             records += 1
-            reason = skip_reason(record)
-            if reason:
-                skipped[reason] += 1
-                # the size of the gap #301 closes: unkeyed, yet prescription-format
-                if reason == "no_openfda_block" and any(
+            substance, route = label_subject(record, subjects)
+            if substance is None:
+                skipped[route] += 1
+                # the gap left: skipped and unkeyed, yet prescription-format
+                if not record.get("openfda") and any(
                         record.get(f) for f in RX_FORMAT_SECTIONS):
                     unkeyed_rx_format += 1
                 continue
-            substance = single_substance(record)
+            kept_by_route[route] += 1
             rx += 1
             labels_per_substance[substance] += 1
             labels_with_section.update(f for f in SECTION_RANK if record.get(f))
@@ -217,13 +291,15 @@ def survey(partitions) -> dict:
         grades = collections.Counter(g for (e, _), g in best.items() if e == name)
         by_effect[name] = {"any_mention": sum(grades.values()),
                            "by_strongest_section": {f: grades[f] for f in SECTION_RANK}}
+    routes = (OPENFDA_SUBSTANCE_NAME,) if subjects is None else RESOLVING_ROUTES
     return {
+        "population": "openfda_keyed" if subjects is None else "ingest_resolved",
         "records_read": records,
         "single_substance_rx_labels": rx,
         "single_substance_rx_substances": len(labels_per_substance),
+        "kept_by_route": {r: kept_by_route[r] for r in routes},
         "skipped": {r: skipped[r] for r in
-                    ("no_openfda_block", "not_prescription", "no_substance_name",
-                     "combination")},
+                    (KEYED_SKIPS if subjects is None else RESOLVED_SKIPS)},
         "unkeyed_with_prescription_sections": unkeyed_rx_format,
         "labels_with_section": {f: labels_with_section[f] for f in SECTION_RANK},
         "by_effect": by_effect,
@@ -239,14 +315,23 @@ def survey(partitions) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if not argv:
-        print(__doc__.split("Usage: ")[1], file=sys.stderr)
-        return 2
-    if len(set(argv)) != len(argv):
+    parser = argparse.ArgumentParser(usage=__doc__.split("Usage: ")[1])
+    parser.add_argument("--dsn", help="resolve labels through the lab ingest (#301)")
+    parser.add_argument("partitions", nargs="+")
+    args = parser.parse_args(argv)
+    if len(set(args.partitions)) != len(args.partitions):
         print("refused: a partition was given twice (overlapping globs?)",
               file=sys.stderr)
         return 2
-    result = survey(argv)
+    subjects = None
+    if args.dsn:
+        with db.connect(args.dsn) as conn:
+            subjects = load_subjects(conn)
+        if not subjects:
+            print("refused: the database holds no SPL_LAB subjects "
+                  "(run `drugref ingest spl-lab` first)", file=sys.stderr)
+            return 1
+    result = survey(args.partitions, subjects)
     # A run that kept nothing, or a ranked section no kept label carries (a
     # misspelt field name), would otherwise print plausible-looking zeros.
     unseen = [f for f, n in result["labels_with_section"].items() if n == 0]
