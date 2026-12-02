@@ -1511,8 +1511,8 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #295 and #298
-(the native and the service `signing.rs` sizes; #293 done 2026-12-02), #285 (policy writes and ingest finishes still run
+**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #295 (the
+native `signing.rs` size; #298 and #293 done 2026-12-02), #285 (policy writes and ingest finishes still run
 the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping and accumulation tables, once
 they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an archive,
 under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and #262
@@ -1591,6 +1591,14 @@ added (a live row can be `withdrawn`, which states nothing). A live router test 
 that validates and expects the validation's own message; removing a handler's `.validate()` call used to leave every
 test green. The class grain of the departures list has a live test with a leaver on each side. **#329, #326 and #293 are
 done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round 3".
+
+### The service `signing.rs` split (#298) ✅ DONE (2026-12-02) — no migration, no behaviour change
+`reviewer-service/src/signing.rs` (1,306 lines) is now four files under the ~500-line cap: `signing.rs` (queue,
+challenge, submit), `signing_core.rs` (the helpers shared with acknowledgement signing, and their unit tests),
+`signing_keys.rs` (key enrolment) and `live_signing.rs` (the live test). Function bodies moved unchanged and the test
+count is the same. **Left:** #295, the same split for the native `reviewer-app/src-tauri/src/signing.rs` (its own
+PR: key-custody code), and #331 (`reviewer-service/src/decisions.rs`, 650 lines: move its live tests out).
+PROJECT-NOTES § "The service `signing.rs` split".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

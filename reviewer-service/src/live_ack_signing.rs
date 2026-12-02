@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 use crate::ack_signing::{challenges, submit, unsigned};
 use crate::live_graded_seed::{live_pool, seed_gui_moiety_ruling};
-use crate::signing::{encode_hex, enrol_key};
+use crate::signing_core::encode_hex;
+use crate::signing_keys::enrol_key;
 
 /// The GUI path end to end (#284): an acknowledged departure is listed unsigned,
 /// a batch of two is prepared and signed with an enrolled key, and the acks then

@@ -7858,6 +7858,44 @@ Code map: `tests/test_lab_effect_reader_contract.py` · `reviewer-service/src/ro
 `router_auth_tests.rs` (the shared request list), `router_session_tests.rs` (`seed_reviewer`, `seed_session`),
 `live_graded_seed.rs` (`seed_class_ruling`), `departures.rs`.
 
+## The service `signing.rs` split (#298, 2026-12-02) — no migration, no behaviour change, test count unchanged
+
+`reviewer-service/src/signing.rs` was 1,306 lines (844 of code, 460 of tests). It is now four files, each under the
+~500-line cap. Every function body moved unchanged; only the `use` lines, the module headers and the visibility of two
+constants differ.
+
+- **`signing.rs` (436 lines)** keeps the ruling path: the payload rows, `pending` (the unsigned queue), `challenge`,
+  `submit`, `challenge_at`, the two `*_fields` builders and `named_fields`.
+- **`signing_core.rs` (267)** holds what ruling signing and acknowledgement signing (`ack_signing.rs`) share:
+  `insert_signature`, `parse_signed_at`, `ensure_fresh`, `verify_detached`, `ensure_active_enrolment`,
+  `format_timestamp`, `decode_hex`, `encode_hex`, and their five unit tests. `ED25519_ALGORITHM` and
+  `ACTIVE_KEY_STATUS` became `pub(crate)` because key enrolment uses them too.
+- **`signing_keys.rs` (273)** holds key enrolment: `list_keys`, `enrol_key`, `replace_key` and their two row types.
+  **This goes one step past the issue**, which proposed leaving enrolment in `signing.rs`: with only the shared
+  helpers and the tests moved out, `signing.rs` was still about 690 lines.
+- **`live_signing.rs` (361)** holds the one live test, `live_detached_signing_round_trip`, following
+  `live_ack_signing.rs`. It is no longer inside a `mod tests`, so rustfmt re-joined seven statements that the
+  shallower indent now fits on one line. Its name is unchanged, so `cargo test live_detached_signing_round_trip
+  -- --ignored` (`reviewer-service/README.md`) still finds it.
+- **No re-exports.** The callers import from the module that owns the item (`ack_signing.rs`,
+  `lab_effect_signing.rs`, `signing_routes.rs`, `live_ack_signing.rs`, `class_lab_effect_signing_tests.rs`).
+- **How the move was checked:** the script that cut the file asserted the first and last line of every range; after
+  it, every non-blank line of the old file was looked up in the four new ones ignoring indentation. Nothing was lost
+  except the old `use` block, the old one-line module header and the seven re-joined statements above.
+- **Near the cap, not over it:** `reviewer-service/src/lib.rs` is 498 lines (four `mod` lines added) and
+  `lab_effect_signing.rs` is 500. The next handler added to `lib.rs` should go to a routes module, as
+  `signing_routes.rs` did. `decisions.rs` (650) is over the cap and had no issue: filed **#331** (move its two live
+  tests to `live_decisions.rs`, which leaves about 450 lines).
+
+**Verified.** `cargo fmt --check`, `cargo clippy --all-targets -D warnings` and `cargo test` in `reviewer-service`:
+26 passed, 52 ignored, 78 listed, the same three numbers as before the move. The 52 live tests passed on a
+`drugref_test` copy migrated to `db/097` (`drugref_review_split298_scratch`, dropped afterwards). `uv run pytest`
+passed with the total unchanged (§ "How to run / test"). **Not done:** `reviewer-domain` and the reviewer app were
+not touched and not re-run; the sibling split of the native `reviewer-app/src-tauri/src/signing.rs` (905 lines) is
+**#295**, still open, in its own PR because it is the key-custody code.
+
+Code map: `reviewer-service/src/signing.rs`, `signing_core.rs`, `signing_keys.rs`, `live_signing.rs`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8078,7 +8116,10 @@ functions (owner: one home, not a Rust copy); `graded_pairs.py` calls them, and 
 NOT release content (owner). #293 item 3 (service `lib.rs` size) done (#293 itself done 2026-12-02, § "Debt round
 3"); filed
 **[#295](https://github.com/cairn-ehr/drugref/issues/295)** (Tauri `signing.rs` 779 lines), and in review **[#297](https://github.com/cairn-ehr/drugref/issues/297)** (live queue
-test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (service `signing.rs` 1224 lines);
+test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (service `signing.rs` 1224 lines;
+**done 2026-12-02**, § "The service `signing.rs` split", which filed
+**[#331](https://github.com/cairn-ehr/drugref/issues/331)**: `reviewer-service/src/decisions.rs` is 650 lines,
+move its two live tests to `live_decisions.rs`);
 second review **[#299](https://github.com/cairn-ehr/drugref/issues/299)** (the GUI's unsigned lists trust registry
 status, never the mathematics). +15 tests, 3737 → 3752.
 **Lab effects, source evaluation (2026-11-27)** — [#294](https://github.com/cairn-ehr/drugref/issues/294) step 1
