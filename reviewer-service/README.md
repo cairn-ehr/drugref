@@ -131,10 +131,11 @@ on an administrator route gets 403.
 `live_every_validating_route_refuses_invalid_input_with_its_message`
 (`src/router_validation_tests.rs`) sends one invalid request to every route that
 validates its input, with a live administrator session, and expects 400 with the
-validation's own message. It is the only test that fails when a handler stops
-validating. It seeds an administrator, so it holds the account tests' lock and names
-the account `live-admin-test-*`. A new route that takes a body or a query string must
-be added to one of that file's two lists, or its database-free test fails.
+validation's own message. For most routes it is the only test that fails when the
+validation is removed. It seeds an administrator, so it holds the account tests' lock
+and names the account `live-admin-test-*`. A new authenticated route must be added to
+one of that file's three lists (refused with a message, parsed behind the handler, or
+no input), or its database-free test fails.
 
 `live_class_departure_lists_both_sides_leavers_by_name` (`src/departures.rs`) covers
 the class grain of the departures list: a class ruling that loses one drug on each

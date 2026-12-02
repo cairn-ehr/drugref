@@ -1512,13 +1512,13 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
 **Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #295 and #298
-(the native and the service `signing.rs` sizes; #293 done 2026-12-02), #285 (policy writes and ingest finishes still
-run the ~5 s full refresh; rulings are per key since db/084), #275
-(the question bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only
-if archive disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores
-sources the release never carried). #261 and #262 fixed 2026-11-17; #266 (an empty snapshot read `captured: none`;
-`db/082` marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on Python 3.14) fixed
-2026-11-17. Production must be built from nothing with the archive set.
+(the native and the service `signing.rs` sizes; #293 done 2026-12-02), #285 (policy writes and ingest finishes still run
+the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping and accumulation tables, once
+they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an archive,
+under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and #262
+fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082` marks every snapshotted ruling) and #268 (an
+unreadable archive file read "missing" on Python 3.14) fixed 2026-11-17. Production must be built from nothing with the
+archive set.
 
 ### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
@@ -1587,10 +1587,10 @@ was done the next day (next entry). PROJECT-NOTES § "A drug lab-effect ruling c
 ### Debt round 3 (#329, #326 item 2, #293 item 1) ✅ DONE (2026-12-02) — no migration, tests only
 Three test pins that needed no owner ruling. `tests/test_lab_effect_reader_contract.py` lists every file that reads
 `curated_lab_effect` in SQL, Python or Rust, with the verdicts each reader wants; a new reader fails it until it is
-added (a live row can be `withdrawn`, which states nothing). A live router test sends one invalid request to every
-route that validates and expects the validation's own message; removing any handler's validation used to leave every
-test green. The class grain of the departures list has a live test with a leaver on each side. **#329, #326 and #293
-are done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round 3".
+added (a live row can be `withdrawn`, which states nothing). A live router test sends one invalid request to every route
+that validates and expects the validation's own message; removing a handler's `.validate()` call used to leave every
+test green. The class grain of the departures list has a live test with a leaver on each side. **#329, #326 and #293 are
+done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PROJECT-NOTES § "Debt round 3".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

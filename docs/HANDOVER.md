@@ -17,9 +17,10 @@
 at `db/097`; #329, #326 and #293 done.** (1) A new reader of `curated_lab_effect` fails
 `tests/test_lab_effect_reader_contract.py` until it is listed with the verdicts it wants (a live row can be
 `withdrawn`, which states nothing). (2) A handler that stops validating fails the live
-`router_validation_tests.rs`; a new route taking input must be added to one of its two lists. (3) The class grain of
-the departures list has a live test. **A live test that seeds an administrator must follow `live_accounts.rs`**
-(lock + `live-admin-test-` name). The suite total lives **only** in PROJECT-NOTES § "How to run / test".
+`router_validation_tests.rs`; a new authenticated route must be added to one of its three lists. (3) The class
+grain of the departures list has a live test. **A live test that seeds an administrator must follow
+`live_accounts.rs`** (lock + `live-admin-test-` name). The suite total lives **only** in PROJECT-NOTES § "How to
+run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
 takes effect when SAVED, not signed. **Live Rust tests need `db/097`** (`reviewer-service/README.md`; CI runs them).

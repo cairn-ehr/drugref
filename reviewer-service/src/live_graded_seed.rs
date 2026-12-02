@@ -1,6 +1,10 @@
-//! Test-only seed shared by the live graded-pair tests (#281, #283): one GUI
-//! moiety-grain ruling, recorded through the real decision write path, that grades
-//! the pairs (subject, partner) and (subject, stayer).
+//! Test-only seeds shared by the live tests.
+//!
+//! - `live_pool`: the connection every live test uses.
+//! - `seed_gui_moiety_ruling` (#281, #283): one GUI moiety-grain ruling, recorded
+//!   through the real decision write path, that grades the pairs (subject, partner)
+//!   and (subject, stayer).
+//! - `seed_class_ruling` (#293): one class x class ruling, written by plain INSERT.
 
 use reviewer_domain::{
     CreateReviewDecisionRequest, EvidenceGrade, ReviewDecision, ReviewKind, Severity,
@@ -155,8 +159,8 @@ pub(crate) struct SeededClassRuling {
 /// grade the rule `applies` / `major`, so all four (subject, partner) pairs are
 /// observed when this returns.
 ///
-/// The service has no class-grain write path (class rules are written by the Python
-/// CLI), so the ruling is a plain INSERT. Its COMMIT fires the same db/084 refresh a
+/// The service has no write path for class x class interaction rulings (the Python
+/// CLI writes them), so the ruling is a plain INSERT. Its COMMIT fires the same db/084 refresh a
 /// CLI ruling fires. `members` are S's two members, then O's two, each with its
 /// display name: the caller picks the UUIDs so it can control how they sort.
 pub(crate) async fn seed_class_ruling(

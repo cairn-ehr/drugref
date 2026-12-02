@@ -8,11 +8,12 @@
 //! reached the write path un-normalised, with only the database CHECKs behind it.
 //!
 //! This file sends the same request list as `router_auth_tests.rs`, now with a live
-//! administrator session. Each request carries input its handler must refuse, and
-//! `REFUSALS` states the message expected. THE MESSAGE IS THE POINT: a 400 alone could
-//! come from anywhere, but these texts are written only in `reviewer-domain`'s
-//! validation, and each was chosen so that nothing behind the handler says the same
-//! (checked by deleting each handler's validation in turn and watching this fail).
+//! administrator session. The request of each route in `REFUSALS` carries input the
+//! route must refuse, and `REFUSALS` states the message expected. THE MESSAGE IS THE
+//! POINT: a 400 alone could come from anywhere, but each text is written in one place
+//! only (`reviewer-domain`'s validation, with the one exception marked in the list),
+//! and each was chosen so that nothing behind the validation says the same (checked
+//! by deleting each validation statement in turn and watching this fail).
 //!
 //! The messages are restated here by hand, not computed by calling `validate()`: an
 //! expectation driven off the code under test would agree with whatever it said.
@@ -34,15 +35,20 @@ use crate::{
     AppState,
 };
 
-/// Method, path, and the message the route's validation must answer the request in
-/// `authenticated_requests()` with.
+/// Method, path, and the message the route must answer the request in
+/// `authenticated_requests()` with. Unless marked, the text is `reviewer-domain`'s and
+/// the validation step is in the handler.
 const REFUSALS: &[(&str, &str, &str)] = &[
     ("GET", "/v1/review-queue", "page must be between 1 and 1000000"),
     ("GET", "/v1/review-record", "targetKey is not a canonical review target key"),
     ("GET", "/v1/review-decision", "targetKey is not a canonical review target key"),
     ("POST", "/v1/review-decision", "targetKey is not a canonical review target key"),
     ("POST", "/v1/review-annotations", "targetKey is not a canonical review target key"),
+    // No handler step: `lab_effects::load` parses the key itself, and the text is the
+    // service's own (`lab_effects.rs`), not the domain's.
+    ("GET", "/v1/lab-effect-record", "targetKey is not canonical"),
     ("POST", "/v1/lab-effect-rulings", "targetKey is not a canonical lab-effect key"),
+    // Validated in `create_class`, the function behind the handler, not in the handler.
     ("POST", "/v1/lab-effect-class-rulings", "expectedReachDigest is required for holds"),
     ("POST", "/v1/graded-pair-departures/acknowledgements", "rulingId must be positive"),
     ("POST", "/v1/review-evidence-references", "targetKey is not a canonical review target key"),
@@ -66,12 +72,35 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Routes that take a query string but have no validation step in the handler: the
-/// function behind each parses the input itself, so no caller can skip it.
+/// Routes that take a query string, have no validation step, and have no refusal to
+/// pin here: the extractor types the input and the function behind each handles it.
 const PARSED_BEHIND_THE_HANDLER: &[(&str, &str)] = &[
-    ("GET", "/v1/lab-effect-record"), // `lab_effects::load` parses the target key
     ("GET", "/v1/lab-effect-classes"), // free search text, escaped for ILIKE
-    ("GET", "/v1/lab-effect-class-record"), // `load_class` checks the analyte code
+    ("GET", "/v1/lab-effect-class-record"), // a UUID, and `load_class` looks the analyte up
+];
+
+/// Routes that take no body and no query string, so there is nothing to validate. A
+/// path parameter here is typed by the extractor (a UUID). A route that VALIDATES a
+/// path parameter belongs in `REFUSALS`, as `PUT /v1/signing-keys/{..}/status` is.
+const NO_INPUT: &[(&str, &str)] = &[
+    ("POST", "/v1/sessions/current"),
+    ("GET", "/v1/graded-pair-departures"),
+    ("GET", "/v1/signing-keys/current"),
+    ("GET", "/v1/signing-keys"),
+    ("GET", "/v1/pending-signatures"),
+    ("GET", "/v1/departure-acks/unsigned"),
+    ("GET", "/v1/users"),
+    (
+        "POST",
+        "/v1/users/00000000-0000-0000-0000-000000000000/sessions/revoke",
+    ),
+];
+
+/// The handler files that take a query string, for the extractor count below.
+const QUERY_HANDLER_SOURCES: &[&str] = &[
+    include_str!("lib.rs"),
+    include_str!("class_lab_effects.rs"),
+    include_str!("signing_routes.rs"),
 ];
 
 /// A case's method and its path without the query string: the key of both lists.
@@ -117,20 +146,30 @@ async fn reply_of(pool: &PgPool, case: &Case, token: Option<&str>) -> (StatusCod
     (status, error)
 }
 
-/// A route that takes a body or a query string must be in one of the two lists, and
-/// each list entry must be a real route. Needs no database, so a new input-taking
-/// route fails here on any machine until someone decides where it is validated.
+/// Every authenticated route must be in exactly one of the three lists, and each
+/// list entry must be a real route. Needs no database, so a new route fails here on
+/// any machine until someone decides where its input is validated.
+///
+/// NOT COVERED: the public routes (bootstrap is pinned by hand in the live test
+/// below; login has no validation step).
 #[test]
 fn every_route_with_input_says_where_it_is_validated() {
     let cases = authenticated_requests();
     for case in &cases {
-        let takes_input = case.2.is_some() || case.1.contains('?');
-        let parsed_behind = PARSED_BEHIND_THE_HANDLER.contains(&key(case));
+        let no_input = NO_INPUT.contains(&key(case));
         assert_eq!(
-            usize::from(refusal(case).is_some()) + usize::from(parsed_behind),
-            usize::from(takes_input),
-            "{} {} must be in exactly one of REFUSALS and PARSED_BEHIND_THE_HANDLER \
-             if it takes input, and in neither if it does not",
+            usize::from(refusal(case).is_some())
+                + usize::from(PARSED_BEHIND_THE_HANDLER.contains(&key(case)))
+                + usize::from(no_input),
+            1,
+            "{} {} must be in exactly one of REFUSALS, PARSED_BEHIND_THE_HANDLER and \
+             NO_INPUT",
+            case.0,
+            case.1,
+        );
+        assert!(
+            !(no_input && (case.2.is_some() || case.1.contains('?'))),
+            "{} {} is in NO_INPUT but its request carries a body or a query string",
             case.0,
             case.1,
         );
@@ -138,7 +177,8 @@ fn every_route_with_input_says_where_it_is_validated() {
     let listed = REFUSALS
         .iter()
         .map(|(method, path, _)| (*method, *path))
-        .chain(PARSED_BEHIND_THE_HANDLER.iter().copied());
+        .chain(PARSED_BEHIND_THE_HANDLER.iter().copied())
+        .chain(NO_INPUT.iter().copied());
     for entry in listed {
         assert_eq!(
             cases.iter().filter(|case| key(case) == entry).count(),
@@ -146,6 +186,20 @@ fn every_route_with_input_says_where_it_is_validated() {
             "{entry:?} is listed here but is not a route",
         );
     }
+
+    // A handler whose query string is all-optional could be listed without one and
+    // filed under NO_INPUT. So every `Query<..>` extractor in the source must have a
+    // request with a query string.
+    // shortcut: counts three files, add a new handler file that takes a query here.
+    let extractors: usize = QUERY_HANDLER_SOURCES
+        .iter()
+        .map(|source| source.matches(": Query<").count())
+        .sum();
+    assert_eq!(
+        extractors,
+        cases.iter().filter(|case| case.1.contains('?')).count(),
+        "a handler takes a query string that its request in router_auth_tests.rs lacks",
+    );
 }
 
 #[tokio::test]

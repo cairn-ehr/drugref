@@ -7801,30 +7801,38 @@ Items that needed no owner ruling. Tests only: no schema change, no ingest, no f
 `reviewer-service` goes from 25 to 26 database-free tests and from 50 to 52 live ones.
 
 - **Every reader of `curated_lab_effect` is listed with the verdicts it wants (#329).**
-  `tests/test_lab_effect_reader_contract.py` counts, per file, how often the table is read (`FROM` or `JOIN`) across
-  `db/*.sql`, `src/drugref/**/*.py` and `reviewer-service/src/**/*.rs`, and compares that with a hand-written
-  list. Each entry says which verdicts the reader names, or why it takes every row on purpose. A new read changes a
-  count, the test fails, and its message tells the author that a live row can be `withdrawn` (`db/096`).
-  **It is a count, not a check that the statement mentions `verdict`:** `db/092` reads the table into a CTE and
-  names its verdicts dozens of lines later, so no window around the `FROM` can tell a correct reader from a wrong
-  one. The pin cannot judge the SQL; it makes the question unavoidable. **Not seen by it** (stated in the file):
-  code that builds the table name from a variable (`overlay.supersede`, export, replay, `releases.py`,
-  `citation_audit.py`; all carry every row and decide nothing), readers of the views, and `*_tests.rs`.
-  `db/092`'s first rule 1 is listed too, although `db/096` replaced it: an applied migration's text does not change.
-- **A handler that stops validating now fails a test (#326 item 2).**
-  `reviewer-service/src/router_validation_tests.rs` sends the request list of `router_auth_tests.rs` again, with a
-  live administrator session, and expects 400 **with the validation's own message** for each of the 19 routes that
-  validate, plus the public bootstrap route. The messages are written out by hand in `REFUSALS`. A 400 alone could
-  come from anywhere; these texts exist only in `reviewer-domain`. **Checked by deleting each of the 20 validation
-  statements in turn** (the 19 `.validate()` calls in `lib.rs`, `signing_routes.rs`, `ack_signing.rs`,
-  `departures.rs` and `class_lab_effect_write.rs`, and `validate_signing_key_fingerprint`): 19 failed the test and
-  one (`review_queue`) no longer compiled, because its validation changes the type. Before this, all of them left
-  every test green. Three requests in the shared list were valid and were made invalid (`?page=0`, ruling id 0,
-  profile revision 0); the 401 test does not care, because the token check comes first.
-  **The issue's other option, moving validation into each inner function, was not taken:** it rewrites about 20
-  write functions to get what one test now pins.
-  A second, database-free test makes every route that takes a body or a query string appear in `REFUSALS` or in
-  `PARSED_BEHIND_THE_HANDLER` (three routes whose inner function parses the input itself).
+  `tests/test_lab_effect_reader_contract.py` counts, per file, how often the table is read across `db/**/*.sql`,
+  `src/drugref/**/*.py`, `tools/` and `reviewer-service/src/**/*.rs`, and compares that with a hand-written list. A read
+  is the table after `FROM`, `JOIN` or a comma, a use of the Rust SQL fragment `PAYLOAD_SELECT`, or a call of the Rust
+  helper `live_ruling` (the final check added the last two and the comma: each hands a caller a row of any verdict that
+  the first version did not count). Each entry says which verdicts the reader names, why it takes every row on purpose,
+  or that it takes one row by id. A new read changes a count, the test fails, and its message tells the author that a
+  live row can be `withdrawn` (`db/096`). **It is a count, not a check that the statement mentions `verdict`:** `db/092`
+  reads the table into a CTE and names its verdicts up to 40 lines later, so no window around the `FROM` can tell a
+  correct reader from a wrong one. The pin cannot judge the SQL; it makes the question unavoidable. **Not seen by it**
+  (the file lists each, and says which are safe and which are not): code that builds the table name from a variable (for
+  example `overlay.supersede`, export, replay, `signatures.py`; all carry every row and decide nothing clinical),
+  readers of the views, test files, a read swapped for another in one file, and a second shared fragment or helper until
+  its name is added to the pin. `db/092`'s first rule 1 is listed too, although `db/096` replaced it: an applied
+  migration's text does not change.
+- **A handler that stops validating now fails a test (#326 item 2).** `reviewer-service/src/router_validation_tests.rs`
+  sends the request list of `router_auth_tests.rs` again, with a live administrator session, and expects 400 **with the
+  validation's own message** for each of the 19 routes that validate, plus the public bootstrap route. The messages are
+  written out by hand in `REFUSALS`. A 400 alone could come from anywhere; these texts exist only in `reviewer-domain`.
+  (The final check added a 20th entry, `GET /v1/lab-effect-record`: its key is parsed behind the handler and the text is
+  the service's own.) **Checked by deleting each of the 20 validation statements in turn** (the 19 `.validate()` calls
+  in `lib.rs`, `signing_routes.rs`, `ack_signing.rs`, `departures.rs` and `class_lab_effect_write.rs`, and
+  `validate_signing_key_fingerprint`): 19 failed the test and one (`review_queue`) no longer compiled, because its
+  validation changes the type. Before this, deleting one left every test green, with two exceptions: `review_queue`'s
+  (the same compile error) and the one in `create_class`, which sits in the inner function and was already caught by
+  `live_class_does_not_hold_is_refused`. Three requests in the shared list were valid and were made invalid (`?page=0`,
+  ruling id 0, profile revision 0); the 401 test does not care, because the token check comes first. **The issue's other
+  option, moving validation into each inner function, was not taken:** it rewrites the functions behind about 18
+  handlers to get what one test now pins. A second, database-free test makes every AUTHENTICATED route appear in exactly
+  one of three lists: `REFUSALS`, `PARSED_BEHIND_THE_HANDLER` (two routes with a query string and nothing to refuse) or
+  `NO_INPUT`. It also counts the `Query<..>` extractors in the handler files against the requests that carry a query
+  string, so a handler with an all-optional query cannot be filed as taking no input. The public routes are outside it
+  (bootstrap is pinned by hand in the live test; login has no validation step).
 - **TRAP found on the way: a live test that seeds an administrator must follow `live_accounts.rs`.** The first
   version seeded one named `s<uuid>` without the account tests' lock, and
   `live_account_administration_round_trip` then failed on every later run against that database (it needs a
@@ -7842,8 +7850,9 @@ Items that needed no owner ruling. Tests only: no schema change, no ingest, no f
 
 **Verified.** `uv run pytest` 4111 passed; `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` in
 `reviewer-service` (26 passed); the 52 live tests twice on a `drugref_test` copy migrated to `db/097`
-(`drugref_review_debt329`, dropped afterwards). **Not done:** `reviewer-domain` and the reviewer app were not
-touched and not re-run.
+(`drugref_review_debt329`, dropped afterwards). The final check (PR #330 review) changed tests and comments only
+and was verified the same way (`drugref_review_fix330`, dropped). **Not done:** `reviewer-domain` and the reviewer
+app were not touched and not re-run.
 
 Code map: `tests/test_lab_effect_reader_contract.py` · `reviewer-service/src/router_validation_tests.rs`,
 `router_auth_tests.rs` (the shared request list), `router_session_tests.rs` (`seed_reviewer`, `seed_session`),
