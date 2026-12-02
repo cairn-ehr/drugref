@@ -1512,13 +1512,12 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
 **Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #285 (policy
-writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084; #293, #295 and #298 were
-done 2026-12-02), #275 (the question bookkeeping and accumulation tables, once
-they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an archive,
-under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and #262
-fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082` marks every snapshotted ruling) and #268 (an
-unreadable archive file read "missing" on Python 3.14) fixed 2026-11-17. Production must be built from nothing with the
-archive set.
+writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question
+bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive
+disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
+release never carried). #293, #295 and #298 done 2026-12-02. #261 and #262 fixed 2026-11-17; #266 (an empty snapshot
+read `captured: none`; `db/082` marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on
+Python 3.14) fixed 2026-11-17. Production must be built from nothing with the archive set.
 
 ### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte

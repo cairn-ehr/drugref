@@ -4,8 +4,8 @@
 //! This is the key-custody code: the Argon2id key derivation, the encrypted snapshot,
 //! the salt and fingerprint files beside it, and `sign_locally`, the only function
 //! that asks Stronghold to sign. It is a private child of `signing`, and its items are
-//! `pub(super)`, so no other module of the crate can open the vault or call a
-//! Stronghold procedure. The private key never leaves Stronghold.
+//! `pub(super)`: outside `signing` the only way in is `sign_locally`, which `signing`
+//! re-exports for acknowledgement signing. The private key never leaves Stronghold.
 
 use std::{
     convert::TryFrom,
