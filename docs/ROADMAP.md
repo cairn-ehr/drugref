@@ -1511,14 +1511,13 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #295 (the
-native `signing.rs` size; #298 and #293 done 2026-12-02), #285 (policy writes and ingest finishes still run
-the ~5 s full refresh; rulings are per key since db/084), #275 (the question bookkeeping and accumulation tables, once
-they have a writer), #260 (diff-based membership tracking, only if archive disk use grows), #263 (PBS in an archive,
-under #25: decide before archives are shared), #265 (drift ignores sources the release never carried). #261 and #262
-fixed 2026-11-17; #266 (an empty snapshot read `captured: none`; `db/082` marks every snapshotted ruling) and #268 (an
-unreadable archive file read "missing" on Python 3.14) fixed 2026-11-17. Production must be built from nothing with the
-archive set.
+**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #285 (policy
+writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question
+bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive
+disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
+release never carried). #293, #295 and #298 done 2026-12-02. #261 and #262 fixed 2026-11-17; #266 (an empty snapshot
+read `captured: none`; `db/082` marks every snapshotted ruling) and #268 (an unreadable archive file read "missing" on
+Python 3.14) fixed 2026-11-17. Production must be built from nothing with the archive set.
 
 ### Drug effects on laboratory values (#294) 🧱 MODEL BUILT (2026-11-27), FIRST INGEST RUN (2026-11-28), READER TUNED, QUOTES (2026-11-29), REVIEW (2026-11-29)
 Requested by ReportTriage (laboratory-report triage in the Cairn family): for a substance or class, which analyte
@@ -1597,9 +1596,14 @@ done.** **Left of that group:** #324 part 2 (`reviewer-app/src-tauri` in CI). PR
 challenge, submit), `signing_core.rs` (the helpers shared with acknowledgement signing, and their unit tests),
 `signing_keys.rs` (key enrolment) and `live_signing.rs` (the live test). Function bodies moved unchanged and the test
 count is the same. `decisions.rs` (650 lines; #331, filed in this round) lost its two live tests to
-`live_decisions.rs` the same way, so no file in `reviewer-service/src` is over 500 lines. **Left:** #295, the same
-split for the native `reviewer-app/src-tauri/src/signing.rs` (its own PR: key-custody code). PROJECT-NOTES § "The
+`live_decisions.rs` the same way, so no file in `reviewer-service/src` is over 500 lines. PROJECT-NOTES § "The
 service `signing.rs` split".
+
+### The native `signing.rs` split (#295) ✅ DONE (2026-12-02) — no behaviour change
+`reviewer-app/src-tauri/src/signing.rs` (905 lines, the device-side key-custody code) is now `signing.rs` (the Tauri
+commands), `signing/vault.rs` (the Stronghold vault and `sign_locally`) and `signing/tests.rs`. The vault is a private
+child module, so no other module of the app gained access to it. Function bodies moved unchanged; the same 11 tests
+pass. **Left:** CI still does not build this crate (#324 part 2). PROJECT-NOTES § "The native `signing.rs` split".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

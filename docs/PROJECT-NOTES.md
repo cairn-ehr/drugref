@@ -7897,12 +7897,39 @@ visibility of two constants differ.
 `reviewer-service`: 26 passed, 52 ignored, 78 listed, the same three numbers as before the move. The 52 live tests
 passed on a `drugref_test` copy migrated to `db/097`, once after each move (`drugref_review_split298_scratch`,
 `drugref_review_split331_scratch`; both dropped). `uv run pytest` passed with the total unchanged (§ "How to run /
-test"). **Not done:** `reviewer-domain` and the reviewer app were not touched and not re-run; the sibling split of the
-native `reviewer-app/src-tauri/src/signing.rs` (905 lines) is **#295**, still open, in its own PR because it is the
-key-custody code.
+test"). **Not done:** `reviewer-domain` and the reviewer app were not touched and not re-run in that PR; the sibling
+split of the native `signing.rs` is the next section.
 
 Code map: `reviewer-service/src/signing.rs`, `signing_core.rs`, `signing_keys.rs`, `live_signing.rs`, `decisions.rs`,
 `live_decisions.rs`.
+
+## The native `signing.rs` split (#295, 2026-12-02) — no behaviour change, test count unchanged
+
+`reviewer-app/src-tauri/src/signing.rs` was 905 lines. It is the device-side key-custody code, so it has its own PR.
+It is now three files, each under the ~500-line cap. Every function body moved unchanged.
+
+- **`signing.rs` (414 lines)** keeps `SigningClient`, the eight Tauri commands, the challenge checks and `encode_hex`.
+- **`signing/vault.rs` (368)** holds the Stronghold vault: `VaultPaths`, `OpenVault` (the Argon2id key derivation and
+  the snapshot), the salt and fingerprint files, `public_key`, `execute`, `private_key_location`, `sign_locally`, and
+  the two vault tests. `stronghold_vault_survives_restart_without_exposing_private_bytes` is unchanged.
+- **`signing/tests.rs` (154)** holds the other six unit tests. Without this the file was still about 575 lines.
+- **The vault is a PRIVATE CHILD module of `signing`, not a sibling `src/vault.rs`** (the issue said "its own
+  `vault.rs`"). Before the move every vault item except `sign_locally` was private to `signing`. A sibling module would
+  have needed those items `pub(crate)`, which lets any module of the app open the vault or run a Stronghold procedure.
+  As a child, its items are `pub(super)`: visible to `signing` and to nothing else, the same reach as before. The one
+  item other modules use, `sign_locally`, is re-exported from `signing`, so `ack_signing.rs` is untouched.
+- **What is not verbatim:** the `use` lines, the module headers, `pub(super)` added to fifteen declarations in
+  `vault.rs`, and one `assert!` that rustfmt re-joined at the shallower indent. Checked the same way as the service
+  split (range asserts in the script, then every old line looked up in the new files).
+- `SigningClient::paths` and the four file-name constants stay in `signing.rs`: `paths` is a private method, and
+  `vault.rs` may call it because a child module sees its parent's private items, so nothing needed widening.
+
+**Verified.** In `reviewer-app/src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`,
+`cargo test --locked` 11 passed, the same 11 as before (the two vault tests are now named `signing::vault::tests::*`).
+**Not done:** CI does not build this crate (#324 part 2), so these results are from one developer machine (macOS) only;
+no live GUI walk; the frontend was not rebuilt (no TypeScript changed).
+
+Code map: `reviewer-app/src-tauri/src/signing.rs`, `signing/vault.rs`, `signing/tests.rs`.
 
 ## The standing open-issue ledger
 
@@ -8121,9 +8148,9 @@ functions (owner: one home, not a Rust copy); `graded_pairs.py` calls them, and 
 +9 tests, -1 (its race can no longer be staged), 3729 → 3737.
 **Signed acknowledgements (2026-11-26)** — **[#284](https://github.com/cairn-ehr/drugref/issues/284) FIXED**
 (`db/088`, § "Signed departure acknowledgements"): acks are a signature target kind (CLI and GUI batch signing),
-NOT release content (owner). #293 item 3 (service `lib.rs` size) done (#293 itself done 2026-12-02, § "Debt round
-3"); filed
-**[#295](https://github.com/cairn-ehr/drugref/issues/295)** (Tauri `signing.rs` 779 lines), and in review **[#297](https://github.com/cairn-ehr/drugref/issues/297)** (live queue
+NOT release content (owner). #293 item 3 (service `lib.rs` size) done (#293 itself done 2026-12-02, § "Debt round 3");
+filed **[#295](https://github.com/cairn-ehr/drugref/issues/295)** (Tauri `signing.rs` 779 lines; **done 2026-12-02**, §
+"The native `signing.rs` split"), and in review **[#297](https://github.com/cairn-ehr/drugref/issues/297)** (live queue
 test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (service `signing.rs` 1224 lines;
 **done 2026-12-02**, § "The service `signing.rs` split", which filed
 **[#331](https://github.com/cairn-ehr/drugref/issues/331)**, `reviewer-service/src/decisions.rs` at 650 lines, and

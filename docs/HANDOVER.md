@@ -13,11 +13,12 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-02): the service `signing.rs` was split into four files, no behaviour change (PROJECT-NOTES
-§ "The service `signing.rs` split"); schema still ends at `db/097`; #298 and #331 done.** Shared helpers are in
-`signing_core.rs`, key enrolment in `signing_keys.rs`, live tests in `live_signing.rs` and `live_decisions.rs`.
-**`reviewer-service`'s `lib.rs` and `lab_effect_signing.rs` are both at 500 lines:** a new handler goes in a routes
-module. **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
+**Last round (2026-12-02): both `signing.rs` files were split, no behaviour change (PROJECT-NOTES § "The service
+`signing.rs` split", § "The native `signing.rs` split"); schema still ends at `db/097`; #298, #331 and #295 done, in
+two PRs (#332, then the native one stacked on it: merge #332 first).** Service: `signing_core.rs` (shared helpers),
+`signing_keys.rs`, `live_signing.rs`, `live_decisions.rs`. Native: the vault is `signing/vault.rs`, a private child
+module (keep it so). **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: add handlers to a routes module.**
+**Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
 follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
@@ -42,7 +43,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #295 (own PR: move the vault to `vault.rs`), #301, #299, #324 part 2, #292. Close #311?
+above. **Then:** #301, #299, #324 part 2, #292. Close #311?
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -105,13 +106,13 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #295, #299,
-#301, #304, #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265**
-(diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
-allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
-**#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab
-effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run
-every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #299, #301, #304,
+#307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive,
+drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open
+from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**.
+Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain;
+**#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases
+**with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
