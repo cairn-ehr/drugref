@@ -11,10 +11,7 @@ use reviewer_domain::{CanonicalField, LabEffectTarget, CURATED_LAB_EFFECT_V1_FIE
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::{
-    error::AppError,
-    signing::{format_timestamp, named_fields},
-};
+use crate::{error::AppError, signing::named_fields, signing_core::format_timestamp};
 
 /// The "needs a signature" arm of the pending queue: live moiety-subject lab-effect
 /// rulings that have a worklist question and no unobjected signature. Columns match the
@@ -319,7 +316,9 @@ pub(crate) mod tests {
         use crate::{
             lab_effects::create,
             live_lab_seed::seed_lab_effect_pair,
-            signing::{challenge, encode_hex, enrol_key, pending, submit},
+            signing::{challenge, pending, submit},
+            signing_core::encode_hex,
+            signing_keys::enrol_key,
         };
         use ed25519_dalek::{Signer, SigningKey};
         use reviewer_domain::{

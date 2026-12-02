@@ -17,7 +17,9 @@ use crate::class_lab_effect_write::create_class;
 use crate::class_lab_effects_tests::{digest, pool};
 use crate::lab_effect_signing::tests::seed_reviewer;
 use crate::live_class_seed::{insert_class, insert_membership, insert_ruling, seed_class};
-use crate::signing::{challenge, encode_hex, enrol_key, pending, submit};
+use crate::signing::{challenge, pending, submit};
+use crate::signing_core::encode_hex;
+use crate::signing_keys::enrol_key;
 
 /// The message both lab-effect arms give a revision that is not the key's live row.
 const NOT_CURRENT: &str = "only the current lab-effect ruling may be signed";

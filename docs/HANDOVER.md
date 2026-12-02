@@ -13,14 +13,14 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-02): three test pins, no behaviour change (PROJECT-NOTES § "Debt round 3"); schema still ends
-at `db/097`; #329, #326 and #293 done.** (1) A new reader of `curated_lab_effect` fails
-`tests/test_lab_effect_reader_contract.py` until it is listed with the verdicts it wants (a live row can be
-`withdrawn`, which states nothing). (2) A handler that stops validating fails the live
-`router_validation_tests.rs`; a new authenticated route must be added to one of its three lists. (3) The class
-grain of the departures list has a live test. **A live test that seeds an administrator must follow
-`live_accounts.rs`** (lock + `live-admin-test-` name). The suite total lives **only** in PROJECT-NOTES § "How to
-run / test".
+**Last round (2026-12-02): the service `signing.rs` was split into four files, no behaviour change (PROJECT-NOTES
+§ "The service `signing.rs` split"); schema still ends at `db/097`; #298 and #331 done.** Shared helpers are in
+`signing_core.rs`, key enrolment in `signing_keys.rs`, live tests in `live_signing.rs` and `live_decisions.rs`.
+**`reviewer-service`'s `lib.rs` and `lab_effect_signing.rs` are both at 500 lines:** a new handler goes in a routes
+module. **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
+`tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
+route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
+follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
 takes effect when SAVED, not signed. **Live Rust tests need `db/097`** (`reviewer-service/README.md`; CI runs them).
@@ -42,7 +42,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #295/#298 (own PRs), #301, #299, #324 part 2, #292. Close #311?
+above. **Then:** #295 (own PR: move the vault to `vault.rs`), #301, #299, #324 part 2, #292. Close #311?
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -105,8 +105,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #295, #298,
-#299, #301, #304, #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265**
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #295, #299,
+#301, #304, #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265**
 (diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
 allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
 **#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab

@@ -1,6 +1,7 @@
 //! HTTP handlers for signing keys, key trust and curated-row signatures, moved
 //! verbatim out of `lib.rs` (#293: it had passed the ~500-line guideline). The
-//! logic lives in `signing` and `trust`; these only authenticate, validate and call.
+//! logic lives in `signing`, `signing_keys` and `trust`; these only authenticate,
+//! validate and call.
 
 use axum::{
     extract::{Path, Query, State},
@@ -15,7 +16,9 @@ use reviewer_domain::{
     SubmitReviewSignatureRequest,
 };
 
-use crate::{authenticate_headers, require_admin, signing, trust, AppError, AppState};
+use crate::{
+    authenticate_headers, require_admin, signing, signing_keys, trust, AppError, AppState,
+};
 
 /// Return signing keys enrolled to the current authenticated reviewer.
 pub(crate) async fn signing_keys(
@@ -24,7 +27,7 @@ pub(crate) async fn signing_keys(
 ) -> Result<Json<SigningKeyStatus>, AppError> {
     let authenticated = authenticate_headers(&state, &headers).await?;
     Ok(Json(
-        signing::list_keys(&state.pool, authenticated.reviewer.reviewer_uuid).await?,
+        signing_keys::list_keys(&state.pool, authenticated.reviewer.reviewer_uuid).await?,
     ))
 }
 
@@ -80,7 +83,7 @@ pub(crate) async fn enrol_signing_key(
     let input = input
         .validate()
         .map_err(|error| AppError::bad_request(error.0))?;
-    let key = signing::enrol_key(
+    let key = signing_keys::enrol_key(
         &state.pool,
         &input,
         authenticated.reviewer.reviewer_uuid,
@@ -101,7 +104,7 @@ pub(crate) async fn replace_signing_key(
         .validate()
         .map_err(|error| AppError::bad_request(error.0))?;
     Ok(Json(
-        signing::replace_key(
+        signing_keys::replace_key(
             &state.pool,
             &input.key_fingerprint,
             authenticated.reviewer.reviewer_uuid,

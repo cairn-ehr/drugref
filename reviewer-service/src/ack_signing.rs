@@ -33,9 +33,10 @@ use uuid::Uuid;
 
 use crate::{
     authenticate_headers,
-    signing::{
+    signing::named_fields,
+    signing_core::{
         encode_hex, ensure_active_enrolment, ensure_fresh, format_timestamp, insert_signature,
-        named_fields, parse_signed_at, verify_detached,
+        parse_signed_at, verify_detached,
     },
     AppError, AppState,
 };

@@ -34,11 +34,15 @@ mod live_ack_signing;
 #[cfg(test)]
 mod live_class_seed;
 #[cfg(test)]
+mod live_decisions;
+#[cfg(test)]
 mod live_graded_seed;
 #[cfg(test)]
 mod live_lab_seed;
 #[cfg(test)]
 mod live_queue_seed;
+#[cfg(test)]
+mod live_signing;
 mod queue;
 mod queue_sql;
 mod records;
@@ -49,6 +53,8 @@ mod router_session_tests;
 #[cfg(test)]
 mod router_validation_tests;
 mod signing;
+mod signing_core;
+mod signing_keys;
 mod signing_routes;
 mod store;
 mod trust;
