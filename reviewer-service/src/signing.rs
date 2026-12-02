@@ -1,8 +1,8 @@
 //! Detached signatures over curated rulings: the unsigned queue, the challenge (the
 //! exact payload to sign) and the submit that verifies and records a signature.
 //!
-//! Key enrolment is in `signing_keys.rs`; the helpers shared with acknowledgement
-//! signing are in `signing_core.rs`; the live test is in `live_signing.rs` (#298).
+//! Key enrolment is in `signing_keys.rs`; the verify-and-insert helpers shared with
+//! ack signing are in `signing_core.rs`; the live test is in `live_signing.rs` (#298).
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{

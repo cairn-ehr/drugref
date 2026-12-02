@@ -1,6 +1,7 @@
 //! HTTP handlers for signing keys, key trust and curated-row signatures, moved
 //! verbatim out of `lib.rs` (#293: it had passed the ~500-line guideline). The
-//! logic lives in `signing`, `signing_keys` and `trust`; these only authenticate, validate and call.
+//! logic lives in `signing`, `signing_keys` and `trust`; these only authenticate,
+//! validate and call.
 
 use axum::{
     extract::{Path, Query, State},

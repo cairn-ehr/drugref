@@ -1,4 +1,4 @@
-//! Transactional append-only clinical decision revisions.
+//! Transactional append-only clinical decision revisions. Live tests: `live_decisions.rs`.
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{

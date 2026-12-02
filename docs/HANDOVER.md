@@ -17,8 +17,7 @@
 § "The service `signing.rs` split"); schema still ends at `db/097`; #298 and #331 done.** Shared helpers are in
 `signing_core.rs`, key enrolment in `signing_keys.rs`, live tests in `live_signing.rs` and `live_decisions.rs`.
 **`reviewer-service`'s `lib.rs` and `lab_effect_signing.rs` are both at 500 lines:** a new handler goes in a routes
-module.
-**Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
+module. **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
 follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".

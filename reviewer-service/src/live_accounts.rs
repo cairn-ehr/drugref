@@ -1,7 +1,7 @@
 //! Shared setup for the live (`#[ignore]`) tests that create administrators (#282).
 //!
 //! `administration`'s round trip needs a database with no administrator, because it
-//! bootstraps one and then checks that the last one cannot be disabled. `signing`'s
+//! bootstraps one and then checks that the last one cannot be disabled. `live_signing`'s
 //! round trip inserts an administrator of its own. Run together, the signing
 //! test's administrator broke the administration test whenever it appeared (before
 //! the count check or during the last-admin check), and every run left one behind.

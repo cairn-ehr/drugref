@@ -1,8 +1,8 @@
 //! The signing helpers both submit paths share: ruling signing (`signing.rs`) and
 //! batch acknowledgement signing (`ack_signing.rs`). Timestamp and hex spelling, the
 //! freshness window, the Ed25519 check, the enrolment lookup and the signature insert
-//! live here so the two paths cannot drift apart. Moved verbatim out of `signing.rs`
-//! to keep that module under the ~500-line cap (#298).
+//! live here so the two paths cannot drift apart; `signing_keys.rs` uses the hex
+//! helpers and the two constants too. Moved out of `signing.rs` (~500-line cap, #298).
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use ed25519_dalek::{Signature, VerifyingKey};
