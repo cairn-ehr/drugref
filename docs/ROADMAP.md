@@ -1611,8 +1611,14 @@ pass. **Left:** CI still does not build this crate (#324 part 2). PROJECT-NOTES 
 The reviewer service now checks the Ed25519 mathematics of every registry-`signed` departure ack: one with no
 signature that both verifies over its current content and is unobjected is listed as `bad_signature` (copied or
 altered). `db/098` moved the registry's per-signature "unobjected" rule into `assertion_signature_registry`, which
-`curated_signature_status` now aggregates, so the rule lives once. **Left:** the rulings' pending list (#299 option 2).
-PROJECT-NOTES § "The GUI's unsigned-ack list verifies signatures".
+`curated_signature_status` now aggregates, so the rule lives once. **Left:** the rulings' pending list (#299 option 2,
+done the next day, below). PROJECT-NOTES § "The GUI's unsigned-ack list verifies signatures".
+
+### The rulings' pending list and histories verify signatures (#299 option 2) ✅ DONE (2026-12-04) — no migration
+The same check for curated rulings (interaction, condition, drug and class lab effect): a registry-`signed` revision
+that no unobjected signature verifies is pending as **Re-sign** and reads "Signature does not verify" in its record
+history, so the signing panel offers a new signature. The histories had to change too: they drive that panel. Closes
+#299. PROJECT-NOTES § "The rulings' pending list and histories verify signatures".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

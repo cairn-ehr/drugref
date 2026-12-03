@@ -92,10 +92,10 @@
       {#each pending as item (`${item.kind}-${item.revisionId}`)}
         <button class="pending-row" class:active={selected?.kind === item.kind && selected?.revisionId === item.revisionId} type="button" onclick={() => void loadSelected(item)}>
           <span><strong>{item.subjectName}</strong><small>{item.objectName}</small></span>
-          <span><b>{item.pendingReason === "needs_counter_signature" ? "Counter-sign" : label(item.decision)}</b><small>#{item.revisionId} · {workingRecordDate(item.reviewedAt)}</small></span>
+          <span><b>{item.pendingReason === "needs_counter_signature" ? "Counter-sign" : item.pendingReason === "bad_signature" ? "Re-sign" : label(item.decision)}</b><small>#{item.revisionId} · {workingRecordDate(item.reviewedAt)}</small></span>
         </button>
       {:else}
-        {#if !loading && !errorMessage}<p class="admin-empty">Every current GUI revision has a registry-unobjected detached signature.</p>{/if}
+        {#if !loading && !errorMessage}<p class="admin-empty">Every current GUI revision has a verified, registry-unobjected detached signature.</p>{/if}
       {/each}
     </div>
   </div>
@@ -106,6 +106,8 @@
       <p class="pending-attribution">{label(selected.decision)} · recorded by {selected.reviewedBy} at {workingRecordDate(selected.reviewedAt)}</p>
       {#if selected.pendingReason === "needs_counter_signature"}
         <p class="counter-sign-notice"><strong>Counter-signature required.</strong> The registry objects to {selected.objectedSignatureCount} existing {selected.objectedSignatureCount === 1 ? "signature" : "signatures"}. Confirm the complete current payload before adding an independent signature.</p>
+      {:else if selected.pendingReason === "bad_signature"}
+        <p class="counter-sign-notice"><strong>Signature does not verify.</strong> A recorded signature does not match this revision's current content: it was copied from another revision, or the revision was altered after signing. Confirm the complete current payload before signing it again.</p>
       {/if}
       {#if revision}
         <ReviewSigning item={selected} {revision} onSigned={signed} />

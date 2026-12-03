@@ -8,11 +8,13 @@ hides a label statement with nothing in its place: a clinician is told nothing w
 a label said something. Before this file, only comments guarded it.
 
 THE PIN. `READERS` below names every file that reads the table, and how many times. A
-read is one of the three spellings in `_READS`: the table after `FROM`, `JOIN` or a
-comma; a use of the shared SQL fragment `PAYLOAD_SELECT`; a call of `live_ruling`. A
-new read in the scanned files changes a count, this test fails, and whoever added it
-has to come here and write down which verdicts the new reader wants. That is the whole
-mechanism: it cannot judge the SQL, it can only make the question unavoidable.
+read is one of the two spellings in `_READS`: the table after `FROM`, `JOIN` or a
+comma; a call of `live_ruling`. (A third, uses of the Rust fragment `PAYLOAD_SELECT`,
+went when #299 option 2 made it `PAYLOAD_COLUMNS`, a column list each user follows with
+its own spelled-out `FROM`, which the first spelling counts.) A new read in the scanned
+files changes a count, this test fails, and whoever added it has to come here and write
+down which verdicts the new reader wants. That is the whole mechanism: it cannot judge
+the SQL, it can only make the question unavoidable.
 
 WHY A COUNT AND NOT "does the statement mention `verdict`". db/092 reads the table
 into a CTE (`live AS (SELECT * ... WHERE superseded_by IS NULL)`) and names its
@@ -37,9 +39,9 @@ NOT SEEN BY THIS PIN, and safe for a stated reason:
 NOT SEEN, AND NOT SAFE. Nothing below exists today; each would need this file widened:
 - A read swapped for another in one file, or a verdict predicate dropped from a
   listed reader: the count does not move. Behaviour tests are the guard there.
-- A second shared fragment like `PAYLOAD_SELECT`, or a second helper like
-  `live_ruling`: its definition is counted once, its uses are not until its name is
-  added to `_READS`.
+- A shared fragment that ENDS at the table name (as `PAYLOAD_SELECT` did), or a
+  second helper like `live_ruling`: its definition is counted once, its uses are not
+  until its name is added to `_READS`.
 - Other spellings: `USING` (in `DELETE` or `MERGE`), a quoted identifier, a table
   name split across string literals, an unqualified name after a comma.
 
@@ -55,7 +57,7 @@ import re
 ROOTS = (("db", "*.sql"), ("src/drugref", "*.py"), ("tools", "*.py"),
          ("tools", "*.sql"), ("reviewer-service/src", "*.rs"))
 
-# The three spellings of a read.
+# The two spellings of a read.
 _READS = (
     # `FROM` or `JOIN` (or `FROM ONLY`), then the table, schema-qualified or not; or a
     # comma join, which must be schema-qualified (a bare `, 'curated_lab_effect'` is a
@@ -65,9 +67,6 @@ _READS = (
     re.compile(
         r"""(?:(?:FROM|JOIN)[\s\\"']+(?:ONLY\s+)?(?:drugref\.)?|,[\s\\"']+drugref\.)"""
         r"""curated_lab_effect(?!\w)""", re.IGNORECASE),
-    # A use of the Rust fragment `PAYLOAD_SELECT`, which ends at `FROM` the table with
-    # no `WHERE`: each `format!("{PAYLOAD_SELECT} WHERE ...")` is a reader of its own.
-    re.compile(r"\{PAYLOAD_SELECT\}"),
     # A call of the Rust helper `live_ruling`, which returns the live row of ANY
     # verdict. `(?<!fn )` leaves its definition out: that one is counted as a `FROM`.
     re.compile(r"(?<!fn )live_ruling\("),
@@ -108,7 +107,7 @@ READERS = {
     "reviewer-service/src/class_lab_effect_members.rs": 3,
     # 1. The signing queue, class arm. Every live class row on purpose: a withdrawal
     #    is signed like any other revision, and the queue prints the verdict.
-    # 2. `{PAYLOAD_SELECT}`: one row by id and subject class, to sign what it says.
+    # 2. `class_lab_effect_fields`: one row by id and subject class, to sign what it says.
     "reviewer-service/src/class_lab_effect_signing.rs": 2,
     # The class write's `live_ruling` call. It compares the row's id with the one the
     # form was loaded with, and `refuse_empty_withdrawal` reads its verdict.
@@ -118,12 +117,15 @@ READERS = {
     "reviewer-service/src/lab_effect_rows.rs": 1,
     # 1. The signing queue, drug arm: every live drug row that has a worklist
     #    question, any verdict on purpose, as the class arm.
-    # 2. `PAYLOAD_SELECT` itself, which has no `WHERE`: its users add one.
-    # 3. `{PAYLOAD_SELECT}`: one row by id and subject drug, to sign what it says.
-    "reviewer-service/src/lab_effect_signing.rs": 3,
+    # 2. `lab_effect_fields`: one row by id and subject drug, to sign what it says.
+    "reviewer-service/src/lab_effect_signing.rs": 2,
     # 1. `ruling_history`: every revision, superseded ones too, with its verdict shown.
     # 2. The drug write's `live_ruling` call: as the class write's.
     "reviewer-service/src/lab_effects.rs": 2,
+    # The signature check (#299): rows by id (those with a registry-unobjected
+    # signature), drug and class, live and superseded, ANY verdict on purpose: it asks
+    # only "does a signature verify over this content", and a withdrawal is signed too.
+    "reviewer-service/src/signing/verification.rs": 1,
 }
 
 
@@ -161,8 +163,9 @@ def test_the_pin_sees_each_spelling_of_a_read_and_not_the_reach_table():
     # A comma join, on one line and across a Rust line break.
     assert _reads("FROM drugref.lab_analyte la, drugref.curated_lab_effect x") == 1
     assert _reads('FROM drugref.lab_analyte la, \\\n  drugref.curated_lab_effect x') == 1
-    # The shared fragment and the live-row helper: each USE is a read, not the `fn`.
-    assert _reads('format!("{PAYLOAD_SELECT} WHERE curated_lab_effect_id = $1")') == 1
+    # A column fragment is no read; the `FROM` its user spells out is. The live-row
+    # helper: each USE is a read, not the `fn`.
+    assert _reads('"SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect c"') == 1
     assert _reads("let live = live_ruling(&mut transaction, subject).await?;") == 1
     assert _reads("pub(crate) async fn live_ruling(") == 0
     # Not reads of THIS table: the reach snapshot, a write, and a signature target.

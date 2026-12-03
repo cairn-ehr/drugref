@@ -87,8 +87,8 @@ pub enum SignatureStatus {
     SignedByUnknownKey,
     /// The registry reads `signed`, but no unobjected signature verifies over the
     /// row's current content (copied or altered, #299), or one is under a context
-    /// the service cannot check. The service computes this for departure acks; it
-    /// is not database vocabulary, so `try_from` refuses it.
+    /// the service cannot check. The service computes this for departure acks and
+    /// curated rulings; it is not database vocabulary, so `try_from` refuses it.
     BadSignature,
 }
 
@@ -317,6 +317,24 @@ mod tests {
             serde_json::to_string(&SignatureStatus::BadSignature).expect("json"),
             "\"bad_signature\""
         );
+    }
+
+    /// Pin the three pending-signature reasons the GUI branches on (#299 option 2).
+    #[test]
+    fn pending_reason_vocabulary_is_exact() {
+        for (reason, spelling) in [
+            (crate::PendingSignatureReason::Unsigned, "\"unsigned\""),
+            (
+                crate::PendingSignatureReason::NeedsCounterSignature,
+                "\"needs_counter_signature\"",
+            ),
+            (
+                crate::PendingSignatureReason::BadSignature,
+                "\"bad_signature\"",
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&reason).expect("json"), spelling);
+        }
     }
 
     /// Keep interaction and condition decision vocabularies disjoint at the boundary.

@@ -21,6 +21,7 @@ use crate::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
     },
+    signing::verification::relabel_unverified,
     AppError,
 };
 
@@ -269,7 +270,7 @@ pub(crate) async fn load_in(
 }
 
 /// Every `curated_lab_effect` row (live and superseded) on one subject and analyte,
-/// oldest first, with signature status.
+/// oldest first, with signature status (verified, not just the registry's, #299).
 pub(crate) async fn ruling_history(
     connection: &mut PgConnection,
     subject: RulingSubject,
@@ -294,9 +295,16 @@ pub(crate) async fn ruling_history(
     .bind(subject_kind)
     .bind(subject_uuid)
     .bind(analyte_code)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await?;
-    rows.into_iter().map(LabEffectRuling::try_from).collect()
+    let mut rulings =
+        (rows.into_iter().map(LabEffectRuling::try_from)).collect::<Result<Vec<_>, _>>()?;
+    // #299: a registry-`signed` ruling no signature verifies reads `bad_signature`.
+    let statuses = (rulings.iter_mut())
+        .map(|ruling| (ruling.revision_id, &mut ruling.signature_status))
+        .collect();
+    relabel_unverified(connection, "curated_lab_effect", statuses).await?;
+    Ok(rulings)
 }
 
 /// The upstream releases of the label runs behind the pair's readings, joined for the

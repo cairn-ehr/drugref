@@ -207,8 +207,10 @@
   {#if current && current.signatureStatus !== "unsigned" && current.signatureStatus !== "signed"}
     <p class="signature-status-warning" role="status">
       <strong>{signatureStatusLabel(current.signatureStatus)}.</strong>
-      The registry objects to every existing signature. Add an independent signature
-      after reviewing the complete payload.
+      {current.signatureStatus === "bad_signature"
+        ? "No recorded signature matches this revision's current content (copied or altered)."
+        : "The registry objects to every existing signature."}
+      Add an independent signature after reviewing the complete payload.
     </p>
   {/if}
   {#if !loading && !activeKey}<p class="record-status">Enrol this device's key under Signing keys before signing this revision.</p>{/if}

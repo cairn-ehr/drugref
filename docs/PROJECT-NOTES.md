@@ -7269,7 +7269,7 @@ graded_pair_departure_ack`) or the reviewer GUI (*Departed grades* → *Unsigned
   unless one signature is VALID, reports its worst verdict (`bad_signature`), so `drugref audit departures` names
   it. The GUI's unsigned list still read registry policy: filed
   [#299](https://github.com/cairn-ehr/drugref/issues/299) (acks done 2026-12-03, § "The GUI's unsigned-ack list
-  verifies signatures"). Service `submit` pairs signatures with its own rebuilt
+  verifies signatures"; rulings 2026-12-04, § "The rulings' pending list and histories verify signatures"). Service `submit` pairs signatures with its own rebuilt
   challenges (`paired`: same count, same ack ids, in order) rather than trusting the caller validated. The live
   batch test moved verbatim to `live_ack_signing.rs` (service `ack_signing.rs` 563 → 418); the TS ack types moved
   to `lib/ackTypes.ts` (`types.ts` back to 449). `UnsignedDepartureAck.signature_status` is the `SignatureStatus`
@@ -7990,8 +7990,7 @@ registry, the ack is listed with the new status `bad_signature` ("Signature does
   cannot be rebuilt: a code bug in the frozen field contract, which depends on no row data, so it 500s loudly instead
   of marking every ack tampered). Every rejection is logged (`tracing::warn!`, with `ack_id`, key fingerprint and
   reason): a detected copy is an insider's tampering, and the GUI label alone left the server no record.
-- **Not done (option 2):** the rulings' pending-signature list still reads registry policy; rulings are checked by
-  `drugref verify --release`. #299 stays open for that call.
+- **Option 2 done 2026-12-04:** § "The rulings' pending list and histories verify signatures".
 - **Tests:** Python +10 (`test_signature_registry_view.py`: the nine agreement cases, plus one target signed by a
   compromised AND an active key, which must give one row per signature, flagged `{compromised: false, active:
   true}`; `test_db.py`'s inventory names the view). Rust: domain vocabulary test pins all four spellings; service
@@ -8007,6 +8006,63 @@ registry, the ack is listed with the new status `bad_signature` ("Signature does
 Code map: `db/098_signature_registry_per_signature.sql` · `reviewer-service/src/ack_signing.rs` (`SIGNED_SQL`,
 `rejection`, `unsigned`), `ack_signing_tests.rs`, `live_ack_signing.rs` · `reviewer-domain/src/decisions.rs` ·
 `reviewer-app/src/lib/types.ts`, `presentation.ts` · `tests/test_signature_registry_view.py`.
+
+## The rulings' pending list and histories verify signatures (#299 option 2, 2026-12-04) — no migration
+
+Option 1's check, applied to curated rulings (interaction, condition, drug and class lab effect). A ruling revision
+the registry reads `signed` is trusted only when one of its registry-unobjected signatures (db/098's
+`assertion_signature_registry`) **verifies over the revision's current content**; otherwise it reads
+`bad_signature` ("Signature does not verify").
+
+- **Two surfaces, not one.** The pending list alone would have left a dead end: the GUI's signing panel decides
+  whether to offer "Prepare signature" from the record's history, which also read registry policy, so a tampered
+  ruling would be listed but its panel would say "Signed" and offer nothing. Both now verify: `signing::pending`
+  (in one `REPEATABLE READ READ ONLY` snapshot, as the ack list) and the histories (`decisions::load` / `load_in` /
+  `create`, and `lab_effects::ruling_history`, which drug and class records share).
+- **New pending reason `bad_signature`** (`PendingSignatureReason::BadSignature`, TS `"bad_signature"`): the list
+  shows **Re-sign** and a notice that a recorded signature does not match the current content.
+  `objected_signature_count` is now `signature_count − unobjected_count` (unchanged for the old two reasons).
+  Signing such a ruling is the ordinary challenge/submit: one genuine signature confirms it, and the forged row
+  beside it stays (insert-only) but is moot.
+- **One check, shared.** `reviewer-service/src/signing/verification.rs`: `confirmed(connection, target_kind,
+  revision_ids)` reads every unobjected signature of those revisions joined to the ruling row, rebuilds the payload
+  with the same pure renderer the signing challenge uses (`interaction_payload_fields`, `condition_payload_fields`,
+  extracted from `signing.rs` for this; `lab_effect_payload_fields`), and verifies. `relabel_unverified` turns a
+  `Signed` status no signature confirmed into `BadSignature`; the registry's other verdicts are left alone. The
+  verify-a-recorded-signature tail is `signing_core::recorded_rejection`, which `ack_signing::rejection` now uses
+  too. Every rejection is logged (`tracing::warn!`, target kind, revision id, fingerprint, reason), as for acks.
+  The context checked is `<target_kind>/v1` (every ruling kind's only context); another context is a rejection with
+  a reason, never trusted unchecked.
+- **Cost:** the pending list now reads every live GUI ruling (the registry filter moved into Rust, after the check)
+  and verifies every registry-`signed` one per request: one query per kind plus one Ed25519 check per signature.
+  Rulings are human-made, so this is small; measure if the curated overlay reaches tens of thousands.
+- **Layout (~500-line caps):** `lib.rs` is at 500, so the new code is a child of `signing`: `src/signing/
+  verification.rs` (+ `verification_tests.rs`) and `src/signing/pending.rs` (the pending list, moved verbatim out
+  of `signing.rs`, which went 436 → 382). `lab_effect_signing.rs`'s `PAYLOAD_SELECT` became `PAYLOAD_COLUMNS`
+  (alias `c`) so the check can join it; the file stays at 500.
+- **The lab-effect reader contract (#329) moved with it.** The check reads `curated_lab_effect` (rows by id, any
+  verdict on purpose: it asks only whether a signature verifies), so its join is spelled out per kind rather than
+  built from `target_kind`, which the pin could not see; `signing/verification.rs: 1` is listed. `PAYLOAD_SELECT`
+  became the column list `PAYLOAD_COLUMNS`, so its users now spell out their own `FROM` (counted as such):
+  `lab_effect_signing.rs` 3 → 2, and the fragment's spelling left `_READS`.
+- **Not changed:** `trust.rs`'s key-impact counts (`affected_current_revision_count`) still count registry policy;
+  they answer "what does retiring this key affect", not "is this verified". The browser preview never produces
+  `bad_signature`.
+- **Tests:** domain +1 (`pending_reason_vocabulary_is_exact`); service unit +3 (`signing::verification::tests`:
+  each kind's published vector verifies; altered content, a flipped `applies`, a backdated instant, another key and
+  a `v2` context are each rejected; only an unconfirmed `Signed` is relabelled); live: `live_detached_signing_
+  round_trip` inserts a row by the ACTIVE key over other bytes and expects `BadSignature` in the pending list and
+  the history, then `Signed` after a genuine signature (its later counts went 1 → 2: both rows are that key's);
+  new `live_class_ruling_with_a_forged_signature_reads_bad_signature` does the same through the class record.
+  Both live tests fail before the change, and fail at the history assertions with `relabel` made a no-op (checked).
+  53 live tests pass on a scratch database migrated to `db/098`. Python suite unchanged in size (the contract's
+  self-test swapped one assertion).
+
+Code map: `reviewer-service/src/signing/verification.rs`, `verification_tests.rs`, `signing/pending.rs` ·
+`signing.rs` (`INTERACTION_PAYLOAD_COLUMNS`, `CONDITION_PAYLOAD_COLUMNS`, the two renderers) · `signing_core.rs`
+(`recorded_rejection`) · `decisions.rs` (`verified`) · `lab_effects.rs` (`ruling_history`) · `live_signing.rs`,
+`class_lab_effect_signing_tests.rs` · `reviewer-domain/src/signing.rs` · `reviewer-app/src/PendingSignatures.svelte`,
+`ReviewSigning.svelte`, `lib/types.ts`.
 
 ## The standing open-issue ledger
 
@@ -8233,7 +8289,8 @@ test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (serv
 **[#331](https://github.com/cairn-ehr/drugref/issues/331)**, `reviewer-service/src/decisions.rs` at 650 lines, and
 did it the same day);
 second review **[#299](https://github.com/cairn-ehr/drugref/issues/299)** (the GUI's unsigned lists trust registry
-status, never the mathematics; **the ack list verifies since 2026-12-03**, the rulings' list is still open).
+status, never the mathematics; **the ack list verifies since 2026-12-03, the rulings' list and histories since
+2026-12-04**).
 +15 tests, 3737 → 3752.
 **Lab effects, source evaluation (2026-11-27)** — [#294](https://github.com/cairn-ehr/drugref/issues/294) step 1
 of 4 (§ "Drug effects on laboratory values"); its review filed

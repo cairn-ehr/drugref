@@ -5,7 +5,7 @@ use reviewer_domain::{
     CreateReviewDecisionRequest, EvidenceGrade, ReviewDecision, ReviewDecisionRecord,
     ReviewDecisionRevision, ReviewRecordQuery, Severity, SignatureStatus,
 };
-use sqlx::{FromRow, PgPool, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
@@ -13,6 +13,7 @@ use crate::{
         lock_target, parse_target, predecessor_release, read_target, read_target_connection,
         resolve_question, reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
     },
+    signing::verification::relabel_unverified,
     AppError,
 };
 
@@ -67,7 +68,8 @@ pub async fn load(
 ) -> Result<ReviewDecisionRecord, AppError> {
     let target = read_target(pool, query).await?;
     let history = load_history(pool, &target).await?;
-    build_record(query.target_key.clone(), history)
+    let record = build_record(query.target_key.clone(), history)?;
+    verified(&mut *pool.acquire().await?, &target, record).await
 }
 
 /// Load the history inside a caller's transaction, so signing can read its own
@@ -78,7 +80,8 @@ pub(crate) async fn load_in(
 ) -> Result<ReviewDecisionRecord, AppError> {
     let target = read_target_connection(transaction, query).await?;
     let history = load_history_transaction(transaction, &target).await?;
-    build_record(query.target_key.clone(), history)
+    let record = build_record(query.target_key.clone(), history)?;
+    verified(transaction, &target, record).await
 }
 
 /// Atomically append a revision after checking the predecessor observed by the GUI.
@@ -120,6 +123,7 @@ pub async fn create(
     }
     let history = load_history_transaction(&mut transaction, &target).await?;
     let record = build_record(input.target_key.clone(), history)?;
+    let record = verified(&mut transaction, &target, record).await?;
     transaction.commit().await?;
     Ok(record)
 }
@@ -382,6 +386,27 @@ fn build_record(
         current_revision_id,
         history,
     })
+}
+
+/// Check every registry-`signed` revision's signatures (#299): one no verifying,
+/// registry-unobjected signature confirms reads `bad_signature`, as in the pending list.
+async fn verified(
+    connection: &mut PgConnection,
+    target: &ReviewTarget,
+    mut record: ReviewDecisionRecord,
+) -> Result<ReviewDecisionRecord, AppError> {
+    let target_kind = match target {
+        ReviewTarget::Interaction { .. } => "curated_interaction",
+        ReviewTarget::Condition { .. } => "curated_condition",
+        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
+            return Err(AppError::bad_request(LAB_EFFECT_ROUTES))
+        }
+    };
+    let statuses = (record.history.iter_mut())
+        .map(|revision| (revision.revision_id, &mut revision.signature_status))
+        .collect();
+    relabel_unverified(connection, target_kind, statuses).await?;
+    Ok(record)
 }
 
 /// Parse every clinical decision spelling emitted by the two overlay tables.

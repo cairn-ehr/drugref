@@ -20,7 +20,8 @@ use crate::{error::AppError, signing::named_fields, signing_core::format_timesta
 pub(crate) const PENDING_LAB_EFFECT_SQL: &str = "\
     SELECT 'lab_effect'::text, q.gap_key, c.curated_lab_effect_id, m.display_name, \
            a.display_name, c.verdict || ' · ' || c.role || ' · ' || c.direction, \
-           c.reviewed_by, c.reviewed_at, COALESCE(status.signature_count, 0) \
+           c.reviewed_by, c.reviewed_at, COALESCE(status.signature_count, 0), \
+           COALESCE(status.unobjected_count, 0) \
     FROM drugref.curated_lab_effect c \
     JOIN drugref.open_question q ON q.question_uuid = c.question_uuid \
     JOIN drugref.substance_moiety m ON m.moiety_uuid = c.subject_moiety_uuid \
@@ -28,17 +29,15 @@ pub(crate) const PENDING_LAB_EFFECT_SQL: &str = "\
     LEFT JOIN drugref.curated_signature_status status \
       ON status.target_kind = 'curated_lab_effect' \
      AND status.target_id = c.curated_lab_effect_id \
-    WHERE c.superseded_by IS NULL AND c.subject_kind = 'moiety' \
-      AND COALESCE(status.unobjected_count, 0) = 0";
+    WHERE c.superseded_by IS NULL AND c.subject_kind = 'moiety'";
 
-/// Selects every `LabEffectPayloadRow` column; the drug and class arms add their own
-/// `WHERE` (keyed by subject moiety or subject class).
-pub(crate) const PAYLOAD_SELECT: &str = "\
-    SELECT subject_class_uuid, subject_moiety_uuid, analyte_code, direction, role, \
-           co_medication_moiety_uuid, co_medication_class_uuid, subject_kind, subject_uuid, \
-           co_medication_kind, co_medication_uuid, verdict, onset_min_days, onset_max_days, \
-           method, question_uuid, source, reviewed_by, reviewed_against, reviewed_at \
-    FROM drugref.curated_lab_effect";
+/// Every `LabEffectPayloadRow` column of `curated_lab_effect` (alias `c`), for the drug
+/// and class arms (each adds its own `WHERE`) and the signature check (#299).
+pub(crate) const PAYLOAD_COLUMNS: &str = "\
+    c.subject_class_uuid, c.subject_moiety_uuid, c.analyte_code, c.direction, c.role, \
+    c.co_medication_moiety_uuid, c.co_medication_class_uuid, c.subject_kind, c.subject_uuid, \
+    c.co_medication_kind, c.co_medication_uuid, c.verdict, c.onset_min_days, c.onset_max_days, \
+    c.method, c.question_uuid, c.source, c.reviewed_by, c.reviewed_against, c.reviewed_at";
 
 /// Every signed column of one lab-effect row, typed as the table types them.
 #[derive(FromRow)]
@@ -113,7 +112,8 @@ pub(crate) async fn lab_effect_fields(
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
     let row = sqlx::query_as::<_, LabEffectPayloadRow>(&format!(
-        "{PAYLOAD_SELECT} WHERE curated_lab_effect_id = $1 AND subject_moiety_uuid = $2 \
+        "SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect c \
+         WHERE curated_lab_effect_id = $1 AND subject_moiety_uuid = $2 \
            AND analyte_code = $3 AND superseded_by IS NULL"
     ))
     .bind(revision_id)
@@ -132,7 +132,7 @@ pub(crate) mod tests {
     use serde_json::Value;
 
     /// Build a payload row from a published vector case's named fields.
-    fn row_from(case: &Value) -> LabEffectPayloadRow {
+    pub(crate) fn row_from(case: &Value) -> LabEffectPayloadRow {
         let field = |name: &str| -> Option<String> {
             case["fields"]
                 .as_array()
