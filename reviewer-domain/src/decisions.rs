@@ -84,6 +84,10 @@ pub enum SignatureStatus {
     SignedByRevokedKey,
     /// Every signature is objected to and at least one key was never registered.
     SignedByUnknownKey,
+    /// The registry reads `signed`, but no unobjected signature verifies over the
+    /// row's current content (copied or altered, #299). The service computes this
+    /// for departure acks; it is not database vocabulary, so `try_from` refuses it.
+    BadSignature,
 }
 
 impl TryFrom<&str> for SignatureStatus {
@@ -293,7 +297,7 @@ mod tests {
         assert!(partly_graded_retirement.validate().is_err());
     }
 
-    /// Pin all four published signature-status spellings and reject silent widening.
+    /// Pin the four database signature-status spellings and reject silent widening.
     #[test]
     fn signature_status_vocabulary_is_exact() {
         assert_eq!(
@@ -301,6 +305,12 @@ mod tests {
             Ok(SignatureStatus::SignedByUnknownKey)
         );
         assert!(SignatureStatus::try_from("verified").is_err());
+        // The service's own verdict goes on the wire, never comes from the database.
+        assert!(SignatureStatus::try_from("bad_signature").is_err());
+        assert_eq!(
+            serde_json::to_string(&SignatureStatus::BadSignature).expect("json"),
+            "\"bad_signature\""
+        );
     }
 
     /// Keep interaction and condition decision vocabularies disjoint at the boundary.

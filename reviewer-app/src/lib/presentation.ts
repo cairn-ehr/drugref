@@ -25,6 +25,7 @@ const SIGNATURE_STATUS_LABELS: Readonly<Record<SignatureStatus, string>> = {
   signed: "Signed",
   signed_by_revoked_key: "Signed by revoked key",
   signed_by_unknown_key: "Signed by unknown key",
+  bad_signature: "Signature does not verify",
 };
 
 /** Human labels for each review queue kind. */

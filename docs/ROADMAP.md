@@ -1607,6 +1607,13 @@ commands), `signing/vault.rs` (the Stronghold vault and `sign_locally`) and `sig
 child module, so no other module of the app gained access to it. Function bodies moved unchanged; the same 11 tests
 pass. **Left:** CI still does not build this crate (#324 part 2). PROJECT-NOTES § "The native `signing.rs` split".
 
+### The GUI's unsigned-ack list verifies signatures (#299 option 1) ✅ DONE (2026-12-03) — `db/098`
+The reviewer service now checks the Ed25519 mathematics of every registry-`signed` departure ack: one with no
+signature that both verifies over its current content and is unobjected is listed as `bad_signature` (copied or
+altered). `db/098` moved the registry's per-signature "unobjected" rule into `assertion_signature_registry`, which
+`curated_signature_status` now aggregates, so the rule lives once. **Left:** the rulings' pending list (#299 option 2).
+PROJECT-NOTES § "The GUI's unsigned-ack list verifies signatures".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

@@ -13,10 +13,10 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-03): #301, the lab survey restated on the DailyMed-resolved population** (PROJECT-NOTES § "The
-lab survey on the resolved population"; the source evaluation's §3.1 addendum). `lab_effect_survey --dsn` keys each
-label by the lab ingest's recorded subject: 44,491 labels over 2,311 moieties (was 32,998 / 1,931), test set 67/68.
-**Aspirin's "structural miss" was the filter; trimethoprim/INR still misses.** No migration; schema ends at `db/097`.
+**Last round (2026-12-03): #299 option 1, the GUI's unsigned-ack list verifies signatures** (PROJECT-NOTES § "The
+GUI's unsigned-ack list verifies signatures"). A registry-`signed` ack with no signature that both verifies and is
+unobjected is listed as `bad_signature`. **Schema ends at `db/098`** (`assertion_signature_registry`, the per-signature
+"unobjected" rule; `curated_signature_status` now aggregates it). #299 stays open for the rulings' list (option 2).
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: add handlers to a routes module.**
 **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
@@ -24,7 +24,7 @@ route goes in one of the three lists in `router_validation_tests.rs`; **a live t
 follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
-takes effect when SAVED, not signed. **Live Rust tests need `db/097`** (`reviewer-service/README.md`; CI runs them).
+takes effect when SAVED, not signed. **Live Rust tests need `db/098`** (`reviewer-service/README.md`; CI runs them).
 **Not done:** biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
@@ -43,7 +43,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #299, #324 part 2, #292. **Owner: close #311** (done by PR #323).
+above. **Then:** #324 part 2, #299 option 2 (the rulings' pending list), #292. **Owner: close #311** (done by PR #323).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing

@@ -224,7 +224,10 @@ verdict. The GUI distinguishes **Signed**, **Unsigned**, **Signed by revoked key
 **Signed by unknown key**. An unknown fingerprint is the stronger warning when every
 signature is objected; one independent unobjected signature still restores **Signed**.
 Historical mathematics is checked by `drugref verify`; PostgreSQL does not perform
-Ed25519 verification itself.
+Ed25519 verification itself. The one exception is the list of departure
+acknowledgements awaiting a signature: the review service verifies every acknowledgement
+the registry reads as signed, and lists one whose signature does not verify over its
+current content (copied or altered) as **Signature does not verify**.
 
 ## Deliberate limits
 

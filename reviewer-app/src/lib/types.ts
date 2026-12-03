@@ -29,7 +29,9 @@ export type SignatureStatus =
   | "unsigned"
   | "signed"
   | "signed_by_revoked_key"
-  | "signed_by_unknown_key";
+  | "signed_by_unknown_key"
+  // The service's own verdict (#299): registry `signed`, but nothing verifies.
+  | "bad_signature";
 
 /** Optional paging and filter parameters accepted by the review queue endpoint. */
 export interface ReviewQueueQuery {

@@ -18,7 +18,8 @@ use crate::signing_keys::enrol_key;
 /// The GUI path end to end (#284): an acknowledged departure is listed unsigned,
 /// a batch of two is prepared and signed with an enrolled key, and the acks then
 /// read `signed`. A batch with one stale digest or one forged signature records
-/// none of its signatures, and a retried batch is refused.
+/// none of its signatures, a signature row copied onto another ack lists that ack
+/// as `bad_signature` (#299), and a retried batch is refused.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn live_ack_is_signed_in_a_batch() {
@@ -192,6 +193,34 @@ async fn live_ack_is_signed_in_a_batch() {
     assert_eq!(forged.status(), StatusCode::BAD_REQUEST);
     assert_eq!(recorded().await, 0);
 
+    // #299: a writer with database access copies the first ack's signature onto the
+    // second. The registry now reads the second `signed` (an active key signed it);
+    // the list checks the mathematics and shows it as `bad_signature`.
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('graded_pair_departure_ack', $1, 'graded_pair_departure_ack/v1', $2, $3, \
+                 'Ed25519', $4, $5::timestamptz)",
+    )
+    .bind(second)
+    .bind(Sha256::digest(&payloads[0]).to_vec())
+    .bind(&enrolled.key_fingerprint)
+    .bind(key.sign(&payloads[0]).to_bytes().to_vec())
+    .bind(&prepared.signed_at)
+    .execute(&pool)
+    .await
+    .expect("a copied signature row");
+    let listed = unsigned(&pool).await.expect("unsigned acks");
+    let status_of = |id: i64| {
+        listed
+            .iter()
+            .find(|ack| ack.ack_id == id)
+            .map(|ack| ack.signature_status)
+    };
+    assert_eq!(status_of(second), Some(SignatureStatus::BadSignature));
+    assert_eq!(status_of(ack_id), Some(SignatureStatus::Unsigned));
+
     let done = submit(&pool, &request(good(1)), reviewer_uuid)
         .await
         .expect("signed");
@@ -200,7 +229,8 @@ async fn live_ack_is_signed_in_a_batch() {
         .await
         .expect_err("a retried batch is refused");
     assert_eq!(again.status(), StatusCode::CONFLICT);
-    assert_eq!(recorded().await, 2);
+    // The batch's two plus the copied row, which stays on file (insert-only).
+    assert_eq!(recorded().await, 3);
     let status: String = sqlx::query_scalar(
         "SELECT signature_status FROM drugref.departure_ack_signature WHERE ack_id = $1",
     )
