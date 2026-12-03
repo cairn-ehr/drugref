@@ -1524,7 +1524,9 @@ Requested by ReportTriage (laboratory-report triage in the Cairn family): for a 
 moves, in which direction and in which **role** (causes / makes more dangerous / monitoring protocol / **interferes
 with the result**, the fourth added by owner ruling, consumer side ReportTriage#36). **Owner ruling 2026-11-27:**
 record label statements with a strength grade and let the consumer filter; curated salience later. Four steps:
-(1) source evaluation ✅ [record](superpowers/specs/2026-11-27-drugref-lab-effects-source-evaluation.md);
+(1) source evaluation ✅ [record](superpowers/specs/2026-11-27-drugref-lab-effects-source-evaluation.md),
+restated 2026-12-03 on the DailyMed-resolved population (#301, `lab_effect_survey --dsn`; the record's §3.1
+addendum: 44,491 labels over 2,311 moieties, test set 67/68, the aspirin miss was the filter);
 (2) the model, read view and coverage view ✅ (`db/089`–`db/092`;
 [design](superpowers/specs/2026-11-27-drugref-lab-effects-design.md),
 [plan](superpowers/plans/2026-11-27-drugref-lab-effects-model.md)): owner ruled 2026-11-27 that statements key to

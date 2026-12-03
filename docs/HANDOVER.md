@@ -13,11 +13,11 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-02): both `signing.rs` files were split, no behaviour change (PROJECT-NOTES § "The service
-`signing.rs` split", § "The native `signing.rs` split"); schema still ends at `db/097`; #298, #331 and #295 done, in
-two PRs (#332, then the native one stacked on it: merge #332 first).** Service: `signing_core.rs` (shared helpers),
-`signing_keys.rs`, `live_signing.rs`, `live_decisions.rs`. Native: the vault is `signing/vault.rs`, a private child
-module (keep it so). **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: add handlers to a routes module.**
+**Last round (2026-12-03): #301, the lab survey restated on the DailyMed-resolved population** (PROJECT-NOTES § "The
+lab survey on the resolved population"; the source evaluation's §3.1 addendum). `lab_effect_survey --dsn` keys each
+label by the lab ingest's recorded subject: 44,491 labels over 2,311 moieties (was 32,998 / 1,931), test set 67/68.
+**Aspirin's "structural miss" was the filter; trimethoprim/INR still misses.** No migration; schema ends at `db/097`.
+**Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: add handlers to a routes module.**
 **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
@@ -43,7 +43,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #301, #299, #324 part 2, #292. Close #311?
+above. **Then:** #299, #324 part 2, #292. **Owner: close #311** (done by PR #323).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -106,7 +106,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #299, #301, #304,
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #299, #304,
 #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive,
 drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open
 from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**.
