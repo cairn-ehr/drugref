@@ -56,8 +56,8 @@ impl AppError {
         self.status
     }
 
-    /// The client-visible message, for tests that assert what a refusal says.
-    #[cfg(test)]
+    /// The client-visible message: what a refusal says, for tests and for logs
+    /// that record why a signature was rejected.
     pub(crate) fn message(&self) -> &str {
         &self.message
     }

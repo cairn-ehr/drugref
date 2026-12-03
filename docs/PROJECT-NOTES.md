@@ -7962,7 +7962,7 @@ The run went on `drugref_lab304` (SPL_LAB run 20, same openFDA export). Without 
 Code map: `tools/lab_effect_survey.py` (`subjects_from_rows`, `load_subjects`, `label_subject`),
 `tests/test_lab_effect_survey.py`.
 
-## The GUI's unsigned-ack list verifies signatures (#299 option 1, 2026-12-03) — `db/098`, suite 4125 → 4134
+## The GUI's unsigned-ack list verifies signatures (#299 option 1, 2026-12-03) — `db/098`, suite 4125 → 4135
 
 The reviewer service's unsigned-ack list read registry policy only (`departure_ack_signature`), so an ack whose
 signature row was copied from another ack, or whose content changed under its signature, read `signed` and left the
@@ -7972,28 +7972,40 @@ registry, the ack is listed with the new status `bad_signature` ("Signature does
 
 - **Why `db/098`:** "verifies" and "unobjected" must hold for the SAME signature. Checked separately, a forged row by
   a trusted key beside a genuine signature by a compromised key would hide the ack. The per-signature "unobjected"
-  rule lived only inside `curated_signature_status`'s FILTER, so `db/098` moved it verbatim into a new view,
+  rule lived only inside `curated_signature_status`'s FILTER (db/048's), so `db/098` moved it verbatim into a new view,
   `assertion_signature_registry` (one row per signature, with its live public key), and rebuilt
   `curated_signature_status` on top of it: same columns, same answers (`test_signature_read_path.py` unchanged and
   green). `tests/test_signature_registry_view.py` checks the per-signature flag against `signing.verdict` over the
   same nine cases as the per-target agreement test.
 - **`bad_signature` is not database vocabulary.** `SignatureStatus::BadSignature` (Rust) and `"bad_signature"` (TS)
   are the service's own verdict; `SignatureStatus::try_from` still refuses it. Its spelling matches the Python
-  audit's verdict.
+  audit's verdict, but the two can name different statuses for one ack: the audit reports the WORST verdict across
+  all its signatures (`graded_pairs.ack_signature_statuses`, e.g. `unknown_key` when one row is unregistered), the
+  GUI always shows `bad_signature` for a registry-`signed` ack that no unobjected signature confirms.
 - **One snapshot:** the signature read and the list read run in one `REPEATABLE READ READ ONLY` transaction, so an ack
   signed between them is not briefly listed as bad. Only `graded_pair_departure_ack/v1` signatures are rebuilt (the
-  only context); an ack signed under another context alone would be listed, the safe direction.
+  only context); an ack signed under another context alone is listed, the safe direction.
+- **Errors are not verdicts (review round):** `ack_signing::rejection` returns `Ok(None)` (verifies),
+  `Ok(Some(reason))` (does not verify, unusable registered key, or an uncheckable context) or `Err` (the payload
+  cannot be rebuilt: a code bug in the frozen field contract, which depends on no row data, so it 500s loudly instead
+  of marking every ack tampered). Every rejection is logged (`tracing::warn!`, with `ack_id`, key fingerprint and
+  reason): a detected copy is an insider's tampering, and the GUI label alone left the server no record.
 - **Not done (option 2):** the rulings' pending-signature list still reads registry policy; rulings are checked by
   `drugref verify --release`. #299 stays open for that call.
-- **Tests:** Python +9 (`test_signature_registry_view.py`; `test_db.py`'s inventory names the view). Rust: domain
-  vocabulary test extended; service unit test `a_recorded_signature_verifies_only_over_the_content_it_signed` (the
-  published vector verifies, an altered rationale does not); the live batch test now copies one ack's signature row
-  onto the other and expects `bad_signature` (it fails with verification disabled: checked). 52 live tests pass on a
-  `drugref_test` copy migrated to `db/098`. The service unit tests moved verbatim to `ack_signing_tests.rs` (a
-  `#[path]` child module, so `lib.rs` stays at 500); `ack_signing.rs` 412 → 387.
+- **Tests:** Python +10 (`test_signature_registry_view.py`: the nine agreement cases, plus one target signed by a
+  compromised AND an active key, which must give one row per signature, flagged `{compromised: false, active:
+  true}`; `test_db.py`'s inventory names the view). Rust: domain vocabulary test pins all four spellings; service
+  unit test `a_recorded_signature_verifies_only_over_the_content_it_signed` (the published vector verifies; an
+  altered rationale, a backdated `signed_at`, another fingerprint, another public key, a short signature and a v2
+  context are each rejected); the live batch test copies one ack's signature row onto the other and expects
+  `bad_signature` (fails with verification disabled: checked), then compromises the signing key (both acks read
+  `signed_by_revoked_key`) and adds a forged row under a second, ACTIVE key: the ack must read `bad_signature`
+  (fails with `AND r.unobjected` dropped from `SIGNED_SQL`: checked). 52 live tests pass on a scratch database
+  migrated to `db/098`. The service unit tests moved verbatim to `ack_signing_tests.rs` (a
+  `#[path]` child module, so `lib.rs` stays at 500); `ack_signing.rs` 412 → 387 (416 after the review round).
 
 Code map: `db/098_signature_registry_per_signature.sql` · `reviewer-service/src/ack_signing.rs` (`SIGNED_SQL`,
-`verifies`, `unsigned`), `ack_signing_tests.rs`, `live_ack_signing.rs` · `reviewer-domain/src/decisions.rs` ·
+`rejection`, `unsigned`), `ack_signing_tests.rs`, `live_ack_signing.rs` · `reviewer-domain/src/decisions.rs` ·
 `reviewer-app/src/lib/types.ts`, `presentation.ts` · `tests/test_signature_registry_view.py`.
 
 ## The standing open-issue ledger
@@ -8434,7 +8446,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4134 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4135 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

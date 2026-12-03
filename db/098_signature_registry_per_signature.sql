@@ -7,11 +7,12 @@
 -- only verifying signature is by a compromised key. So the service needs the rule per
 -- signature, and it must be the SAME rule: this view holds it, and
 -- curated_signature_status is rebuilt on top of it (same columns, same answers), so the
--- rule lives in one place.
+-- rule lives in one place. (db/088's remark that the GUI list "does not yet" verify
+-- is superseded here; db/088 is applied and so stays as written.)
 
 -- One row per recorded signature, with its registered key (NULL when the fingerprint
 -- was never registered) and whether the registry objects to it. The predicate is
--- db/030's FILTER, moved here verbatim.
+-- db/048's FILTER predicate (db/030's rule), unchanged.
 CREATE OR REPLACE VIEW drugref.assertion_signature_registry AS
 SELECT s.signature_id,
        s.target_kind,

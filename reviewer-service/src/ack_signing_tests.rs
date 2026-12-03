@@ -2,12 +2,13 @@
 //! kept apart to hold that module under the ~500-line cap.
 
 use axum::http::StatusCode;
-use chrono::DateTime;
+use chrono::{DateTime, TimeDelta};
+use ed25519_dalek::SigningKey;
 use reviewer_domain::{AckSignature, ReviewSignatureChallenge};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{ack_challenge, paired, verifies, AckPayloadRow, SignedAckRow};
+use super::{ack_challenge, paired, rejection, AckPayloadRow, SignedAckRow};
 use crate::signing_core::decode_hex;
 
 /// `submit` pairs signatures with the challenges it rebuilt itself, so an
@@ -98,8 +99,10 @@ fn an_ack_challenge_reproduces_the_published_vector() {
 }
 
 /// #299: the list checks the mathematics, not just the registry. The published
-/// vector's signature verifies over its ack; the same signature over an ack whose
-/// rationale was altered (or onto which it was copied) does not.
+/// vector's signature verifies over its ack; a recorded signature is rejected, with
+/// a reason, when anything it binds differs: the ack's content (altered, or the
+/// signature copied onto another ack), the instant (backdated under a revocation),
+/// the key it names, the key it is checked against, or its own bytes.
 #[test]
 fn a_recorded_signature_verifies_only_over_the_content_it_signed() {
     let fixture: Value =
@@ -128,7 +131,7 @@ fn a_recorded_signature_verifies_only_over_the_content_it_signed() {
             .expect("instant")
             .to_utc()
     };
-    let signed = |rationale: String| SignedAckRow {
+    let signed = || SignedAckRow {
         payload: AckPayloadRow {
             ack_id: 7,
             rule_grain: field("rule_grain"),
@@ -138,17 +141,42 @@ fn a_recorded_signature_verifies_only_over_the_content_it_signed() {
             subject_moiety: uuid("subject_moiety"),
             partner_moiety: uuid("partner_moiety"),
             episode_ordinal: field("episode_ordinal").parse().expect("ordinal"),
-            rationale,
+            rationale: field("rationale"),
             reviewed_by: field("reviewed_by"),
             reviewed_against: field("reviewed_against"),
             acknowledged_at: instant("acknowledged_at"),
         },
+        payload_context: "graded_pair_departure_ack/v1".into(),
         key_fingerprint: field("signer_key_fingerprint"),
         signed_at: instant("signed_at"),
         signature: decode_hex(&text(&case["signature"])).expect("signature"),
         public_key: decode_hex(&text(&fixture["test_public_key"])).expect("key"),
     };
+    let rejected = |row: SignedAckRow| rejection(row).expect("rebuilt").is_some();
 
-    assert!(verifies(signed(field("rationale"))));
-    assert!(!verifies(signed("an altered rationale".into())));
+    assert_eq!(rejection(signed()).expect("rebuilt"), None);
+    let mut altered = signed();
+    altered.payload.rationale = "an altered rationale".into();
+    assert!(rejected(altered));
+    let mut backdated = signed();
+    backdated.signed_at -= TimeDelta::microseconds(1);
+    assert!(rejected(backdated));
+    let mut renamed = signed();
+    renamed.key_fingerprint = "0".repeat(64);
+    assert!(rejected(renamed));
+    let mut other_key = signed();
+    other_key.public_key = SigningKey::from_bytes(&[7; 32])
+        .verifying_key()
+        .as_bytes()
+        .to_vec();
+    assert!(rejected(other_key));
+    let mut short = signed();
+    short.signature.pop();
+    assert!(rejected(short));
+    // A context this service cannot rebuild is never trusted unchecked; the reason
+    // says so rather than claiming the mathematics failed.
+    let mut future = signed();
+    future.payload_context = "graded_pair_departure_ack/v2".into();
+    let reason = rejection(future).expect("rebuilt").expect("rejected");
+    assert!(reason.contains("graded_pair_departure_ack/v2"), "{reason}");
 }

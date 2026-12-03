@@ -65,17 +65,17 @@ WHERE  s.signature_status <> 'signed' OR s.ack_id <> ALL($1)
 ORDER  BY s.acknowledged_at DESC, s.ack_id";
 
 /// Every unobjected signature on a registry-`signed` ack, with the ack's content.
-/// Only v1 signatures are rebuilt (the only context there is); an ack signed under
-/// another context alone is listed, the safe direction, rather than trusted unchecked.
+/// Objected signatures are never read: one that verifies (a compromised key's) must
+/// not confirm an ack the registry trusts only because of some other row.
 const SIGNED_SQL: &str = "\
 SELECT p.ack_id, p.rule_grain, p.subject_key, p.object_class_uuid, p.relationship,
        p.subject_moiety, p.partner_moiety, p.episode_ordinal, p.rationale,
        p.reviewed_by, p.reviewed_against, p.acknowledged_at,
-       r.key_fingerprint, r.signed_at, r.signature, r.public_key
+       r.payload_context, r.key_fingerprint, r.signed_at, r.signature, r.public_key
 FROM   drugref.departure_ack_signature p
 JOIN   drugref.assertion_signature_registry r
        ON r.target_kind = $1 AND r.target_id = p.ack_id AND r.unobjected
-WHERE  p.signature_status = 'signed' AND r.payload_context = $2";
+WHERE  p.signature_status = 'signed'";
 
 /// One row of `UNSIGNED_SQL`.
 #[derive(FromRow)]
@@ -140,25 +140,45 @@ struct AckPayloadRow {
 struct SignedAckRow {
     #[sqlx(flatten)]
     payload: AckPayloadRow,
+    payload_context: String,
     key_fingerprint: String,
     signed_at: DateTime<Utc>,
     signature: Vec<u8>,
     public_key: Vec<u8>,
 }
 
-/// Whether a recorded signature verifies over its ack's CURRENT content: the
-/// payload is rebuilt exactly as at signing, under the signature's own key and
-/// instant. Any failure to rebuild counts as "does not verify", which lists the ack.
-fn verifies(row: SignedAckRow) -> bool {
-    let signed_at = format_timestamp(row.signed_at);
-    ack_challenge(row.payload, &row.key_fingerprint, &signed_at)
-        .and_then(|challenge| {
-            challenge
-                .canonical_payload()
-                .map_err(|error| AppError::internal(error.0))
-        })
-        .and_then(|payload| verify_detached(&row.public_key, &payload, &encode_hex(&row.signature)))
-        .is_ok()
+/// Why a recorded signature does NOT confirm its ack's CURRENT content, or `None`
+/// when it does. The payload is rebuilt exactly as at signing, under the
+/// signature's own key and instant, and the signature checked against it.
+///
+/// Three outcomes, kept apart so none is mistaken for another:
+/// - `Ok(None)`: it verifies.
+/// - `Ok(Some(reason))`: a verdict on THIS signature (it does not verify, its
+///   registered key is unusable, or it is under a context this service cannot
+///   rebuild). The ack is listed, and the caller logs the reason.
+/// - `Err`: the payload could not be rebuilt at all. That depends only on the
+///   frozen field contract in the code, never on row data, so it is a bug and
+///   fails the request loudly rather than marking every ack as tampered.
+fn rejection(row: SignedAckRow) -> Result<Option<String>, AppError> {
+    if row.payload_context != DEPARTURE_ACK_V1_CONTEXT {
+        return Ok(Some(format!(
+            "signed under {}, a context this service cannot check",
+            row.payload_context
+        )));
+    }
+    let challenge = ack_challenge(
+        row.payload,
+        &row.key_fingerprint,
+        &format_timestamp(row.signed_at),
+    )?;
+    let payload = challenge
+        .canonical_payload()
+        .map_err(|error| AppError::internal(error.0))?;
+    Ok(
+        verify_detached(&row.public_key, &payload, &encode_hex(&row.signature))
+            .err()
+            .map(|error| error.message().to_string()),
+    )
 }
 
 /// Build one ack's challenge: its fields rendered in frozen order, bound to the
@@ -241,17 +261,25 @@ pub async fn unsigned(pool: &PgPool) -> Result<Vec<UnsignedDepartureAck>, AppErr
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .execute(&mut *snapshot)
         .await?;
-    let verified: Vec<i64> = sqlx::query_as::<_, SignedAckRow>(SIGNED_SQL)
+    let mut verified: Vec<i64> = Vec::new();
+    for row in sqlx::query_as::<_, SignedAckRow>(SIGNED_SQL)
         .bind(DEPARTURE_ACK_TARGET_KIND)
-        .bind(DEPARTURE_ACK_V1_CONTEXT)
         .fetch_all(&mut *snapshot)
         .await?
-        .into_iter()
-        .filter_map(|row| {
-            let ack_id = row.payload.ack_id;
-            verifies(row).then_some(ack_id)
-        })
-        .collect();
+    {
+        let (ack_id, key_fingerprint) = (row.payload.ack_id, row.key_fingerprint.clone());
+        match rejection(row)? {
+            None => verified.push(ack_id),
+            // The GUI label is all a reviewer sees; a copied or altered signature is
+            // an insider's tampering (#299), so the server keeps the evidence too.
+            Some(reason) => tracing::warn!(
+                ack_id,
+                %key_fingerprint,
+                %reason,
+                "a recorded departure-ack signature does not confirm the ack"
+            ),
+        }
+    }
     sqlx::query_as::<_, UnsignedRow>(UNSIGNED_SQL)
         .bind(&verified)
         .fetch_all(&mut *snapshot)
@@ -259,7 +287,8 @@ pub async fn unsigned(pool: &PgPool) -> Result<Vec<UnsignedDepartureAck>, AppErr
         .into_iter()
         .map(|row| {
             let mut ack = UnsignedDepartureAck::try_from(row)?;
-            // A registry-`signed` ack is listed only when nothing verified.
+            // A registry-`signed` ack is listed only when none of its unobjected
+            // signatures verified.
             if ack.signature_status == SignatureStatus::Signed {
                 ack.signature_status = SignatureStatus::BadSignature;
             }

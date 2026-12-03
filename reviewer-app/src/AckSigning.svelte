@@ -138,7 +138,7 @@
     {#each acks as ack (ack.ackId)}
       <p class="pending-attribution">#{ack.ackId} · {ack.subjectMoietyName} × {ack.partnerMoietyName} ({ack.subjectName} → {ack.objectClassName}) · {ack.reviewedBy}, {workingRecordDate(ack.acknowledgedAt)}{ack.signatureStatus === "unsigned" ? "" : ` · ${signatureStatusLabel(ack.signatureStatus)}`}</p>
     {:else}
-      <p class="admin-empty">No acknowledgement awaits a signature (registry status; <code>drugref verify</code> checks the signatures themselves).</p>
+      <p class="admin-empty">No acknowledgement awaits a signature (every signed one was verified over its current content).</p>
     {/each}
     {#if acks.length > batch.length}<p class="record-status">Signing the first {batch.length}; prepare again for the rest.</p>{/if}
   {/if}
