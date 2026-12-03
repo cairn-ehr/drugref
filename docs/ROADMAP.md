@@ -1605,7 +1605,7 @@ service `signing.rs` split".
 `reviewer-app/src-tauri/src/signing.rs` (905 lines, the device-side key-custody code) is now `signing.rs` (the Tauri
 commands), `signing/vault.rs` (the Stronghold vault and `sign_locally`) and `signing/tests.rs`. The vault is a private
 child module, so no other module of the app gained access to it. Function bodies moved unchanged; the same 11 tests
-pass. **Left:** CI still does not build this crate (#324 part 2). PROJECT-NOTES § "The native `signing.rs` split".
+pass. **Left:** CI still did not build this crate (#324 part 2, done 2026-12-04, below). PROJECT-NOTES § "The native `signing.rs` split".
 
 ### The GUI's unsigned-ack list verifies signatures (#299 option 1) ✅ DONE (2026-12-03) — `db/098`
 The reviewer service now checks the Ed25519 mathematics of every registry-`signed` departure ack: one with no
@@ -1619,6 +1619,12 @@ The same check for curated rulings (interaction, condition, drug and class lab e
 that no unobjected signature verifies is pending as **Re-sign** and reads "Signature does not verify" in its record
 history, so the signing panel offers a new signature. The histories had to change too: they drive that panel. Closes
 #299. PROJECT-NOTES § "The rulings' pending list and histories verify signatures".
+
+### CI builds the desktop app's Rust crate (#324 part 2) ✅ DONE (2026-12-04) — no migration
+A `reviewer-app` CI job runs fmt, clippy and the 11 tests of `reviewer-app/src-tauri` (the device-side signing
+code), on Tauri's Linux libraries and with no npm build (a debug build never embeds the frontend). The toolchain pin
+is now workflow-level, shared by both Rust jobs. Closes #324. PROJECT-NOTES § "CI builds the desktop app's Rust
+crate".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
