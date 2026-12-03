@@ -10,10 +10,10 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{
-        lock_target, parse_target, predecessor_release, read_target, read_target_connection,
-        resolve_question, reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
+        lock_target, parse_target, predecessor_release, read_target_connection, resolve_question,
+        reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
     },
-    signing::verification::relabel_unverified,
+    signing::verification::{read_snapshot, relabel_unverified},
     AppError,
 };
 
@@ -61,15 +61,16 @@ impl TryFrom<RevisionRow> for ReviewDecisionRevision {
     }
 }
 
-/// Load all curated revision history for one canonical target.
+/// Load all curated revision history for one canonical target, in one snapshot with
+/// its signature check (`read_snapshot`).
 pub async fn load(
     pool: &PgPool,
     query: &ReviewRecordQuery,
 ) -> Result<ReviewDecisionRecord, AppError> {
-    let target = read_target(pool, query).await?;
-    let history = load_history(pool, &target).await?;
-    let record = build_record(query.target_key.clone(), history)?;
-    verified(&mut *pool.acquire().await?, &target, record).await
+    let mut snapshot = read_snapshot(pool).await?;
+    let record = load_in(&mut snapshot, query).await?;
+    snapshot.commit().await?;
+    Ok(record)
 }
 
 /// Load the history inside a caller's transaction, so signing can read its own
@@ -284,33 +285,6 @@ async fn supersede(
         ));
     }
     Ok(())
-}
-
-/// Load history through the pool for a read-only request.
-async fn load_history(pool: &PgPool, target: &ReviewTarget) -> Result<Vec<RevisionRow>, AppError> {
-    match target {
-        ReviewTarget::Interaction {
-            subject_uuid,
-            object_uuid,
-            relationship,
-        } => Ok(sqlx::query_as::<_, RevisionRow>(interaction_history_sql())
-            .bind(subject_uuid)
-            .bind(object_uuid)
-            .bind(relationship)
-            .fetch_all(pool)
-            .await?),
-        ReviewTarget::Condition {
-            subject_uuid,
-            object_uuid,
-        } => Ok(sqlx::query_as::<_, RevisionRow>(condition_history_sql())
-            .bind(subject_uuid)
-            .bind(object_uuid)
-            .fetch_all(pool)
-            .await?),
-        ReviewTarget::LabEffect { .. } | ReviewTarget::ClassLabEffect { .. } => {
-            Err(AppError::bad_request(LAB_EFFECT_ROUTES))
-        }
-    }
 }
 
 /// Load history inside the write transaction before its commit.

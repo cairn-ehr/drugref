@@ -21,7 +21,7 @@ use crate::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
     },
-    signing::verification::relabel_unverified,
+    signing::verification::{read_snapshot, relabel_unverified},
     AppError,
 };
 
@@ -140,10 +140,12 @@ impl TryFrom<RulingRow> for LabEffectRuling {
     }
 }
 
-/// Read the pair's record on a fresh connection.
+/// Read the pair's record in one snapshot with its signature check (`read_snapshot`).
 pub async fn load(pool: &PgPool, target_key: &str) -> Result<LabEffectRecord, AppError> {
-    let mut connection = pool.acquire().await?;
-    load_in(&mut connection, target_key).await
+    let mut snapshot = read_snapshot(pool).await?;
+    let record = load_in(&mut snapshot, target_key).await?;
+    snapshot.commit().await?;
+    Ok(record)
 }
 
 /// Read the pair's record on a caller-owned connection or transaction (so the write

@@ -1,6 +1,7 @@
 /** Native clinical-decision adapter plus isolated browser-preview history. */
 
 import { invoke } from "@tauri-apps/api/core";
+import { pendingReasonFor } from "./presentation";
 import type {
   CreateReviewDecisionInput,
   PendingReviewSignature,
@@ -136,9 +137,9 @@ export function previewPendingSignatures(): PendingReviewSignature[] {
           decision: current.decision,
           reviewedBy: current.reviewedBy,
           reviewedAt: current.reviewedAt,
-          pendingReason:
-            current.signatureStatus === "unsigned" ? "unsigned" : "needs_counter_signature",
-          objectedSignatureCount: current.signatureStatus === "unsigned" ? 0 : 1,
+          pendingReason: pendingReasonFor(current.signatureStatus),
+          objectedSignatureCount:
+            pendingReasonFor(current.signatureStatus) === "needs_counter_signature" ? 1 : 0,
         },
       ];
     },

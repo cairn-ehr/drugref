@@ -1,6 +1,7 @@
 /** Pure presentation transformations shared across reviewer GUI components. */
 
 import type {
+  PendingReviewSignature,
   ReviewKind,
   ReviewQueueItem,
   ReviewQueueSummary,
@@ -49,6 +50,12 @@ export function signatureStatusLabel(status: SignatureStatus): string {
 /** Return whether a current revision still needs an independent attestation. */
 export function signatureNeedsAttestation(status: SignatureStatus): boolean {
   return status !== "signed";
+}
+
+/** The pending reason of a needs-attention revision's status: unsigned and bad
+ * signatures need a fresh signature; registry-objected ones a counter-signature. */
+export function pendingReasonFor(status: SignatureStatus): PendingReviewSignature["pendingReason"] {
+  return status === "unsigned" || status === "bad_signature" ? status : "needs_counter_signature";
 }
 
 /** Derive stable uppercase avatar initials from a reviewer's display name. */

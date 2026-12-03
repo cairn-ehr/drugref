@@ -228,11 +228,12 @@ Historical mathematics is checked by `drugref verify`; PostgreSQL does not perfo
 Ed25519 verification itself.
 
 The review service does not stop at registry policy for what it shows you. It verifies
-every ruling revision and departure acknowledgement the registry reads as signed, in the
-pending lists and in each record's history, and shows one as **Signature does not
-verify** when none of its unobjected signatures verifies over its current content
-(copied from another revision, or altered after signing). Such a revision stays pending
-until someone signs it again.
+every ruling revision and departure acknowledgement the registry reads as signed: in the
+pending lists (a ruling is listed as **Re-sign**) and in each ruling's history (shown as
+**Signature does not verify**). It does so when none of the unobjected signatures
+verifies over the current content, for example one copied from another revision, or a
+revision altered after signing. Such a revision stays pending until someone signs it
+again.
 
 ## Deliberate limits
 

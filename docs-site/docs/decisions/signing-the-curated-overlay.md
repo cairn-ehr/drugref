@@ -1,7 +1,7 @@
 # Signing the curated overlay
 
 **Status:** Active
-**Last reviewed:** 2026-11-26 (departure acknowledgements, #284)
+**Last reviewed:** 2026-12-04 (the reviewer service verifies what it shows, #299)
 **Applies to:** slice 5c.4 and reviewer signing/key trust — `db/030`, `db/047`, `db/048`, `db/088`,
 `db/098`, `signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
 `release_verification.py`, `release_signature.py`, the
@@ -148,9 +148,9 @@ clinical row stays on the consumer read path throughout.
 **`signed` does not mean verified.** Postgres cannot verify an Ed25519 signature, so `signature_status`
 reports registry-level facts only: is a signature present, is its key known, has that key been revoked. The
 mathematics is checked by `drugref verify` (and `drugref audit departures` for acknowledgements) and, for what a
-reviewer is shown, by the reviewer service on every request: its pending lists and its record histories label a
-registry-`signed` revision or acknowledgement **Signature does not verify** when none of its unobjected
-signatures verifies. **No verification result is ever cached in a column** — a stored "verified" flag is a claim
+reviewer is shown, by the reviewer service on every request: its pending lists (rulings and acknowledgements)
+and its ruling histories treat a registry-`signed` revision or acknowledgement as **Signature does not verify**
+when none of its unobjected signatures verifies (a ruling is then listed as **Re-sign**). **No verification result is ever cached in a column** — a stored "verified" flag is a claim
 nothing re-checks, which is the failure mode this whole slice exists to remove.
 
 ## What signing does not fix

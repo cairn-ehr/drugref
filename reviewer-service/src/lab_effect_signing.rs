@@ -1,10 +1,9 @@
 //! Signing lab-effect rulings under `curated_lab_effect/v1` (#294 step 4).
 //!
-//! `signing.rs` dispatches here for everything specific to a lab-effect ruling: the
-//! payload row read from `drugref.curated_lab_effect`, the rendering of that row into
-//! the frozen 22-field list, and the "needs a signature" worklist arm. The payload must
-//! match the Python encoder byte for byte (the published vector in
-//! `tests/fixtures/signing_vectors.json`), or `drugref verify` rejects every signature.
+//! Everything specific to a lab-effect ruling: the payload row read from
+//! `drugref.curated_lab_effect`, its frozen 22-field rendering (for `signing.rs` and
+//! `signing::verification`) and the `signing::pending` arm. It must match the Python
+//! encoder byte for byte (`tests/fixtures/signing_vectors.json`) or `drugref verify` fails.
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{CanonicalField, LabEffectTarget, CURATED_LAB_EFFECT_V1_FIELDS};
@@ -13,10 +12,9 @@ use uuid::Uuid;
 
 use crate::{error::AppError, signing::named_fields, signing_core::format_timestamp};
 
-/// The "needs a signature" arm of the pending queue: live moiety-subject lab-effect
-/// rulings that have a worklist question and no unobjected signature. Columns match the
-/// interaction and condition arms in `signing::pending`; `decision` reads
-/// `verdict · role · direction`. It carries no `UNION ALL` or `ORDER BY` of its own.
+/// The lab-effect arm of `signing::pending` (columns as its other arms; no `UNION ALL`
+/// or `ORDER BY`): every live moiety-subject ruling with a worklist question and its
+/// registry counts, filtered after verifying. `decision` reads `verdict · role · direction`.
 pub(crate) const PENDING_LAB_EFFECT_SQL: &str = "\
     SELECT 'lab_effect'::text, q.gap_key, c.curated_lab_effect_id, m.display_name, \
            a.display_name, c.verdict || ' · ' || c.role || ' · ' || c.direction, \
@@ -430,7 +428,8 @@ pub(crate) mod tests {
             .expect_err("superseded revision");
         assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
 
-        // The withdrawal (db/096) is signed like any other revision.
+        // The withdrawal (db/096) is signed like any other revision; the superseded,
+        // signed revision before it still verifies in the history (#299).
         let query = ReviewSignatureQuery {
             revision_id: withdrawn.rulings[1].revision_id,
             ..query
@@ -440,7 +439,8 @@ pub(crate) mod tests {
         else {
             panic!("a lab-effect signature returns the lab-effect record");
         };
-        assert_eq!(record.rulings[1].signature_status, SignatureStatus::Signed);
+        let statuses: Vec<_> = record.rulings.iter().map(|r| r.signature_status).collect();
+        assert_eq!(statuses, [SignatureStatus::Signed; 2]);
     }
 
     /// A live revision id asked for under ANOTHER pair's target key is refused (409),

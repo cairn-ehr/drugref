@@ -16,6 +16,7 @@ import type {
   LabEffectRuling,
   LabEffectVerdict,
 } from "./labEffectTypes";
+import { pendingReasonFor } from "./presentation";
 import type { CanonicalField, PendingReviewSignature, ReviewSignatureQuery } from "./types";
 
 /** Whether calls may cross the protected native trust boundary. */
@@ -361,8 +362,9 @@ export function previewLabEffectPendingSignatures(): PendingReviewSignature[] {
         decision: `${ruling.verdict} · ${ruling.role} · ${ruling.direction}`,
         reviewedBy: ruling.reviewedBy,
         reviewedAt: ruling.reviewedAt,
-        pendingReason: ruling.signatureStatus === "unsigned" ? "unsigned" : "needs_counter_signature",
-        objectedSignatureCount: ruling.signatureStatus === "unsigned" ? 0 : 1,
+        pendingReason: pendingReasonFor(ruling.signatureStatus),
+        objectedSignatureCount:
+          pendingReasonFor(ruling.signatureStatus) === "needs_counter_signature" ? 1 : 0,
       })),
   );
 }

@@ -107,7 +107,7 @@
       {#if selected.pendingReason === "needs_counter_signature"}
         <p class="counter-sign-notice"><strong>Counter-signature required.</strong> The registry objects to {selected.objectedSignatureCount} existing {selected.objectedSignatureCount === 1 ? "signature" : "signatures"}. Confirm the complete current payload before adding an independent signature.</p>
       {:else if selected.pendingReason === "bad_signature"}
-        <p class="counter-sign-notice"><strong>Signature does not verify.</strong> A recorded signature does not match this revision's current content: it was copied from another revision, or the revision was altered after signing. Confirm the complete current payload before signing it again.</p>
+        <p class="counter-sign-notice"><strong>Signature does not verify.</strong> No recorded signature verifies over this revision's current content (for example, one was copied from another revision, or the revision was altered after signing). Confirm the complete current payload before signing it again.</p>
       {/if}
       {#if revision}
         <ReviewSigning item={selected} {revision} onSigned={signed} />

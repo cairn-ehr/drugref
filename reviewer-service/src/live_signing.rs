@@ -209,21 +209,7 @@ async fn live_detached_signing_round_trip() {
     // #299 option 2: a row by the ACTIVE key over other bytes (copied from another
     // ruling, or the ruling altered under it). The registry now reads `signed`; the
     // pending list and the history check the mathematics and read `bad_signature`.
-    let other_bytes = b"another ruling's payload";
-    sqlx::query(
-        "INSERT INTO drugref.assertion_signature \
-         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
-          algorithm, signature, signed_at) \
-         VALUES ('curated_interaction', $1, 'curated_interaction/v1', $2, $3, 'Ed25519', \
-                 $4, now())",
-    )
-    .bind(revision_id)
-    .bind(Sha256::digest(other_bytes).to_vec())
-    .bind(&enrolled.key_fingerprint)
-    .bind(signing_key.sign(other_bytes).to_bytes().to_vec())
-    .execute(&pool)
-    .await
-    .expect("a forged signature row");
+    forge(&pool, revision_id, &enrolled.key_fingerprint, &signing_key).await;
     let forged = pending(&pool)
         .await
         .expect("pending with a forged row")
@@ -366,6 +352,32 @@ async fn live_detached_signing_round_trip() {
     )
     .await
     .expect("counter-signing key");
+    // db/098's threat: the only verifying signature is by a compromised key, and an
+    // insider adds a row under an ACTIVE key that verifies over nothing. The registry
+    // reads `signed`; only the verification check (`r.unobjected`) keeps it pending.
+    forge(
+        &pool,
+        revision_id,
+        &counter_enrolment.key_fingerprint,
+        &counter_key,
+    )
+    .await;
+    let forged = pending(&pool)
+        .await
+        .expect("pending with a compromised genuine and an active forged signature")
+        .into_iter()
+        .find(|item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id)
+        .expect("a compromised genuine signature does not confirm the ruling");
+    assert_eq!(forged.pending_reason, PendingSignatureReason::BadSignature);
+    // Three rows, one unobjected (the forgery): the two by the compromised key are objected.
+    assert_eq!(forged.objected_signature_count, 2);
+    let history = crate::decisions::load(&pool, &record_query)
+        .await
+        .expect("history with a compromised genuine and an active forged signature");
+    assert_eq!(
+        history.history[0].signature_status,
+        SignatureStatus::BadSignature
+    );
     let counter_query = ReviewSignatureQuery {
         kind: ReviewKind::InteractionRule,
         target_key,
@@ -378,7 +390,7 @@ async fn live_detached_signing_round_trip() {
     let counter_payload = counter_challenge
         .canonical_payload()
         .expect("counter-signing payload");
-    submit(
+    let countersigned = submit(
         &pool,
         &SubmitReviewSignatureRequest {
             query: counter_query,
@@ -390,9 +402,36 @@ async fn live_detached_signing_round_trip() {
     )
     .await
     .expect("verified counter-signature");
+    let reviewer_domain::SignedRevisionRecord::Decision(countersigned) = countersigned else {
+        panic!("an interaction counter-signature returns the decision history");
+    };
+    assert_eq!(
+        countersigned.history[0].signature_status,
+        SignatureStatus::Signed
+    );
     assert!(!pending(&pool)
         .await
         .expect("counter-sign queue resolved")
         .iter()
         .any(|item| item.kind == ReviewKind::InteractionRule && item.revision_id == revision_id));
+}
+
+/// Record a signature row by `key` that verifies over another ruling's bytes, as an
+/// insider copying a signature (or altering the ruling under it) would leave (#299).
+async fn forge(pool: &sqlx::PgPool, revision_id: i64, fingerprint: &str, key: &SigningKey) {
+    let other_bytes = b"another ruling's payload";
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('curated_interaction', $1, 'curated_interaction/v1', $2, $3, 'Ed25519', \
+                 $4, now())",
+    )
+    .bind(revision_id)
+    .bind(Sha256::digest(other_bytes).to_vec())
+    .bind(fingerprint)
+    .bind(key.sign(other_bytes).to_bytes().to_vec())
+    .execute(pool)
+    .await
+    .expect("a forged signature row");
 }

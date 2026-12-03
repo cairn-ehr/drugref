@@ -1,4 +1,4 @@
-//! Unit tests of `ruling_verification` (a child module, so `super::` is that module).
+//! Unit tests of `signing::verification` (a child module, so `super::` is that module).
 //!
 //! #299 option 2: the registry calls a ruling `signed` without checking the
 //! mathematics, so the service does. Each ruling kind's published vector must verify
@@ -170,6 +170,14 @@ fn a_ruling_signature_verifies_only_over_the_content_it_signed() {
         .expect("rebuilt")
         .expect("rejected");
     assert!(reason.contains("curated_interaction/v2"), "{reason}");
+    // Malformed recorded bytes are a verdict on that row, never an error that would
+    // take the whole pending list down.
+    let mut truncated = fresh();
+    truncated.signature.truncate(10);
+    assert!(rejected(&truncated));
+    let mut short_key = fresh();
+    short_key.public_key.clear();
+    assert!(rejected(&short_key));
 
     let condition_case = case("curated_condition/v1");
     let mut ruling = recorded(&condition_case, condition(&condition_case));
@@ -198,9 +206,13 @@ fn only_unconfirmed_signed_statuses_are_relabelled() {
         SignatureStatus::Signed,
         SignatureStatus::Unsigned,
         SignatureStatus::SignedByRevokedKey,
+        SignatureStatus::SignedByUnknownKey,
     ];
-    let [a, b, c, d] = &mut statuses;
-    relabel(vec![(1, a), (2, b), (3, c), (4, d)], &HashSet::from([1, 3]));
+    let [a, b, c, d, e] = &mut statuses;
+    relabel(
+        vec![(1, a), (2, b), (3, c), (4, d), (5, e)],
+        &HashSet::from([1, 3]),
+    );
     assert_eq!(
         statuses,
         [
@@ -208,6 +220,7 @@ fn only_unconfirmed_signed_statuses_are_relabelled() {
             SignatureStatus::BadSignature,
             SignatureStatus::Unsigned,
             SignatureStatus::SignedByRevokedKey,
+            SignatureStatus::SignedByUnknownKey,
         ]
     );
 }

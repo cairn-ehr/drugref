@@ -154,11 +154,12 @@ pub enum PendingSignatureReason {
     /// Recorded signatures exist but every one is objected to by the registry.
     NeedsCounterSignature,
     /// The registry reads `signed`, but no unobjected signature verifies over the
-    /// revision's current content (copied or altered, #299).
+    /// revision's current content (copied or altered, #299), or one is under a context
+    /// the service cannot check.
     BadSignature,
 }
 
-/// One live curated revision awaiting an unobjected detached signature.
+/// One live curated revision awaiting a verifying, unobjected detached signature.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingReviewSignature {

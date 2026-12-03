@@ -1,6 +1,6 @@
 //! Detached signatures over curated rulings: the challenge (the exact payload to
 //! sign) and the submit that verifies and records a signature. Children: `pending`
-//! (the unsigned queue) and `verification` (whether a recorded signature verifies).
+//! (the needs-a-signature queue) and `verification` (whether a recorded signature verifies).
 //!
 //! Key enrolment is in `signing_keys.rs`; the verify-and-insert helpers shared with
 //! ack signing are in `signing_core.rs`; the live test is in `live_signing.rs` (#298).

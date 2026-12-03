@@ -1,6 +1,6 @@
 //! The "needs a signature" list (`GET /v1/review-signatures/pending`): every live GUI
-//! ruling no verifying, registry-unobjected signature confirms. Moved verbatim out of
-//! `signing.rs` (~500-line cap) when #299 option 2 made it verify signatures.
+//! ruling no verifying, registry-unobjected signature confirms. Moved out of
+//! `signing.rs` (~500-line cap) and reworked when #299 option 2 made it verify signatures.
 
 use std::collections::HashSet;
 
@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgPool};
 use super::verification;
 use crate::{class_lab_effect_signing, error::AppError, lab_effect_signing};
 
-/// One unsigned live curated revision projected for the resume queue.
+/// One live curated revision with its registry counts, before the verification filter.
 #[derive(FromRow)]
 struct PendingSignatureRow {
     kind: String,
@@ -62,12 +62,12 @@ impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
 }
 
 /// The signature target kind (and ruling table) behind a pending row's review kind.
-fn ruling_target_kind(kind: &str) -> &'static str {
+fn ruling_target_kind(kind: ReviewKind) -> &'static str {
     match kind {
-        "interaction_rule" => "curated_interaction",
-        "condition_contradiction" => "curated_condition",
+        ReviewKind::InteractionRule => "curated_interaction",
+        ReviewKind::ConditionContradiction => "curated_condition",
         // Drug and class lab-effect rulings share one table.
-        _ => "curated_lab_effect",
+        ReviewKind::LabEffect | ReviewKind::ClassLabEffect => "curated_lab_effect",
     }
 }
 
@@ -77,10 +77,7 @@ fn ruling_target_kind(kind: &str) -> &'static str {
 /// (`bad_signature`). One snapshot, so a ruling signed between the reads is not briefly
 /// listed as bad.
 pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppError> {
-    let mut snapshot = pool.begin().await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        .execute(&mut *snapshot)
-        .await?;
+    let mut snapshot = verification::read_snapshot(pool).await?;
     // Every live revision with its registry counts; the filter follows the check.
     let rows = sqlx::query_as::<_, PendingSignatureRow>(&format!(
         "SELECT 'interaction_rule'::text AS kind, q.gap_key AS target_key, \
@@ -115,26 +112,31 @@ pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppEr
     ))
     .fetch_all(&mut *snapshot)
     .await?;
+    // Parsed first, so an unknown kind fails loudly instead of being filtered away.
+    let items =
+        (rows.into_iter().map(PendingReviewSignature::try_from)).collect::<Result<Vec<_>, _>>()?;
+    // A `bad_signature` reason is a registry-`signed` row: the ones to verify.
+    let registry_signed =
+        |item: &PendingReviewSignature| item.pending_reason == PendingSignatureReason::BadSignature;
     let mut verified = HashSet::new();
     for target_kind in [
         "curated_interaction",
         "curated_condition",
         "curated_lab_effect",
     ] {
-        let signed: Vec<i64> = rows
-            .iter()
-            .filter(|row| row.unobjected_count > 0 && ruling_target_kind(&row.kind) == target_kind)
-            .map(|row| row.revision_id)
+        let signed: Vec<i64> = (items.iter())
+            .filter(|item| registry_signed(item) && ruling_target_kind(item.kind) == target_kind)
+            .map(|item| item.revision_id)
             .collect();
         for revision_id in verification::confirmed(&mut snapshot, target_kind, &signed).await? {
             verified.insert((target_kind, revision_id));
         }
     }
-    rows.into_iter()
-        .filter(|row| {
-            row.unobjected_count == 0
-                || !verified.contains(&(ruling_target_kind(&row.kind), row.revision_id))
+    snapshot.commit().await?;
+    Ok((items.into_iter())
+        .filter(|item| {
+            !registry_signed(item)
+                || !verified.contains(&(ruling_target_kind(item.kind), item.revision_id))
         })
-        .map(PendingReviewSignature::try_from)
-        .collect()
+        .collect())
 }

@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{CanonicalField, ReviewSignatureChallenge, SignatureStatus};
-use sqlx::{postgres::PgRow, FromRow, PgConnection};
+use sqlx::{postgres::PgRow, FromRow, PgConnection, PgPool, Postgres, Transaction};
 
 use crate::{
     error::AppError,
@@ -26,6 +26,20 @@ use crate::{
     },
     signing_core::{format_timestamp, recorded_rejection},
 };
+
+/// A read-only REPEATABLE READ snapshot for a list or history and the check of its
+/// signatures. Two READ COMMITTED reads could straddle a key revocation: the first sees
+/// `signed`, the second no unobjected row, and a `signed_by_revoked_key` revision would
+/// falsely read `bad_signature`.
+pub(crate) async fn read_snapshot(
+    pool: &PgPool,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut snapshot = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *snapshot)
+        .await?;
+    Ok(snapshot)
+}
 
 /// One recorded, registry-unobjected signature and the ruling row it must cover.
 #[derive(FromRow)]

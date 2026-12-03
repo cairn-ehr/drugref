@@ -7269,10 +7269,10 @@ graded_pair_departure_ack`) or the reviewer GUI (*Departed grades* → *Unsigned
   unless one signature is VALID, reports its worst verdict (`bad_signature`), so `drugref audit departures` names
   it. The GUI's unsigned list still read registry policy: filed
   [#299](https://github.com/cairn-ehr/drugref/issues/299) (acks done 2026-12-03, § "The GUI's unsigned-ack list
-  verifies signatures"; rulings 2026-12-04, § "The rulings' pending list and histories verify signatures"). Service `submit` pairs signatures with its own rebuilt
-  challenges (`paired`: same count, same ack ids, in order) rather than trusting the caller validated. The live
-  batch test moved verbatim to `live_ack_signing.rs` (service `ack_signing.rs` 563 → 418); the TS ack types moved
-  to `lib/ackTypes.ts` (`types.ts` back to 449). `UnsignedDepartureAck.signature_status` is the `SignatureStatus`
+  verifies signatures"; rulings 2026-12-04, § "The rulings' pending list and histories verify signatures").
+  Service `submit` pairs signatures with its own rebuilt challenges (`paired`: same count, same ack ids, in order)
+  rather than trusting the caller validated. The live batch test moved verbatim to `live_ack_signing.rs` (service
+  `ack_signing.rs` 563 → 418); the TS ack types moved to `lib/ackTypes.ts` (`types.ts` back to 449). `UnsignedDepartureAck.signature_status` is the `SignatureStatus`
   enum in Rust and TS (drift fails loudly); the browser preview shows all 13 fields (it lacked `episode_ordinal`).
 - **Tests:** Python +15 (first commit +11, first review +2, second review +2): `tests/test_ack_signing.py` 7
   (incl. CLI sign/verify, tamper → BAD_SIGNATURE, a copy onto a later episode reads `bad_signature` in the
@@ -8018,9 +8018,10 @@ the registry reads `signed` is trusted only when one of its registry-unobjected 
   whether to offer "Prepare signature" from the record's history, which also read registry policy, so a tampered
   ruling would be listed but its panel would say "Signed" and offer nothing. Both now verify: `signing::pending`
   (in one `REPEATABLE READ READ ONLY` snapshot, as the ack list) and the histories (`decisions::load` / `load_in` /
-  `create`, and `lab_effects::ruling_history`, which drug and class records share).
+  `create`, and `lab_effects::ruling_history`, which drug and class records share). The panel offers "Prepare
+  signature" for `unsigned` and `bad_signature`, "Prepare counter-signature" only for registry-objected ones.
 - **New pending reason `bad_signature`** (`PendingSignatureReason::BadSignature`, TS `"bad_signature"`): the list
-  shows **Re-sign** and a notice that a recorded signature does not match the current content.
+  shows **Re-sign** and a notice that no recorded signature verifies over the current content.
   `objected_signature_count` is now `signature_count − unobjected_count` (unchanged for the old two reasons).
   Signing such a ruling is the ordinary challenge/submit: one genuine signature confirms it, and the forged row
   beside it stays (insert-only) but is moot.
@@ -8037,9 +8038,9 @@ the registry reads `signed` is trusted only when one of its registry-unobjected 
   and verifies every registry-`signed` one per request: one query per kind plus one Ed25519 check per signature.
   Rulings are human-made, so this is small; measure if the curated overlay reaches tens of thousands.
 - **Layout (~500-line caps):** `lib.rs` is at 500, so the new code is a child of `signing`: `src/signing/
-  verification.rs` (+ `verification_tests.rs`) and `src/signing/pending.rs` (the pending list, moved verbatim out
-  of `signing.rs`, which went 436 → 382). `lab_effect_signing.rs`'s `PAYLOAD_SELECT` became `PAYLOAD_COLUMNS`
-  (alias `c`) so the check can join it; the file stays at 500.
+  verification.rs` (+ `verification_tests.rs`) and `src/signing/pending.rs` (the pending list, moved out of
+  `signing.rs` and reworked to verify; `signing.rs` went 436 → 381). `lab_effect_signing.rs`'s `PAYLOAD_SELECT`
+  became `PAYLOAD_COLUMNS` (alias `c`) so the check can join it; the file stays at 500.
 - **The lab-effect reader contract (#329) moved with it.** The check reads `curated_lab_effect` (rows by id, any
   verdict on purpose: it asks only whether a signature verifies), so its join is spelled out per kind rather than
   built from `target_kind`, which the pin could not see; `signing/verification.rs: 1` is listed. `PAYLOAD_SELECT`
@@ -8057,6 +8058,20 @@ the registry reads `signed` is trusted only when one of its registry-unobjected 
   Both live tests fail before the change, and fail at the history assertions with `relabel` made a no-op (checked).
   53 live tests pass on a scratch database migrated to `db/098`. Python suite unchanged in size (the contract's
   self-test swapped one assertion).
+- **Review round (PR #336).** Every history read now runs in ONE `REPEATABLE READ, READ ONLY` snapshot with its
+  check (`verification::read_snapshot`, shared by `pending`, `decisions::load`, `lab_effects::load` and
+  `load_class`): two READ COMMITTED reads could straddle a key revocation and show a `signed_by_revoked_key`
+  revision as `bad_signature`. `decisions::load` now goes through `load_in` (the pool-only `load_history` and
+  `read_target` were deleted). `pending` parses every row before filtering, and `ruling_target_kind` matches
+  `ReviewKind` exhaustively (no catch-all arm). The GUI no longer asserts the cause ("copied or altered" became an
+  example: an uncheckable context or a bad registered key also reads `bad_signature`); the preview maps
+  `bad_signature` to Re-sign (`presentation.pendingReasonFor`). Tests (no new test functions):
+  `live_detached_signing_round_trip` now covers db/098's threat for rulings, a genuine signature by a COMPROMISED
+  key plus a forged row by an ACTIVE key (`BadSignature`, `objected_signature_count` 2, then `Signed` after the
+  counter-signature; fails with `AND r.unobjected` dropped: checked); `live_decision_revision_round_trip` signs its
+  condition ruling (the condition SQL arm and kind mapping had no live run); the lab-effect round trip pins that a
+  superseded signed revision still reads `Signed`; the unit tests add truncated signature bytes, an empty public key
+  and `SignedByUnknownKey`.
 
 Code map: `reviewer-service/src/signing/verification.rs`, `verification_tests.rs`, `signing/pending.rs` ·
 `signing.rs` (`INTERACTION_PAYLOAD_COLUMNS`, `CONDITION_PAYLOAD_COLUMNS`, the two renderers) · `signing_core.rs`

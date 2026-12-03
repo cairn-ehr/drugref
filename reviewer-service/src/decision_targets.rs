@@ -1,7 +1,7 @@
 //! Canonical target parsing, locking, question resolution, and release provenance.
 
 use reviewer_domain::{ClassLabEffectTarget, LabEffectTarget, ReviewKind, ReviewRecordQuery};
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppError;
@@ -36,15 +36,6 @@ pub(super) enum ReviewTarget {
         class_uuid: Uuid,
         analyte_code: String,
     },
-}
-
-/// Resolve and validate a target for a read-only history request.
-pub(super) async fn read_target(
-    pool: &PgPool,
-    query: &ReviewRecordQuery,
-) -> Result<ReviewTarget, AppError> {
-    let mut connection = pool.acquire().await?;
-    read_target_connection(&mut connection, query).await
 }
 
 /// Resolve a target on a caller-owned connection or locked transaction.

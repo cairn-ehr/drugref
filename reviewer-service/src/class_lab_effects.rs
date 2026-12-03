@@ -29,6 +29,7 @@ use crate::{
     },
     lab_effect_rows::RulingSubject,
     lab_effects::{label_release_of, ruling_history},
+    signing::verification::read_snapshot,
     AppError, AppState,
 };
 
@@ -132,10 +133,7 @@ pub(crate) async fn load_class(
     pool: &PgPool,
     target: &ClassLabEffectTarget,
 ) -> Result<ClassLabEffectRecord, AppError> {
-    let mut snapshot = pool.begin().await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .execute(&mut *snapshot)
-        .await?;
+    let mut snapshot = read_snapshot(pool).await?;
     let record = load_class_in(&mut snapshot, target).await?;
     snapshot.commit().await?;
     Ok(record)
