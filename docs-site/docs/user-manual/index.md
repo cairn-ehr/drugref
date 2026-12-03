@@ -193,10 +193,11 @@ WebView.
 
 ## Pending signatures and key replacement
 
-Current revisions without a registry-unobjected signature appear under **Pending
-signatures**, including after a queue refresh or application restart. The same complete
-confirmation is required whether this is the first signature or an independent
-counter-signature.
+Current revisions without a registry-unobjected signature that verifies appear under
+**Pending signatures**, including after a queue refresh or application restart. The same
+complete confirmation is required whether this is the first signature, an independent
+counter-signature, or a new signature on a revision listed as **Re-sign** (its recorded
+signature does not match its current content).
 
 If the local vault passphrase is lost, use **Replace key**. The service first records a
 time-scoped rotation and withdraws that enrolment; only after it commits does the native
@@ -226,10 +227,13 @@ signature is objected; one independent unobjected signature still restores **Sig
 Historical mathematics is checked by `drugref verify`; PostgreSQL does not perform
 Ed25519 verification itself.
 
-One list is not registry policy alone: the departure acknowledgements awaiting a
-signature. The review service verifies every acknowledgement the registry reads as
-signed. It lists one as **Signature does not verify** when none of its unobjected
-signatures verifies over its current content (copied or altered).
+The review service does not stop at registry policy for what it shows you. It verifies
+every ruling revision and departure acknowledgement the registry reads as signed: in the
+pending lists (a ruling is listed as **Re-sign**) and in each ruling's history (shown as
+**Signature does not verify**). It does so when none of the unobjected signatures
+verifies over the current content, for example one copied from another revision, or a
+revision altered after signing. Such a revision stays pending until someone signs it
+again.
 
 ## Deliberate limits
 

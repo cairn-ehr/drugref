@@ -153,9 +153,13 @@ pub enum PendingSignatureReason {
     Unsigned,
     /// Recorded signatures exist but every one is objected to by the registry.
     NeedsCounterSignature,
+    /// The registry reads `signed`, but no unobjected signature verifies over the
+    /// revision's current content (copied or altered, #299), or one is under a context
+    /// the service cannot check.
+    BadSignature,
 }
 
-/// One live curated revision awaiting an unobjected detached signature.
+/// One live curated revision awaiting a verifying, unobjected detached signature.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingReviewSignature {
@@ -175,7 +179,8 @@ pub struct PendingReviewSignature {
     pub reviewed_by: String,
     /// RFC 3339 recording timestamp.
     pub reviewed_at: String,
-    /// Whether this is first sign-off or counter-signing after registry objection.
+    /// First sign-off, counter-signing after registry objection, or re-signing a
+    /// revision whose recorded signature does not verify.
     pub pending_reason: PendingSignatureReason,
     /// Existing signature rows currently objected to by the registry.
     pub objected_signature_count: i64,

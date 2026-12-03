@@ -1,5 +1,6 @@
 //! The signing helpers both submit paths share: ruling signing (`signing.rs`) and
-//! batch acknowledgement signing (`ack_signing.rs`). Timestamp and hex spelling, the
+//! batch acknowledgement signing (`ack_signing.rs`), plus the check of a recorded
+//! signature both of their lists run (#299). Timestamp and hex spelling, the
 //! freshness window, the Ed25519 check, the enrolment lookup and the signature insert
 //! live here so the two paths cannot drift apart; `signing_keys.rs` uses the hex
 //! helpers and the two constants too. Moved out of `signing.rs` (~500-line cap, #298).
@@ -84,6 +85,24 @@ pub(crate) fn ensure_fresh(signed_at: DateTime<Utc>, what: &str) -> Result<(), A
         )));
     }
     Ok(())
+}
+
+/// Check an already-RECORDED signature against the challenge rebuilt for it (#299):
+/// `Ok(None)` when it verifies, `Ok(Some(reason))` when it does not (or its registered
+/// key is unusable), `Err` only when the challenge breaks the frozen field contract.
+pub(crate) fn recorded_rejection(
+    challenge: &ReviewSignatureChallenge,
+    signature: &[u8],
+    public_key: &[u8],
+) -> Result<Option<String>, AppError> {
+    let payload = challenge
+        .canonical_payload()
+        .map_err(|error| AppError::internal(error.0))?;
+    Ok(
+        verify_detached(public_key, &payload, &encode_hex(signature))
+            .err()
+            .map(|error| error.message().to_string()),
+    )
 }
 
 /// Verify one detached Ed25519 signature over `payload` against a registered public

@@ -330,8 +330,9 @@ export interface PendingReviewSignature extends ReviewRecordQuery {
   reviewedBy: string;
   /** RFC 3339 recording timestamp. */
   reviewedAt: string;
-  /** Whether this is first sign-off or counter-signing after registry objection. */
-  pendingReason: "unsigned" | "needs_counter_signature";
+  /** First sign-off, counter-signing after registry objection, or re-signing a
+   * revision whose recorded signature does not verify (copied or altered, #299). */
+  pendingReason: "unsigned" | "needs_counter_signature" | "bad_signature";
   /** Existing signature rows currently objected to by the registry. */
   objectedSignatureCount: number;
 }

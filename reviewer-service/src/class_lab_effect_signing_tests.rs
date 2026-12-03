@@ -6,8 +6,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectTarget, CoMedication, CreateClassLabEffectRulingRequest,
     EnrolSigningKeyRequest, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
-    PendingReviewSignature, ReviewKind, ReviewSignatureQuery, SignatureStatus,
-    SignedRevisionRecord, SubmitReviewSignatureRequest,
+    PendingReviewSignature, PendingSignatureReason, ReviewKind, ReviewSignatureQuery,
+    SignatureStatus, SignedRevisionRecord, SubmitReviewSignatureRequest,
 };
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -179,6 +179,58 @@ async fn live_class_ruling_is_pending_and_signs_round_trip() {
         .expect_err("superseded revision");
     assert_eq!(refused.status(), StatusCode::CONFLICT);
     assert_eq!(refused.message(), NOT_CURRENT);
+}
+
+/// #299 option 2: a signature row by an ACTIVE key over other bytes (copied from
+/// another ruling, or the ruling altered under it) makes the registry read `signed`.
+/// The pending list and the class record check the mathematics: both read
+/// `bad_signature` until a genuine signature is added, which then confirms it.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_ruling_with_a_forged_signature_reads_bad_signature() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let record = create_class(&pool, &holds(&pool, seed.class_uuid).await, "Signer")
+        .await
+        .expect("holds");
+    let revision_id = live(&record).revision_id;
+    let (_, key, key_fingerprint) = enrolled_reviewer(&pool).await;
+    let other_bytes = b"another ruling's payload";
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('curated_lab_effect', $1, 'curated_lab_effect/v1', $2, $3, 'Ed25519', \
+                 $4, now())",
+    )
+    .bind(revision_id)
+    .bind(Sha256::digest(other_bytes).to_vec())
+    .bind(&key_fingerprint)
+    .bind(key.sign(other_bytes).to_bytes().to_vec())
+    .execute(&pool)
+    .await
+    .expect("a forged signature row");
+
+    let item = pending_item(&pool, revision_id)
+        .await
+        .expect("still pending");
+    assert_eq!(item.pending_reason, PendingSignatureReason::BadSignature);
+    assert_eq!(item.objected_signature_count, 0);
+    let target = ClassLabEffectTarget {
+        class_uuid: seed.class_uuid,
+        analyte_code: "potassium".into(),
+    };
+    let loaded = crate::class_lab_effects::load_class(&pool, &target)
+        .await
+        .expect("class record");
+    assert_eq!(
+        live(&loaded).signature_status,
+        SignatureStatus::BadSignature
+    );
+
+    let signed = sign(&pool, &item.target_key, revision_id).await;
+    assert_eq!(live(&signed).signature_status, SignatureStatus::Signed);
+    assert!(pending_item(&pool, revision_id).await.is_none());
 }
 
 /// A withdrawal on a class that has since lost every member is pending as

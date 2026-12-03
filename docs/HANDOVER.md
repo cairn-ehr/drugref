@@ -13,11 +13,11 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-03): #299 option 1, the GUI's unsigned-ack list verifies signatures** (PROJECT-NOTES § "The
-GUI's unsigned-ack list verifies signatures"). A registry-`signed` ack with no signature that both verifies and is
-unobjected is listed as `bad_signature`. **Schema ends at `db/098`** (`assertion_signature_registry`, the per-signature
-"unobjected" rule; `curated_signature_status` now aggregates it). #299 stays open for the rulings' list (option 2).
-**Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: add handlers to a routes module.**
+**Last round (2026-12-04): #299 option 2, the rulings' pending list and histories verify signatures** (PROJECT-NOTES
+§ "The rulings' pending list and histories verify signatures"; option 1, acks, was 2026-12-03). A registry-`signed`
+ruling that no unobjected signature verifies is pending as **Re-sign** and reads `bad_signature` in its history. No
+migration: **schema ends at `db/098`**. Closes #299. **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines:
+new service code goes in a child module (`src/signing/` holds `pending.rs` and `verification.rs`).**
 **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
@@ -43,7 +43,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
-above. **Then:** #324 part 2, #299 option 2 (the rulings' pending list), #292. **Owner: close #311** (done by PR #323).
+above. **Then:** #324 part 2 (CI builds `reviewer-app/src-tauri`), #292. **Owner: close #311** (done by PR #323).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -106,7 +106,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #299, #304,
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304,
 #307, #308, #311–#315, #318, #320–#322, #324;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive,
 drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open
 from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**.

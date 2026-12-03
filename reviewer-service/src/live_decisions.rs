@@ -1,14 +1,20 @@
 //! Live (`#[ignore]`) tests of the decision write path, moved out of `decisions.rs`
 //! to keep that module under the ~500-line cap (#331).
 
+use ed25519_dalek::{Signer, SigningKey};
 use reviewer_domain::{
-    CreateReviewDecisionRequest, EvidenceGrade, ReviewDecision, ReviewKind, ReviewRecordQuery,
-    Severity,
+    CreateReviewDecisionRequest, EnrolSigningKeyRequest, EvidenceGrade, PendingReviewSignature,
+    ReviewDecision, ReviewDecisionRecord, ReviewKind, ReviewRecordQuery, ReviewSignatureQuery,
+    Severity, SignatureStatus, SubmitReviewSignatureRequest,
 };
-use sqlx::postgres::PgPoolOptions;
+use sha2::{Digest, Sha256};
+use sqlx::{postgres::PgPoolOptions, PgPool};
 use uuid::Uuid;
 
 use crate::decisions::{create, load};
+use crate::signing::{challenge, pending, submit};
+use crate::signing_core::encode_hex;
+use crate::signing_keys::enrol_key;
 
 /// Exercise initial write, correction, history, and stale-form refusal in PostgreSQL.
 #[tokio::test]
@@ -172,7 +178,7 @@ async fn live_decision_revision_round_trip() {
         &pool,
         &CreateReviewDecisionRequest {
             kind: ReviewKind::ConditionContradiction,
-            target_key: condition_target_key,
+            target_key: condition_target_key.clone(),
             decision: ReviewDecision::ContextDependent,
             severity: Some(Severity::Major),
             mechanism: Some("Clinical context changes the balance".into()),
@@ -189,6 +195,83 @@ async fn live_decision_revision_round_trip() {
         condition.history[0].decision,
         ReviewDecision::ContextDependent
     );
+    sign_condition(&pool, condition_target_key, &condition).await;
+}
+
+/// A condition ruling signed through the GUI path verifies (#299): the pending list's
+/// `condition_contradiction` arm and the history both find the signature, through the
+/// condition payload columns. A wrong kind or column would read `bad_signature`.
+async fn sign_condition(pool: &PgPool, target_key: String, record: &ReviewDecisionRecord) {
+    let reviewer_uuid = Uuid::new_v4();
+    sqlx::query("INSERT INTO drugref.reviewer_account (reviewer_uuid, username) VALUES ($1, $2)")
+        .bind(reviewer_uuid)
+        .bind(format!("t{}", reviewer_uuid.simple()))
+        .execute(pool)
+        .await
+        .expect("condition signing reviewer");
+    sqlx::query(
+        "INSERT INTO drugref.reviewer_profile \
+         (reviewer_uuid, full_name, role, active, recorded_by) \
+         VALUES ($1, 'Condition Signer', 'reviewer', true, $1)",
+    )
+    .bind(reviewer_uuid)
+    .execute(pool)
+    .await
+    .expect("condition signing reviewer profile");
+    let seed: [u8; 32] = Sha256::digest(reviewer_uuid.as_bytes()).into();
+    let key = SigningKey::from_bytes(&seed);
+    let enrolled = enrol_key(
+        pool,
+        &EnrolSigningKeyRequest {
+            public_key_hex: encode_hex(key.verifying_key().as_bytes()),
+        },
+        reviewer_uuid,
+        "Condition Signer",
+    )
+    .await
+    .expect("condition signing key");
+    let revision_id = record.current_revision_id.expect("live condition revision");
+    let is_pending = |items: Vec<PendingReviewSignature>| {
+        items.iter().any(|item| {
+            item.kind == ReviewKind::ConditionContradiction && item.revision_id == revision_id
+        })
+    };
+    assert!(is_pending(pending(pool).await.expect("pending")));
+    let query = ReviewSignatureQuery {
+        kind: ReviewKind::ConditionContradiction,
+        target_key: target_key.clone(),
+        revision_id,
+        key_fingerprint: enrolled.key_fingerprint,
+    };
+    let issued = challenge(pool, &query, reviewer_uuid)
+        .await
+        .expect("condition challenge");
+    let payload = issued.canonical_payload().expect("condition payload");
+    submit(
+        pool,
+        &SubmitReviewSignatureRequest {
+            query,
+            signed_at: issued.signed_at,
+            payload_digest: issued.payload_digest,
+            signature_hex: encode_hex(&key.sign(&payload).to_bytes()),
+        },
+        reviewer_uuid,
+    )
+    .await
+    .expect("verified condition signature");
+    assert!(!is_pending(
+        pending(pool).await.expect("pending after signing")
+    ));
+    let history = load(
+        pool,
+        &ReviewRecordQuery {
+            kind: ReviewKind::ConditionContradiction,
+            target_key,
+        },
+    )
+    .await
+    .expect("signed condition history");
+    assert_eq!(history.history[0].signature_status, SignatureStatus::Signed);
 }
 
 /// A GUI ruling is observed at its own COMMIT by db/083's deferred trigger, with no

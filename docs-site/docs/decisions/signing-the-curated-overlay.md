@@ -1,9 +1,9 @@
 # Signing the curated overlay
 
 **Status:** Active
-**Last reviewed:** 2026-11-26 (departure acknowledgements, #284)
+**Last reviewed:** 2026-12-04 (the reviewer service verifies what it shows, #299)
 **Applies to:** slice 5c.4 and reviewer signing/key trust — `db/030`, `db/047`, `db/048`, `db/088`,
-`signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
+`db/098`, `signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
 `release_verification.py`, `release_signature.py`, the
 `drugref keys | sign | verify | publish` commands, and the reviewer app/service
 **Full derivation:** the [slice-5c.4 signing design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-08-09-drugref-slice-5c4-signing-design.md)
@@ -137,16 +137,21 @@ over `signed_by_revoked_key` because it is the more suspicious registry fact. `d
 surface that distinguishes all six mathematical and registry verdicts.
 
 The reviewer work queue uses the underlying registry counts rather than treating that
-coarse label as a cryptographic verdict. A current revision is pending when it has zero
-registry-unobjected signatures. That includes an unsigned first sign-off and a
-counter-sign task after retirement or compromise. One independent unobjected signature
-resolves the task; objected signatures remain immutable, and the clinical row stays on
-the consumer read path throughout.
+coarse label as a cryptographic verdict. A current revision is pending unless one of its
+signatures is both registry-unobjected **and verifies** over the revision's current content.
+That includes an unsigned first sign-off, a counter-sign task after retirement or
+compromise, and a revision whose only unobjected signatures do not verify (copied from
+another revision, or the revision altered after signing). One independent unobjected
+signature that verifies resolves the task; objected signatures remain immutable, and the
+clinical row stays on the consumer read path throughout.
 
 **`signed` does not mean verified.** Postgres cannot verify an Ed25519 signature, so `signature_status`
-reports registry-level facts only: is a signature present, is its key known, has that key been revoked. Only
-`drugref verify` checks the mathematics, and **no verification result is ever cached in a column** — a stored
-"verified" flag is a claim nothing re-checks, which is the failure mode this whole slice exists to remove.
+reports registry-level facts only: is a signature present, is its key known, has that key been revoked. The
+mathematics is checked by `drugref verify` (and `drugref audit departures` for acknowledgements) and, for what a
+reviewer is shown, by the reviewer service on every request: its pending lists (rulings and acknowledgements)
+and its ruling histories treat a registry-`signed` revision or acknowledgement as **Signature does not verify**
+when none of its unobjected signatures verifies (a ruling is then listed as **Re-sign**). **No verification result is ever cached in a column** — a stored "verified" flag is a claim
+nothing re-checks, which is the failure mode this whole slice exists to remove.
 
 ## What signing does not fix
 

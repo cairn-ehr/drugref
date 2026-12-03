@@ -38,7 +38,7 @@ use crate::{
     signing::named_fields,
     signing_core::{
         encode_hex, ensure_active_enrolment, ensure_fresh, format_timestamp, insert_signature,
-        parse_signed_at, verify_detached,
+        parse_signed_at, recorded_rejection, verify_detached,
     },
     AppError, AppState,
 };
@@ -171,14 +171,7 @@ fn rejection(row: SignedAckRow) -> Result<Option<String>, AppError> {
         &row.key_fingerprint,
         &format_timestamp(row.signed_at),
     )?;
-    let payload = challenge
-        .canonical_payload()
-        .map_err(|error| AppError::internal(error.0))?;
-    Ok(
-        verify_detached(&row.public_key, &payload, &encode_hex(&row.signature))
-            .err()
-            .map(|error| error.message().to_string()),
-    )
+    recorded_rejection(&challenge, &row.signature, &row.public_key)
 }
 
 /// Build one ack's challenge: its fields rendered in frozen order, bound to the

@@ -1,15 +1,15 @@
-//! Detached signatures over curated rulings: the unsigned queue, the challenge (the
-//! exact payload to sign) and the submit that verifies and records a signature.
+//! Detached signatures over curated rulings: the challenge (the exact payload to
+//! sign) and the submit that verifies and records a signature. Children: `pending`
+//! (the needs-a-signature queue) and `verification` (whether a recorded signature verifies).
 //!
 //! Key enrolment is in `signing_keys.rs`; the verify-and-insert helpers shared with
 //! ack signing are in `signing_core.rs`; the live test is in `live_signing.rs` (#298).
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{
-    CanonicalField, ClassLabEffectTarget, LabEffectTarget, PendingReviewSignature,
-    PendingSignatureReason, ReviewKind, ReviewRecordQuery, ReviewSignatureChallenge,
-    ReviewSignatureQuery, SignedRevisionRecord, SubmitReviewSignatureRequest,
-    CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
+    CanonicalField, ClassLabEffectTarget, LabEffectTarget, ReviewKind, ReviewRecordQuery,
+    ReviewSignatureChallenge, ReviewSignatureQuery, SignedRevisionRecord,
+    SubmitReviewSignatureRequest, CURATED_CONDITION_V1_FIELDS, CURATED_INTERACTION_V1_FIELDS,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -27,123 +27,54 @@ use crate::{
     },
 };
 
+mod pending;
+pub(crate) mod verification;
+
+pub use pending::pending;
+
+/// The signed columns of `curated_interaction` (alias `c`), in `InteractionPayloadRow` order.
+pub(crate) const INTERACTION_PAYLOAD_COLUMNS: &str = "c.subject_moiety_uuid, \
+    c.object_class_uuid, c.relationship, c.applies, c.severity, c.mechanism, c.management, \
+    c.evidence_grade, c.question_uuid, c.source, c.reviewed_by, c.reviewed_against, c.reviewed_at";
+
+/// The signed columns of `curated_condition` (alias `c`), in `ConditionPayloadRow` order.
+pub(crate) const CONDITION_PAYLOAD_COLUMNS: &str = "c.subject_moiety_uuid, \
+    c.object_condition_uuid, c.ruling, c.severity, c.mechanism, c.management, \
+    c.evidence_grade, c.question_uuid, c.source, c.reviewed_by, c.reviewed_against, c.reviewed_at";
+
 /// Typed interaction row values required by the frozen version-one payload.
 #[derive(FromRow)]
-struct InteractionPayloadRow {
-    subject_moiety_uuid: Uuid,
-    object_class_uuid: Uuid,
-    relationship: String,
-    applies: bool,
-    severity: Option<String>,
-    mechanism: Option<String>,
-    management: Option<String>,
-    evidence_grade: Option<String>,
-    question_uuid: Option<Uuid>,
-    source: String,
-    reviewed_by: String,
-    reviewed_against: String,
-    reviewed_at: DateTime<Utc>,
+pub(crate) struct InteractionPayloadRow {
+    pub subject_moiety_uuid: Uuid,
+    pub object_class_uuid: Uuid,
+    pub relationship: String,
+    pub applies: bool,
+    pub severity: Option<String>,
+    pub mechanism: Option<String>,
+    pub management: Option<String>,
+    pub evidence_grade: Option<String>,
+    pub question_uuid: Option<Uuid>,
+    pub source: String,
+    pub reviewed_by: String,
+    pub reviewed_against: String,
+    pub reviewed_at: DateTime<Utc>,
 }
 
 /// Typed condition row values required by the frozen version-one payload.
 #[derive(FromRow)]
-struct ConditionPayloadRow {
-    subject_moiety_uuid: Uuid,
-    object_condition_uuid: Uuid,
-    ruling: String,
-    severity: Option<String>,
-    mechanism: Option<String>,
-    management: Option<String>,
-    evidence_grade: Option<String>,
-    question_uuid: Option<Uuid>,
-    source: String,
-    reviewed_by: String,
-    reviewed_against: String,
-    reviewed_at: DateTime<Utc>,
-}
-
-/// One unsigned live curated revision projected for the resume queue.
-#[derive(FromRow)]
-struct PendingSignatureRow {
-    kind: String,
-    target_key: String,
-    revision_id: i64,
-    subject_name: String,
-    object_name: String,
-    decision: String,
-    reviewed_by: String,
-    reviewed_at: DateTime<Utc>,
-    signature_count: i64,
-}
-
-impl TryFrom<PendingSignatureRow> for PendingReviewSignature {
-    type Error = AppError;
-
-    /// Parse the database union's closed review-kind vocabulary.
-    fn try_from(row: PendingSignatureRow) -> Result<Self, Self::Error> {
-        let kind = match row.kind.as_str() {
-            "interaction_rule" => ReviewKind::InteractionRule,
-            "condition_contradiction" => ReviewKind::ConditionContradiction,
-            "lab_effect" => ReviewKind::LabEffect,
-            "class_lab_effect" => ReviewKind::ClassLabEffect,
-            value => return Err(AppError::internal(format!("unknown pending kind {value}"))),
-        };
-        Ok(Self {
-            kind,
-            target_key: row.target_key,
-            revision_id: row.revision_id,
-            subject_name: row.subject_name,
-            object_name: row.object_name,
-            decision: row.decision,
-            reviewed_by: row.reviewed_by,
-            reviewed_at: row.reviewed_at.to_rfc3339(),
-            pending_reason: if row.signature_count == 0 {
-                PendingSignatureReason::Unsigned
-            } else {
-                PendingSignatureReason::NeedsCounterSignature
-            },
-            objected_signature_count: row.signature_count,
-        })
-    }
-}
-
-/// Return every live GUI revision with no registry-unobjected signature.
-pub async fn pending(pool: &PgPool) -> Result<Vec<PendingReviewSignature>, AppError> {
-    sqlx::query_as::<_, PendingSignatureRow>(&format!(
-        "SELECT 'interaction_rule'::text AS kind, q.gap_key AS target_key, \
-                c.curated_interaction_id AS revision_id, m.display_name AS subject_name, \
-                k.class_name AS object_name, \
-                CASE WHEN c.applies THEN 'applies' ELSE 'does_not_apply' END AS decision, \
-                c.reviewed_by, c.reviewed_at, COALESCE(status.signature_count, 0) AS signature_count \
-         FROM drugref.curated_interaction c \
-         JOIN drugref.open_question q ON q.question_uuid = c.question_uuid \
-         JOIN drugref.substance_moiety m ON m.moiety_uuid = c.subject_moiety_uuid \
-         JOIN drugref.substance_class k ON k.class_uuid = c.object_class_uuid \
-         LEFT JOIN drugref.curated_signature_status status \
-           ON status.target_kind = 'curated_interaction' \
-          AND status.target_id = c.curated_interaction_id \
-         WHERE c.superseded_by IS NULL AND COALESCE(status.unobjected_count, 0) = 0 \
-         UNION ALL \
-         SELECT 'condition_contradiction'::text, q.gap_key, c.curated_condition_id, \
-                m.display_name, d.name, c.ruling, c.reviewed_by, c.reviewed_at, \
-                COALESCE(status.signature_count, 0) \
-         FROM drugref.curated_condition c \
-         JOIN drugref.open_question q ON q.question_uuid = c.question_uuid \
-         JOIN drugref.substance_moiety m ON m.moiety_uuid = c.subject_moiety_uuid \
-         JOIN drugref.condition d ON d.condition_uuid = c.object_condition_uuid \
-         LEFT JOIN drugref.curated_signature_status status \
-           ON status.target_kind = 'curated_condition' \
-          AND status.target_id = c.curated_condition_id \
-         WHERE c.superseded_by IS NULL AND COALESCE(status.unobjected_count, 0) = 0 \
-         UNION ALL {} UNION ALL {} ORDER BY reviewed_at DESC, revision_id DESC",
-        lab_effect_signing::PENDING_LAB_EFFECT_SQL,
-        class_lab_effect_signing::PENDING_CLASS_LAB_EFFECT_SQL
-    ))
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(PendingReviewSignature::try_from)
-    .collect()
+pub(crate) struct ConditionPayloadRow {
+    pub subject_moiety_uuid: Uuid,
+    pub object_condition_uuid: Uuid,
+    pub ruling: String,
+    pub severity: Option<String>,
+    pub mechanism: Option<String>,
+    pub management: Option<String>,
+    pub evidence_grade: Option<String>,
+    pub question_uuid: Option<Uuid>,
+    pub source: String,
+    pub reviewed_by: String,
+    pub reviewed_against: String,
+    pub reviewed_at: DateTime<Utc>,
 }
 
 /// Prepare exact immutable row content and a server-issued attestation instant.
@@ -345,13 +276,11 @@ async fn interaction_fields(
     fingerprint: &str,
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
-    let row = sqlx::query_as::<_, InteractionPayloadRow>(
-        "SELECT subject_moiety_uuid, object_class_uuid, relationship, applies, severity, \
-         mechanism, management, evidence_grade, question_uuid, source, reviewed_by, \
-         reviewed_against, reviewed_at FROM drugref.curated_interaction \
+    let row = sqlx::query_as::<_, InteractionPayloadRow>(&format!(
+        "SELECT {INTERACTION_PAYLOAD_COLUMNS} FROM drugref.curated_interaction c \
          WHERE curated_interaction_id = $1 AND subject_moiety_uuid = $2 \
-           AND object_class_uuid = $3 AND relationship = $4 AND superseded_by IS NULL",
-    )
+           AND object_class_uuid = $3 AND relationship = $4 AND superseded_by IS NULL"
+    ))
     .bind(revision_id)
     .bind(subject_uuid)
     .bind(object_uuid)
@@ -359,24 +288,33 @@ async fn interaction_fields(
     .fetch_optional(connection)
     .await?
     .ok_or_else(|| AppError::conflict("only the current interaction revision may be signed"))?;
+    Ok(interaction_payload_fields(&row, fingerprint, signed_at))
+}
+
+/// Render one interaction row in frozen field order, bound to a signer and instant.
+pub(crate) fn interaction_payload_fields(
+    row: &InteractionPayloadRow,
+    fingerprint: &str,
+    signed_at: &str,
+) -> Vec<CanonicalField> {
     let values = vec![
         Some(row.subject_moiety_uuid.to_string()),
         Some(row.object_class_uuid.to_string()),
-        Some(row.relationship),
+        Some(row.relationship.clone()),
         Some(if row.applies { "true" } else { "false" }.into()),
-        row.severity,
-        row.mechanism,
-        row.management,
-        row.evidence_grade,
+        row.severity.clone(),
+        row.mechanism.clone(),
+        row.management.clone(),
+        row.evidence_grade.clone(),
         row.question_uuid.map(|value| value.to_string()),
-        Some(row.source),
-        Some(row.reviewed_by),
-        Some(row.reviewed_against),
+        Some(row.source.clone()),
+        Some(row.reviewed_by.clone()),
+        Some(row.reviewed_against.clone()),
         Some(format_timestamp(row.reviewed_at)),
         Some(fingerprint.into()),
         Some(signed_at.into()),
     ];
-    Ok(named_fields(&CURATED_INTERACTION_V1_FIELDS, values))
+    named_fields(&CURATED_INTERACTION_V1_FIELDS, values)
 }
 
 /// Read and render one current condition revision in frozen field order.
@@ -388,36 +326,43 @@ async fn condition_fields(
     fingerprint: &str,
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
-    let row = sqlx::query_as::<_, ConditionPayloadRow>(
-        "SELECT subject_moiety_uuid, object_condition_uuid, ruling, severity, mechanism, \
-         management, evidence_grade, question_uuid, source, reviewed_by, reviewed_against, \
-         reviewed_at FROM drugref.curated_condition \
+    let row = sqlx::query_as::<_, ConditionPayloadRow>(&format!(
+        "SELECT {CONDITION_PAYLOAD_COLUMNS} FROM drugref.curated_condition c \
          WHERE curated_condition_id = $1 AND subject_moiety_uuid = $2 \
-           AND object_condition_uuid = $3 AND superseded_by IS NULL",
-    )
+           AND object_condition_uuid = $3 AND superseded_by IS NULL"
+    ))
     .bind(revision_id)
     .bind(subject_uuid)
     .bind(object_uuid)
     .fetch_optional(connection)
     .await?
     .ok_or_else(|| AppError::conflict("only the current condition revision may be signed"))?;
+    Ok(condition_payload_fields(&row, fingerprint, signed_at))
+}
+
+/// Render one condition row in frozen field order, bound to a signer and instant.
+pub(crate) fn condition_payload_fields(
+    row: &ConditionPayloadRow,
+    fingerprint: &str,
+    signed_at: &str,
+) -> Vec<CanonicalField> {
     let values = vec![
         Some(row.subject_moiety_uuid.to_string()),
         Some(row.object_condition_uuid.to_string()),
-        Some(row.ruling),
-        row.severity,
-        row.mechanism,
-        row.management,
-        row.evidence_grade,
+        Some(row.ruling.clone()),
+        row.severity.clone(),
+        row.mechanism.clone(),
+        row.management.clone(),
+        row.evidence_grade.clone(),
         row.question_uuid.map(|value| value.to_string()),
-        Some(row.source),
-        Some(row.reviewed_by),
-        Some(row.reviewed_against),
+        Some(row.source.clone()),
+        Some(row.reviewed_by.clone()),
+        Some(row.reviewed_against.clone()),
         Some(format_timestamp(row.reviewed_at)),
         Some(fingerprint.into()),
         Some(signed_at.into()),
     ];
-    Ok(named_fields(&CURATED_CONDITION_V1_FIELDS, values))
+    named_fields(&CURATED_CONDITION_V1_FIELDS, values)
 }
 
 /// Pair one frozen list with its equally-sized rendered value vector.

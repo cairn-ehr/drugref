@@ -11,7 +11,11 @@
     loadSigningStatus,
     prepareReviewSignature,
   } from "./lib/signing";
-  import { signatureNeedsAttestation, signatureStatusLabel } from "./lib/presentation";
+  import {
+    pendingReasonFor,
+    signatureNeedsAttestation,
+    signatureStatusLabel,
+  } from "./lib/presentation";
   import type {
     CanonicalField,
     DeviceSigningStatus,
@@ -197,9 +201,9 @@
         onclick={() => void prepare()}
       >{preparing
           ? "Preparing…"
-          : current.signatureStatus === "unsigned"
-            ? "Prepare signature"
-            : "Prepare counter-signature"}</button>
+          : pendingReasonFor(current.signatureStatus) === "needs_counter_signature"
+            ? "Prepare counter-signature"
+            : "Prepare signature"}</button>
     {:else if current}
       <span class="signature-verdict">{signatureStatusLabel(current.signatureStatus)}</span>
     {/if}
@@ -207,8 +211,10 @@
   {#if current && current.signatureStatus !== "unsigned" && current.signatureStatus !== "signed"}
     <p class="signature-status-warning" role="status">
       <strong>{signatureStatusLabel(current.signatureStatus)}.</strong>
-      The registry objects to every existing signature. Add an independent signature
-      after reviewing the complete payload.
+      {current.signatureStatus === "bad_signature"
+        ? "No recorded signature verifies over this revision's current content (for example, one copied from another revision, or the revision altered after signing)."
+        : "The registry objects to every existing signature."}
+      Add an independent signature after reviewing the complete payload.
     </p>
   {/if}
   {#if !loading && !activeKey}<p class="record-status">Enrol this device's key under Signing keys before signing this revision.</p>{/if}
