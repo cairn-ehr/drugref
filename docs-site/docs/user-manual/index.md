@@ -226,6 +226,11 @@ signature is objected; one independent unobjected signature still restores **Sig
 Historical mathematics is checked by `drugref verify`; PostgreSQL does not perform
 Ed25519 verification itself.
 
+One list is not registry policy alone: the departure acknowledgements awaiting a
+signature. The review service verifies every acknowledgement the registry reads as
+signed. It lists one as **Signature does not verify** when none of its unobjected
+signatures verifies over its current content (copied or altered).
+
 ## Deliberate limits
 
 The reviewer currently has no offline write/synchronisation mode, private-key export or

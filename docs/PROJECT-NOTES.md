@@ -7267,8 +7267,9 @@ graded_pair_departure_ack`) or the reviewer GUI (*Departed grades* → *Unsigned
   (it never checks the mathematics), and acks are not in a release, so nothing routinely verified them.
   `graded_pairs.ack_signature_statuses` now runs `signatures.verify_target` over every registry-`signed` ack and,
   unless one signature is VALID, reports its worst verdict (`bad_signature`), so `drugref audit departures` names
-  it. The GUI's unsigned list still reads registry policy: filed
-  [#299](https://github.com/cairn-ehr/drugref/issues/299). Service `submit` pairs signatures with its own rebuilt
+  it. The GUI's unsigned list still read registry policy: filed
+  [#299](https://github.com/cairn-ehr/drugref/issues/299) (acks done 2026-12-03, § "The GUI's unsigned-ack list
+  verifies signatures"). Service `submit` pairs signatures with its own rebuilt
   challenges (`paired`: same count, same ack ids, in order) rather than trusting the caller validated. The live
   batch test moved verbatim to `live_ack_signing.rs` (service `ack_signing.rs` 563 → 418); the TS ack types moved
   to `lib/ackTypes.ts` (`types.ts` back to 449). `UnsignedDepartureAck.signature_status` is the `SignatureStatus`
@@ -7513,7 +7514,7 @@ byte-identical to the Python vectors, including a null-heavy vector added throug
 - **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
   evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
   pair's question?
-- **The live tests need `db/097` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
+- **The live tests need `db/098` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
   § "How to run / test" and `reviewer-service/README.md`.
 
 **Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
@@ -7604,7 +7605,7 @@ query took **22.8 ms** with four live class roots, including the 3,626-member "C
 [MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
-- **The live Rust tests need `db/097` now (`db/095` in this round):** a `drugref_test` copy migrated forward
+- **The live Rust tests need `db/098` now (`db/095` in this round):** a `drugref_test` copy migrated forward
   (`reviewer-service/README.md`; this round used `drugref_review_class_scratch`). Never a lab database.
 - **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
   browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
@@ -7961,6 +7962,52 @@ The run went on `drugref_lab304` (SPL_LAB run 20, same openFDA export). Without 
 Code map: `tools/lab_effect_survey.py` (`subjects_from_rows`, `load_subjects`, `label_subject`),
 `tests/test_lab_effect_survey.py`.
 
+## The GUI's unsigned-ack list verifies signatures (#299 option 1, 2026-12-03) — `db/098`, suite 4125 → 4135
+
+The reviewer service's unsigned-ack list read registry policy only (`departure_ack_signature`), so an ack whose
+signature row was copied from another ack, or whose content changed under its signature, read `signed` and left the
+list. **The service now verifies every registry-`signed` ack** (`ack_signing::unsigned`), as `drugref audit
+departures` does: unless one of its signatures both verifies over the ack's current content and is unobjected by the
+registry, the ack is listed with the new status `bad_signature` ("Signature does not verify").
+
+- **Why `db/098`:** "verifies" and "unobjected" must hold for the SAME signature. Checked separately, a forged row by
+  a trusted key beside a genuine signature by a compromised key would hide the ack. The per-signature "unobjected"
+  rule lived only inside `curated_signature_status`'s FILTER (db/048's), so `db/098` moved it verbatim into a new view,
+  `assertion_signature_registry` (one row per signature, with its live public key), and rebuilt
+  `curated_signature_status` on top of it: same columns, same answers (`test_signature_read_path.py` unchanged and
+  green). `tests/test_signature_registry_view.py` checks the per-signature flag against `signing.verdict` over the
+  same nine cases as the per-target agreement test.
+- **`bad_signature` is not database vocabulary.** `SignatureStatus::BadSignature` (Rust) and `"bad_signature"` (TS)
+  are the service's own verdict; `SignatureStatus::try_from` still refuses it. Its spelling matches the Python
+  audit's verdict, but the two can name different statuses for one ack: the audit reports the WORST verdict across
+  all its signatures (`graded_pairs.ack_signature_statuses`, e.g. `unknown_key` when one row is unregistered), the
+  GUI always shows `bad_signature` for a registry-`signed` ack that no unobjected signature confirms.
+- **One snapshot:** the signature read and the list read run in one `REPEATABLE READ READ ONLY` transaction, so an ack
+  signed between them is not briefly listed as bad. Only `graded_pair_departure_ack/v1` signatures are rebuilt (the
+  only context); an ack signed under another context alone is listed, the safe direction.
+- **Errors are not verdicts (review round):** `ack_signing::rejection` returns `Ok(None)` (verifies),
+  `Ok(Some(reason))` (does not verify, unusable registered key, or an uncheckable context) or `Err` (the payload
+  cannot be rebuilt: a code bug in the frozen field contract, which depends on no row data, so it 500s loudly instead
+  of marking every ack tampered). Every rejection is logged (`tracing::warn!`, with `ack_id`, key fingerprint and
+  reason): a detected copy is an insider's tampering, and the GUI label alone left the server no record.
+- **Not done (option 2):** the rulings' pending-signature list still reads registry policy; rulings are checked by
+  `drugref verify --release`. #299 stays open for that call.
+- **Tests:** Python +10 (`test_signature_registry_view.py`: the nine agreement cases, plus one target signed by a
+  compromised AND an active key, which must give one row per signature, flagged `{compromised: false, active:
+  true}`; `test_db.py`'s inventory names the view). Rust: domain vocabulary test pins all four spellings; service
+  unit test `a_recorded_signature_verifies_only_over_the_content_it_signed` (the published vector verifies; an
+  altered rationale, a backdated `signed_at`, another fingerprint, another public key, a short signature and a v2
+  context are each rejected); the live batch test copies one ack's signature row onto the other and expects
+  `bad_signature` (fails with verification disabled: checked), then compromises the signing key (both acks read
+  `signed_by_revoked_key`) and adds a forged row under a second, ACTIVE key: the ack must read `bad_signature`
+  (fails with `AND r.unobjected` dropped from `SIGNED_SQL`: checked). 52 live tests pass on a scratch database
+  migrated to `db/098`. The service unit tests moved verbatim to `ack_signing_tests.rs` (a
+  `#[path]` child module, so `lib.rs` stays at 500); `ack_signing.rs` 412 → 387 (416 after the review round).
+
+Code map: `db/098_signature_registry_per_signature.sql` · `reviewer-service/src/ack_signing.rs` (`SIGNED_SQL`,
+`rejection`, `unsigned`), `ack_signing_tests.rs`, `live_ack_signing.rs` · `reviewer-domain/src/decisions.rs` ·
+`reviewer-app/src/lib/types.ts`, `presentation.ts` · `tests/test_signature_registry_view.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8186,7 +8233,8 @@ test race) and **[#298](https://github.com/cairn-ehr/drugref/issues/298)** (serv
 **[#331](https://github.com/cairn-ehr/drugref/issues/331)**, `reviewer-service/src/decisions.rs` at 650 lines, and
 did it the same day);
 second review **[#299](https://github.com/cairn-ehr/drugref/issues/299)** (the GUI's unsigned lists trust registry
-status, never the mathematics). +15 tests, 3737 → 3752.
+status, never the mathematics; **the ack list verifies since 2026-12-03**, the rulings' list is still open).
++15 tests, 3737 → 3752.
 **Lab effects, source evaluation (2026-11-27)** — [#294](https://github.com/cairn-ehr/drugref/issues/294) step 1
 of 4 (§ "Drug effects on laboratory values"); its review filed
 **[#301](https://github.com/cairn-ehr/drugref/issues/301)** (175,458 labels with no `openfda` block are skipped:
@@ -8398,7 +8446,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4125 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4135 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -8683,7 +8731,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo test)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/097 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/098 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.

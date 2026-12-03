@@ -46,7 +46,7 @@ pub const GRADED_PAIR_DEPARTURE_ACK_V1_FIELDS: [&str; 13] = [
 /// request can ask of the service.
 pub const MAXIMUM_ACK_SIGNATURE_BATCH: usize = 100;
 
-/// One acknowledgement with no signature the registry trusts, named for display.
+/// One acknowledgement with no trusted signature that verifies, named for display.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnsignedDepartureAck {
@@ -72,7 +72,8 @@ pub struct UnsignedDepartureAck {
     pub reviewed_against: String,
     /// RFC 3339 recording timestamp.
     pub acknowledged_at: String,
-    /// `unsigned`, or a registry status naming only objected signatures.
+    /// `unsigned`, a registry status naming only objected signatures, or
+    /// `bad_signature`: registry `signed`, but no unobjected signature verifies.
     pub signature_status: SignatureStatus,
 }
 

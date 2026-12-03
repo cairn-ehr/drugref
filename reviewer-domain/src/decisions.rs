@@ -72,7 +72,8 @@ pub enum EvidenceGrade {
     Theoretical,
 }
 
-/// Registry-level signature status published for one curated revision.
+/// Signature status of one signed row: the registry-level vocabulary the database
+/// publishes, plus one verdict the service computes itself (`BadSignature`).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignatureStatus {
@@ -84,6 +85,11 @@ pub enum SignatureStatus {
     SignedByRevokedKey,
     /// Every signature is objected to and at least one key was never registered.
     SignedByUnknownKey,
+    /// The registry reads `signed`, but no unobjected signature verifies over the
+    /// row's current content (copied or altered, #299), or one is under a context
+    /// the service cannot check. The service computes this for departure acks; it
+    /// is not database vocabulary, so `try_from` refuses it.
+    BadSignature,
 }
 
 impl TryFrom<&str> for SignatureStatus {
@@ -293,14 +299,24 @@ mod tests {
         assert!(partly_graded_retirement.validate().is_err());
     }
 
-    /// Pin all four published signature-status spellings and reject silent widening.
+    /// Pin the four database signature-status spellings and reject silent widening.
     #[test]
     fn signature_status_vocabulary_is_exact() {
-        assert_eq!(
-            SignatureStatus::try_from("signed_by_unknown_key"),
-            Ok(SignatureStatus::SignedByUnknownKey)
-        );
+        for (spelling, status) in [
+            ("unsigned", SignatureStatus::Unsigned),
+            ("signed", SignatureStatus::Signed),
+            ("signed_by_revoked_key", SignatureStatus::SignedByRevokedKey),
+            ("signed_by_unknown_key", SignatureStatus::SignedByUnknownKey),
+        ] {
+            assert_eq!(SignatureStatus::try_from(spelling), Ok(status));
+        }
         assert!(SignatureStatus::try_from("verified").is_err());
+        // The service's own verdict goes on the wire, never comes from the database.
+        assert!(SignatureStatus::try_from("bad_signature").is_err());
+        assert_eq!(
+            serde_json::to_string(&SignatureStatus::BadSignature).expect("json"),
+            "\"bad_signature\""
+        );
     }
 
     /// Keep interaction and condition decision vocabularies disjoint at the boundary.

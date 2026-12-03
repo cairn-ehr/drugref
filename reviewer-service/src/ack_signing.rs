@@ -13,9 +13,11 @@
 //! transaction (any failure records none). Ack rows are insert-only (db/083), so no
 //! row lock is needed: the content a reviewer confirmed cannot change underneath.
 //!
-//! "Needs a signature" is db/088's `departure_ack_signature` view (anything but
-//! `signed`): registry policy. `drugref audit departures` also verifies each `signed`
-//! ack cryptographically; this list does not yet (#299).
+//! "Needs a signature" starts from db/088's `departure_ack_signature` view (anything
+//! but `signed`): registry policy, which Postgres cannot check the mathematics of. So
+//! the list also verifies every registry-`signed` ack (#299), as `drugref audit
+//! departures` does: unless one of its unobjected signatures (db/098) verifies over
+//! the ack's current content, it is listed as `bad_signature` (copied or altered).
 
 use std::collections::HashMap;
 
@@ -41,7 +43,9 @@ use crate::{
     AppError, AppState,
 };
 
-/// Every acknowledgement without a trusted signature, named for display, newest first.
+/// Every acknowledgement without a trusted signature, named for display, newest
+/// first: the registry's unsigned or objected ones, and any registry-`signed` one
+/// not among `$1`, the acks a signature was verified for.
 const UNSIGNED_SQL: &str = "\
 SELECT s.ack_id, s.rule_grain,
        coalesce(sm.display_name, sc.class_name, s.subject_key::text) AS subject_name,
@@ -57,8 +61,21 @@ LEFT   JOIN drugref.substance_class sc
 JOIN   drugref.substance_class oc ON oc.class_uuid = s.object_class_uuid
 JOIN   drugref.substance_moiety m1 ON m1.moiety_uuid = s.subject_moiety
 JOIN   drugref.substance_moiety m2 ON m2.moiety_uuid = s.partner_moiety
-WHERE  s.signature_status <> 'signed'
+WHERE  s.signature_status <> 'signed' OR s.ack_id <> ALL($1)
 ORDER  BY s.acknowledged_at DESC, s.ack_id";
+
+/// Every unobjected signature on a registry-`signed` ack, with the ack's content.
+/// Objected signatures are never read: one that verifies (a compromised key's) must
+/// not confirm an ack the registry trusts only because of some other row.
+const SIGNED_SQL: &str = "\
+SELECT p.ack_id, p.rule_grain, p.subject_key, p.object_class_uuid, p.relationship,
+       p.subject_moiety, p.partner_moiety, p.episode_ordinal, p.rationale,
+       p.reviewed_by, p.reviewed_against, p.acknowledged_at,
+       r.payload_context, r.key_fingerprint, r.signed_at, r.signature, r.public_key
+FROM   drugref.departure_ack_signature p
+JOIN   drugref.assertion_signature_registry r
+       ON r.target_kind = $1 AND r.target_id = p.ack_id AND r.unobjected
+WHERE  p.signature_status = 'signed'";
 
 /// One row of `UNSIGNED_SQL`.
 #[derive(FromRow)]
@@ -116,6 +133,52 @@ struct AckPayloadRow {
     reviewed_by: String,
     reviewed_against: String,
     acknowledged_at: DateTime<Utc>,
+}
+
+/// One row of `SIGNED_SQL`: a recorded signature and the content it must cover.
+#[derive(FromRow)]
+struct SignedAckRow {
+    #[sqlx(flatten)]
+    payload: AckPayloadRow,
+    payload_context: String,
+    key_fingerprint: String,
+    signed_at: DateTime<Utc>,
+    signature: Vec<u8>,
+    public_key: Vec<u8>,
+}
+
+/// Why a recorded signature does NOT confirm its ack's CURRENT content, or `None`
+/// when it does. The payload is rebuilt exactly as at signing, under the
+/// signature's own key and instant, and the signature checked against it.
+///
+/// Three outcomes, kept apart so none is mistaken for another:
+/// - `Ok(None)`: it verifies.
+/// - `Ok(Some(reason))`: a verdict on THIS signature (it does not verify, its
+///   registered key is unusable, or it is under a context this service cannot
+///   rebuild). The ack is listed, and the caller logs the reason.
+/// - `Err`: the payload could not be rebuilt at all. That depends only on the
+///   frozen field contract in the code, never on row data, so it is a bug and
+///   fails the request loudly rather than marking every ack as tampered.
+fn rejection(row: SignedAckRow) -> Result<Option<String>, AppError> {
+    if row.payload_context != DEPARTURE_ACK_V1_CONTEXT {
+        return Ok(Some(format!(
+            "signed under {}, a context this service cannot check",
+            row.payload_context
+        )));
+    }
+    let challenge = ack_challenge(
+        row.payload,
+        &row.key_fingerprint,
+        &format_timestamp(row.signed_at),
+    )?;
+    let payload = challenge
+        .canonical_payload()
+        .map_err(|error| AppError::internal(error.0))?;
+    Ok(
+        verify_detached(&row.public_key, &payload, &encode_hex(&row.signature))
+            .err()
+            .map(|error| error.message().to_string()),
+    )
 }
 
 /// Build one ack's challenge: its fields rendered in frozen order, bound to the
@@ -189,13 +252,48 @@ async fn challenges_at(
     })
 }
 
-/// Every acknowledgement with no signature the registry trusts.
+/// Every acknowledgement with no trusted signature that verifies: the registry's
+/// unsigned or objected ones, plus registry-`signed` ones whose signatures do not
+/// verify, which read `bad_signature`. One snapshot, so an ack signed between the two
+/// reads is not briefly listed as bad.
 pub async fn unsigned(pool: &PgPool) -> Result<Vec<UnsignedDepartureAck>, AppError> {
+    let mut snapshot = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *snapshot)
+        .await?;
+    let mut verified: Vec<i64> = Vec::new();
+    for row in sqlx::query_as::<_, SignedAckRow>(SIGNED_SQL)
+        .bind(DEPARTURE_ACK_TARGET_KIND)
+        .fetch_all(&mut *snapshot)
+        .await?
+    {
+        let (ack_id, key_fingerprint) = (row.payload.ack_id, row.key_fingerprint.clone());
+        match rejection(row)? {
+            None => verified.push(ack_id),
+            // The GUI label is all a reviewer sees; a copied or altered signature is
+            // an insider's tampering (#299), so the server keeps the evidence too.
+            Some(reason) => tracing::warn!(
+                ack_id,
+                %key_fingerprint,
+                %reason,
+                "a recorded departure-ack signature does not confirm the ack"
+            ),
+        }
+    }
     sqlx::query_as::<_, UnsignedRow>(UNSIGNED_SQL)
-        .fetch_all(pool)
+        .bind(&verified)
+        .fetch_all(&mut *snapshot)
         .await?
         .into_iter()
-        .map(UnsignedDepartureAck::try_from)
+        .map(|row| {
+            let mut ack = UnsignedDepartureAck::try_from(row)?;
+            // A registry-`signed` ack is listed only when none of its unobjected
+            // signatures verified.
+            if ack.signature_status == SignatureStatus::Signed {
+                ack.signature_status = SignatureStatus::BadSignature;
+            }
+            Ok(ack)
+        })
         .collect()
 }
 
@@ -314,99 +412,5 @@ pub async fn submit_handler(
 }
 
 #[cfg(test)]
-mod tests {
-    use axum::http::StatusCode;
-    use chrono::DateTime;
-    use reviewer_domain::{AckSignature, ReviewSignatureChallenge};
-    use serde_json::Value;
-    use uuid::Uuid;
-
-    use super::{ack_challenge, paired, AckPayloadRow};
-
-    /// `submit` pairs signatures with the challenges it rebuilt itself, so an
-    /// unvalidated batch cannot record part of itself (a short batch would zip
-    /// short) or land a signature under another ack's id.
-    #[test]
-    fn a_batch_pairs_only_with_the_acks_it_names_in_order() {
-        let challenge = |id| ReviewSignatureChallenge {
-            target_kind: String::new(),
-            target_id: id,
-            payload_context: String::new(),
-            fields: Vec::new(),
-            payload_digest: String::new(),
-            signed_at: String::new(),
-        };
-        let signed = |id| AckSignature {
-            ack_id: id,
-            payload_digest: String::new(),
-            signature_hex: String::new(),
-        };
-        let prepared = [challenge(1), challenge(2)];
-
-        assert_eq!(
-            paired(&prepared, &[signed(1), signed(2)])
-                .expect("matched")
-                .len(),
-            2
-        );
-        for wrong in [vec![signed(1)], vec![signed(2), signed(1)], vec![]] {
-            assert_eq!(
-                paired(&prepared, &wrong).expect_err("refused").status(),
-                StatusCode::BAD_REQUEST
-            );
-        }
-    }
-
-    /// The service renders an ack (uuids, the microsecond UTC timestamp) exactly as
-    /// the Python reference encoder does: the committed vector's bytes, rebuilt here
-    /// from a payload-view row.
-    #[test]
-    fn an_ack_challenge_reproduces_the_published_vector() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/signing_vectors.json"))
-                .expect("signing vectors");
-        let case = fixture["cases"]
-            .as_array()
-            .expect("cases")
-            .iter()
-            .find(|case| case["context"] == "graded_pair_departure_ack/v1")
-            .expect("an ack vector");
-        let field = |name: &str| -> String {
-            case["fields"]
-                .as_array()
-                .expect("fields")
-                .iter()
-                .find(|pair| pair[0] == name)
-                .and_then(|pair| pair[1].as_str())
-                .expect("field")
-                .to_string()
-        };
-        let uuid = |name: &str| Uuid::parse_str(&field(name)).expect("uuid");
-        let row = AckPayloadRow {
-            ack_id: 7,
-            rule_grain: field("rule_grain"),
-            subject_key: uuid("subject_key"),
-            object_class_uuid: uuid("object_class_uuid"),
-            relationship: field("relationship"),
-            subject_moiety: uuid("subject_moiety"),
-            partner_moiety: uuid("partner_moiety"),
-            episode_ordinal: field("episode_ordinal").parse().expect("ordinal"),
-            rationale: field("rationale"),
-            reviewed_by: field("reviewed_by"),
-            reviewed_against: field("reviewed_against"),
-            acknowledged_at: DateTime::parse_from_rfc3339(&field("acknowledged_at"))
-                .expect("instant")
-                .to_utc(),
-        };
-        let challenge = ack_challenge(row, &field("signer_key_fingerprint"), &field("signed_at"))
-            .expect("challenge");
-        assert_eq!(
-            challenge.canonical_payload().expect("payload"),
-            case["payload"].as_str().expect("payload").as_bytes()
-        );
-        assert_eq!(
-            challenge.payload_digest,
-            case["digest"].as_str().expect("digest")
-        );
-    }
-}
+#[path = "ack_signing_tests.rs"]
+mod tests;

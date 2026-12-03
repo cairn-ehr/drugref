@@ -247,6 +247,9 @@ def test_apply_migrations_is_idempotent(conn):
         # db/088 (#284): an ack's signing target (its episode by content, not id) and
         # every ack with its signature status.
         "graded_pair_departure_ack_payload", "departure_ack_signature",
+        # db/098 (#299): the registry's "unobjected" rule per signature, which
+        # curated_signature_status now aggregates and the reviewer service verifies.
+        "assertion_signature_registry",
         # db/058, class profiles
         "curated_property_ruling",
         # Slice 5c.2, db/034 (Task 11B): the class grain's OWN class-DAG walk.

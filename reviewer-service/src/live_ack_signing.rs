@@ -4,8 +4,8 @@
 use axum::http::StatusCode;
 use ed25519_dalek::{Signer, SigningKey};
 use reviewer_domain::{
-    AckSignature, AckSignatureQuery, AcknowledgeDepartureRequest, EnrolSigningKeyRequest,
-    RuleGrain, SignatureStatus, SubmitAckSignaturesRequest,
+    AckSignature, AckSignatureQuery, AcknowledgeDepartureRequest, AdministrativeSigningKeyStatus,
+    EnrolSigningKeyRequest, RuleGrain, SignatureStatus, SubmitAckSignaturesRequest,
 };
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -18,7 +18,9 @@ use crate::signing_keys::enrol_key;
 /// The GUI path end to end (#284): an acknowledged departure is listed unsigned,
 /// a batch of two is prepared and signed with an enrolled key, and the acks then
 /// read `signed`. A batch with one stale digest or one forged signature records
-/// none of its signatures, and a retried batch is refused.
+/// none of its signatures, a signature row copied onto another ack lists that ack
+/// as `bad_signature` (#299), and a retried batch is refused. Last, a compromised
+/// key's valid signature never confirms an ack, even beside a trusted key's row.
 #[tokio::test]
 #[ignore = "requires a migrated Drugref PostgreSQL database"]
 async fn live_ack_is_signed_in_a_batch() {
@@ -192,6 +194,34 @@ async fn live_ack_is_signed_in_a_batch() {
     assert_eq!(forged.status(), StatusCode::BAD_REQUEST);
     assert_eq!(recorded().await, 0);
 
+    // #299: a writer with database access copies the first ack's signature onto the
+    // second. The registry now reads the second `signed` (an active key signed it);
+    // the list checks the mathematics and shows it as `bad_signature`.
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('graded_pair_departure_ack', $1, 'graded_pair_departure_ack/v1', $2, $3, \
+                 'Ed25519', $4, $5::timestamptz)",
+    )
+    .bind(second)
+    .bind(Sha256::digest(&payloads[0]).to_vec())
+    .bind(&enrolled.key_fingerprint)
+    .bind(key.sign(&payloads[0]).to_bytes().to_vec())
+    .bind(&prepared.signed_at)
+    .execute(&pool)
+    .await
+    .expect("a copied signature row");
+    let listed = unsigned(&pool).await.expect("unsigned acks");
+    let status_of = |id: i64| {
+        listed
+            .iter()
+            .find(|ack| ack.ack_id == id)
+            .map(|ack| ack.signature_status)
+    };
+    assert_eq!(status_of(second), Some(SignatureStatus::BadSignature));
+    assert_eq!(status_of(ack_id), Some(SignatureStatus::Unsigned));
+
     let done = submit(&pool, &request(good(1)), reviewer_uuid)
         .await
         .expect("signed");
@@ -200,7 +230,8 @@ async fn live_ack_is_signed_in_a_batch() {
         .await
         .expect_err("a retried batch is refused");
     assert_eq!(again.status(), StatusCode::CONFLICT);
-    assert_eq!(recorded().await, 2);
+    // The batch's two plus the copied row, which stays on file (insert-only).
+    assert_eq!(recorded().await, 3);
     let status: String = sqlx::query_scalar(
         "SELECT signature_status FROM drugref.departure_ack_signature WHERE ack_id = $1",
     )
@@ -214,4 +245,84 @@ async fn live_ack_is_signed_in_a_batch() {
         .expect("unsigned acks")
         .iter()
         .any(|ack| ids.contains(&ack.ack_id)));
+
+    // The threat db/098 exists for. The key that signed both acks is compromised, so
+    // the registry objects to its (still mathematically valid) signatures...
+    let administrator_uuid = Uuid::new_v4();
+    sqlx::query("INSERT INTO drugref.reviewer_account (reviewer_uuid, username) VALUES ($1, $2)")
+        .bind(administrator_uuid)
+        .bind(format!(
+            "{}{}",
+            crate::live_accounts::TEST_ADMIN_PREFIX,
+            administrator_uuid.simple()
+        ))
+        .execute(&pool)
+        .await
+        .expect("test administrator");
+    sqlx::query(
+        "INSERT INTO drugref.reviewer_profile \
+         (reviewer_uuid, full_name, role, active, recorded_by) \
+         VALUES ($1, 'Ack Administrator', 'administrator', true, $1)",
+    )
+    .bind(administrator_uuid)
+    .execute(&pool)
+    .await
+    .expect("test administrator profile");
+    crate::trust::administer(
+        &pool,
+        &enrolled.key_fingerprint,
+        AdministrativeSigningKeyStatus::Compromised,
+        administrator_uuid,
+        "Ack Administrator",
+    )
+    .await
+    .expect("compromised");
+    let listed = unsigned(&pool).await.expect("unsigned acks");
+    let status_of = |id: i64| {
+        listed
+            .iter()
+            .find(|ack| ack.ack_id == id)
+            .map(|ack| ack.signature_status)
+    };
+    assert_eq!(status_of(ack_id), Some(SignatureStatus::SignedByRevokedKey));
+
+    // ...and a writer adds a row under a trusted (active) key that verifies over
+    // nothing here. The registry reads the ack `signed` again; the only signature
+    // that verifies is the compromised one, which must not confirm it.
+    let trusted_seed: [u8; 32] = Sha256::digest(administrator_uuid.as_bytes()).into();
+    let trusted = SigningKey::from_bytes(&trusted_seed);
+    let trusted_fingerprint = enrol_key(
+        &pool,
+        &EnrolSigningKeyRequest {
+            public_key_hex: encode_hex(trusted.verifying_key().as_bytes()),
+        },
+        reviewer_uuid,
+        "Ack Signer",
+    )
+    .await
+    .expect("a second, active key")
+    .key_fingerprint;
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('graded_pair_departure_ack', $1, 'graded_pair_departure_ack/v1', $2, $3, \
+                 'Ed25519', $4, $5::timestamptz)",
+    )
+    .bind(ack_id)
+    .bind(Sha256::digest(&payloads[1]).to_vec())
+    .bind(&trusted_fingerprint)
+    .bind(trusted.sign(&payloads[1]).to_bytes().to_vec())
+    .bind(&prepared.signed_at)
+    .execute(&pool)
+    .await
+    .expect("a forged row under a trusted key");
+    let listed = unsigned(&pool).await.expect("unsigned acks");
+    assert_eq!(
+        listed
+            .iter()
+            .find(|ack| ack.ack_id == ack_id)
+            .map(|ack| ack.signature_status),
+        Some(SignatureStatus::BadSignature)
+    );
 }

@@ -4,7 +4,7 @@
 
 import type { CanonicalField, RuleGrain, SignatureStatus } from "./types";
 
-/** One acknowledgement with no signature the registry trusts (db/088, #284). */
+/** One acknowledgement with no trusted signature that verifies (db/088, #284, #299). */
 export interface UnsignedDepartureAck {
   /** Acknowledgement id, the signature's target. */
   ackId: number;
@@ -28,7 +28,8 @@ export interface UnsignedDepartureAck {
   reviewedAgainst: string;
   /** RFC 3339 recording time. */
   acknowledgedAt: string;
-  /** `unsigned`, or a registry status naming only objected signatures. */
+  /** `unsigned`, a registry status naming only objected signatures, or
+   * `bad_signature`: registry `signed`, but no unobjected signature verifies. */
   signatureStatus: SignatureStatus;
 }
 
