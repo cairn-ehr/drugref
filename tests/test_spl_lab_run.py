@@ -72,6 +72,18 @@ def _ingest(conn, corpus):
                                       release="fixture")
 
 
+def test_307_occurrence_rows_counts_each_decline_reason():
+    """Pure (no database). The reason is counted for the run summary and NOT
+    stored: db/091's CHECK keeps `role_rule` NULL on a `not_read` row."""
+    rows, declined = spl_lab_run.occurrence_rows(
+        {"k1": "Hyperkalemia.", "k2": "No cases of neutropenia were reported.",
+         "k3": "Hyperkalemia may occur. Neutropenia."},
+        directions={"hyperkalemia": "high", "neutropenia": "low"},
+        vocab=None, class_vocab=None, own={})
+    assert declined == {"no_rule": 2, "negated": 1}
+    assert [row.role_rule for row in rows] == [None, None, "causes.verb", None]
+
+
 @pytest.mark.usefixtures("_clean")
 def test_the_whole_path(conn, corpus):
     _registry(conn)
@@ -85,6 +97,7 @@ def test_the_whole_path(conn, corpus):
     assert summary.labels_by_resolution == {
         "combination": 5, "openfda_unii": 2, "dailymed_active_moiety": 1}
     assert summary.readings_by_role == {"causes": 2}
+    assert summary.not_read_by_reason == {}
 
     run, finished = conn.execute(
         "SELECT ingest_run_id, finished_at IS NOT NULL FROM drugref.ingest_run "

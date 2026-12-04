@@ -33,6 +33,9 @@ def _terms(text):
     # the bleeding-time refusal must not cross punctuation (#304 review)
     ("signs of bleeding. Time to onset was 3 days", "bleeding"),
     ("serious bleeding, time to onset 2 days", "bleeding"),
+    # a refusal lookahead must not see into the next sentence either (#308)
+    ("increased creatinine. Clearance of the drug is unchanged",
+     "serum_creatinine_increased"),
     ("increased INR", "inr_increased"),
     ("prothrombin time was prolonged", "inr_increased"),
     ("neutropenia", "neutropenia"),
@@ -49,6 +52,9 @@ def test_each_term_is_found(text, term):
     "losartan potassium tablets may increase the risk",
     # creatinine clearance is dosing text; creatinine kinase a misspelt muscle marker
     "reduce the dose when creatinine clearance is increased",
+    # "creatinine phosphokinase" is the same misspelt muscle marker (CPK), found
+    # in the #308 measurement
+    "creatinine phosphokinase increased",
     # platelet aggregation is the antiplatelet mechanism, not a low count
     "inhibition of platelet aggregation decreased",
     # an INR mention with no direction is not an INR rise
@@ -72,6 +78,15 @@ def test_spans_are_in_document_order_and_index_the_text():
     assert [term for _, _, term in found] == ["thrombocytopenia", "hyperkalemia"]
     assert all(text[s:e] for s, e, _ in found)
     assert [s for s, _, _ in found] == sorted(s for s, _, _ in found)
+
+
+def test_308_a_term_never_spans_a_sentence_end():
+    """Terms are matched one SENTENCE at a time. Matched over the whole wording,
+    "serum potassium measurements. Low" read as one term, and that match also
+    swallowed the "Low" the real term in the second sentence starts with."""
+    text = ("Patients should have baseline serum potassium measurements. "
+            "Low potassium levels.")
+    assert _terms(text) == [("Low potassium levels", "serum_potassium_decreased")]
 
 
 def test_every_term_has_a_prefilter():

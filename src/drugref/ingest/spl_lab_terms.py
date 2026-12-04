@@ -1,7 +1,7 @@
 # src/drugref/ingest/spl_lab_terms.py
 """Find the lab-effect TERMS a label section names (#294 step 3).
 
-PURE: no database, no I/O, standard library `re` only.
+PURE: no database, no I/O, standard library `re` plus the shared sentence splitter.
 
 A term is one way a label names an effect on a laboratory value: a condition
 ("hyperkalemia") or test wording ("serum potassium increased"). `lab_effect_term`
@@ -20,16 +20,22 @@ analyte, "creatinine clearance" is dosing text, "platelet aggregation" is the
 antiplatelet mechanism. Two changes from the survey: INR now needs a direction
 word (a bare "check the INR" is monitoring advice with no effect in it), and the
 pathway term "bleeding" is a term like any other (`via_pathway` in the table).
+
+**A TERM NEVER SPANS A SENTENCE END** (#308): `find_terms` matches one sentence at
+a time, so neither a word-gap join nor a refusal lookahead can reach into the next.
 """
 import re
+
+from drugref.ingest.spl_advice_scope import scope_index
 
 #: Potassium as a MEASURED analyte: "serum/plasma/blood potassium" or "potassium
 #: level(s)/concentration(s)". A bare "potassium" would match the salt in a product
 #: name ("losartan potassium tablets") and count every potassium salt.
 _SERUM_K = (r"(?:(?:serum|plasma|blood)\W+potassium"
             r"|potassium\W+(?:level|concentration)s?)")
-#: Serum creatinine, but never "creatinine clearance" (dosing) or "creatinine kinase".
-_CREATININE = r"creatinine(?!\W+(?:clearance|kinase))"
+#: Serum creatinine, but never "creatinine clearance" (dosing) or "creatinine
+#: kinase" / "creatinine phosphokinase" (a misspelt muscle enzyme, CK).
+_CREATININE = r"creatinine(?!\W+(?:clearance|kinase|phosphokinase))"
 #: INR named three ways. "INR" itself is upper-case only (inline flag), so it can
 #: never match inside a lower-case word.
 _INR = r"(?:(?-i:\bINR\b)|international\W+normali[sz]ed\W+ratio|prothrombin\W+time)"
@@ -111,10 +117,21 @@ def find_terms(text: str) -> list[tuple[int, int, str]]:
     reads as "serum potassium increased"): each is its own mention, and
     `spl_lab_effect_occurrence`'s key includes `term_id` for exactly that.
     Offsets index `text` as given -- the caller passes the NORMALISED wording.
+
+    Each pattern is run inside ONE SENTENCE at a time (`spl_advice_scope`'s
+    splitter, the same sentences `spl_lab_read` reads a role from). `finditer`'s
+    `endpos` makes the sentence end the end of the text for the pattern, so
+    "serum potassium measurements. Low potassium levels." is no longer one
+    `serum_potassium_decreased` over "serum potassium measurements. Low" (#308).
     """
     lower = text.lower()
-    found = [(m.start(), m.end(), term)
-             for term, pattern in TERM_PATTERNS.items()
-             if any(k in lower for k in TERM_KEYWORDS[term])
-             for m in pattern.finditer(text)]
-    return sorted(found)
+    live = [(term, pattern) for term, pattern in TERM_PATTERNS.items()
+            if any(k in lower for k in TERM_KEYWORDS[term])]
+    if not live:
+        return []           # most wordings: no sentence split is paid for
+    _, starts = scope_index(text)
+    sentences = list(zip(starts, [*starts[1:], len(text)]))
+    return sorted((m.start(), m.end(), term)
+                  for term, pattern in live
+                  for s0, s1 in sentences
+                  for m in pattern.finditer(text, s0, s1))

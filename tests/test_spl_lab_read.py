@@ -111,6 +111,53 @@ def test_every_reading_satisfies_the_tables_rule_iff_read_check():
         for reading in r.read_wording(text, directions=DIRECTIONS):
             assert (reading.role_read == "not_read") == (reading.role_rule is None)
             assert reading.role_read in r.ROLES
+            # #307: exactly the declined readings say why, in a closed vocabulary
+            assert (reading.role_read == "not_read") == (
+                reading.not_read_reason in r.NOT_READ_REASONS)
+            assert (reading.not_read_reason is None) == (
+                reading.role_read != "not_read")
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("Hyperkalemia.", "no_rule"),
+    ("Geriatric patients may be at greater risk (see WARNINGS: Renal Toxicity and "
+     "Hyperkalemia).", "cross_reference"),
+    ("CTC Grades: neutropenia (Grade 3 greater than 0.5).", "definition"),
+    ("<table><tr><td>Bleeding</td><td>0.0</td><td>0 (0%)</td></tr></table>",
+     "zero_row"),
+    ("No cases of neutropenia were reported.", "negated"),
+    ("An increase in hemorrhagic adrenal glands was observed in female rats.",
+     "animal"),
+    ("Hypokalemia may result from diuretic therapy, diarrhea, and other causes.",
+     "other_cause"),
+])
+def test_307_a_not_read_reading_names_the_rule_that_declined_it(text, reason):
+    """`role_rule` stays NULL for `not_read` (db/091's CHECK); the reason travels
+    beside it so a run can count which decline rule produced its `not_read` rows."""
+    reading = _one(text)
+    assert (reading.role_read, reading.role_rule, reading.not_read_reason) == (
+        "not_read", None, reason)
+
+
+@pytest.mark.parametrize("text", [
+    # the issue's sentence: "patients with ... treated with lisinopril had" is a claim
+    "Patients with a history of renal impairment treated with lisinopril had "
+    "hyperkalemia.",
+    # the same reach through the "history of" alternative (a shorter gap)
+    "Those with a history of gout given the drug had hyperkalemia.",
+    "Patients with renal impairment showed hyperkalemia.",
+])
+def test_308_rule_8_does_not_reach_across_an_outcome_verb(text):
+    """HARM DIRECTION: read as a precondition, the reading left the read view. The
+    reader does not claim `causes` either (no causal cue): it declines."""
+    reading = _one(text)
+    assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
+
+
+def test_308_have_had_is_still_a_precondition():
+    """ "who have had" is the cue itself (a history), not an outcome verb."""
+    reading = _one("Do not use in patients who have had hyperkalemia.")
+    assert reading.role_rule == "not_an_effect.precondition"
 
 
 # ---- co-medication ---------------------------------------------------------

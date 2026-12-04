@@ -7457,7 +7457,8 @@ shortened from a mis-read row of the step-3 sample.
 - **`_CROSS_REF` / `_DEFINITION` run before the table rule**, because the CTC "Grades:" footnote sits inside a
   table. `_zero_row` reads the cells after the term's own cell up to `</tr>`. A row with no values is not zero.
 - **Of the #304 rules, only the contraindication and history rules can hide a reading** (`not_an_effect` leaves
-  the read view; the older rule 8 precondition can too, #308). They beat a causal verb, so each is bounded: a
+  the read view; the older rule 8 precondition can too, bounded since #308 by its outcome-verb stop, § "Lab
+  effects: reader debt"). They beat a causal verb, so each is bounded: a
   reason clause ("because", "since", ":") stops the contraindication reach, and the history rule needs the term
   within two words of "history of" with no causal verb between (`test_304_a_precondition_rule_does_not_hide_...`).
 - **Clause, not sentence, for the animal and interference cues.** The splitter keeps ";" inside a sentence, so
@@ -7465,7 +7466,8 @@ shortened from a mis-read row of the step-3 sample.
 - **`with_salt_siblings` is a shortcut** (first word, case-folded, from `registry.by_name` inverted; counter-ion
   and chemical-prefix words in `_NOT_A_STEM` are never stems). Replace it with the #67 link when that lands.
 - **The run figures predate the PR #306 review fixes** (results record, note before §2); none is re-measured.
-- **A `not_read` does not record which rule declined it** (db/091's CHECK forces `role_rule` NULL), #307.
+- **A `not_read` stores no decline rule** (db/091's CHECK forces `role_rule` NULL). Since #307 the reader names
+  it and the run summary counts it (§ "Lab effects: reader debt").
 
 ## Lab effects: quote windows (#294 step 3, 2026-11-29) — `db/094`, SPL_LAB run 21 on `drugref_quote294`, suite 4050 → 4068
 
@@ -8099,6 +8101,51 @@ passed. Closes #324.
 
 Code map: `.github/workflows/ci.yml` (`env`, job `reviewer-app`).
 
+## Lab effects: reader debt (#307, #308, 2026-12-05) — no migration, no ingest run, suite 4135 → 4150
+
+Three changes to the pure lab-effect reader. **No database was written**: the lab databases still hold runs 20 and
+21 from the old reader. The figures below are a role-only read of the 14 openFDA partitions (220,448 wordings, no
+vocabulary, so no co-medication) with the old and the new reader. The old reader reproduced run 20's 503,425
+readings exactly.
+
+- **#307, a `not_read` says why.** `spl_lab_read.NOT_READ_REASONS`: `cross_reference`, `definition`, `zero_row`,
+  `negated`, `animal`, `other_cause`, `no_rule`. `read_role` returns `(role, why)`; `read_wording` files `why` as
+  `Reading.role_rule` or, for `not_read`, as `Reading.not_read_reason`. `occurrence_rows` returns the rows and the
+  counts; `LabSummary.not_read_by_reason` prints them. **The reason is not stored** (db/091's CHECK keeps
+  `role_rule` NULL), so only a run's summary carries it. New reader: `no_rule` 43,692 · `negated` 10,706 ·
+  `cross_reference` 2,894 · `animal` 842 · `definition` 681 · `other_cause` 580 · `zero_row` 64 (total 59,459).
+- **#308 item 1, a term never spans a sentence end.** `find_terms` runs each pattern inside one sentence at a time
+  (`scope_index`'s starts, `finditer(text, s0, s1)`), so neither a word-gap join nor a refusal lookahead reaches
+  into the next sentence. 1,167 readings went (every one held a sentence start inside its span) and 612 came in
+  their place (every one overlaps a span that went): "prolongs INR. Achieve stable INR" is now "prolongs INR".
+- **#308 item 2, rule 8 stops at an outcome verb.** `_NO_OUTCOME` refuses `had`, `has`, `showed`, `exhibited`,
+  `suffered` in the gap of the "patients with ..." and "history / presence of ..." cues. "who have had" is part of
+  the cue, so a history is still a precondition. **It moved 2 readings in the whole corpus** (abciximab: "patients
+  with major bleeding had bleeding at the arterial access site", now `causes.adverse_reactions_section`). The
+  issue's own sentence reads `not_read` (`no_rule`): the reader has no causal cue for "had", so it declines.
+- **Found by the measurement and fixed: "creatinine phosphokinase" is not serum creatinine.** The refusal held
+  "creatinine kinase" only. 672 `serum_creatinine_increased` readings went (242 `causes`, 430 `not_read`), 7 came.
+
+**The next SPL_LAB run will differ from run 20 by this much:** readings 503,425 → 502,205; `causes` 406,776 →
+406,390; `not_read` 60,029 → 59,459; `monitoring` 26,178 → 25,917; `not_an_effect` 8,308 → 8,306; `interferes`
+820 → 819; `more_dangerous` 1,314, unchanged. Statements, the worklist and the precision sample were NOT
+re-measured (they need a run on a new database).
+
+**Traps.**
+- **Reading got slower:** 296 s → 340–366 s for the role-only read (two runs; the unchanged corpus read varied
+  123–148 s between them, so about a sixth, not a precise figure). The split is paid only by a wording holding a
+  term keyword.
+- **`Reading.scope_end` is the sentence end again.** The old `max(scope[1], end)` covered a term running past its
+  sentence; that cannot happen now.
+- **A term split by the splitter is lost, not shortened.** "serum potassium conc. Increased" (an abbreviation the
+  splitter does not know) finds nothing. The splitter's abbreviation list is `spl_advice_scope._ABBREV`.
+- **Not done from #307:** co-medication candidates dropped by reason (own drug, salt sibling, inside a term or
+  class span, class head, table). The issue offered it as an option; no counter exists.
+
+Code map: `ingest/spl_lab_terms.py` (`find_terms`, `_CREATININE`), `ingest/spl_lab_read.py`
+(`NOT_READ_REASONS`, `_NO_OUTCOME`, `read_role`, `Reading.not_read_reason`), `ingest/spl_lab_run.py`
+(`occurrence_rows`, `LabSummary.not_read_by_reason`).
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8444,9 +8491,7 @@ immortality · #33 MeSH CAS keys name specific forms (behind #68) · #5 INN from
 **Drug effects on laboratory values** — **#294 closed 2026-11-27** on the owner's rulings (ReportTriage's request;
 step 1, the source evaluation, done that day; step 2, the model, is PR #303; steps 3–4 are in ROADMAP; § "Drug
 effects on laboratory values"). Its fourth role's consumer side is ReportTriage#36.
-**Lab effects, open:** **#307** a `not_read` reading does not record which decline rule fired · **#308** term
-patterns cross sentence ends; precondition rule 8 hides "had <term>" claims (§ "Lab effects: reader tuning") ·
-**#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+**Lab effects, open:** **#307 and #308 done 2026-12-05** (§ "Lab effects: reader debt") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302**
 closed 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug
 lab-effect ruling can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts)
@@ -8538,7 +8583,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4135 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4150 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

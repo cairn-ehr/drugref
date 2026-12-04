@@ -1627,6 +1627,13 @@ code), on Tauri's Linux libraries and with no npm build (a debug build never emb
 is now workflow-level, shared by both Rust jobs. Closes #324. PROJECT-NOTES § "CI builds the desktop app's Rust
 crate".
 
+### Lab effects: reader debt (#307, #308) ✅ DONE (2026-12-05) — no migration, no ingest run
+The lab-effect reader names the rule behind every `not_read` (counted in the run summary, not stored), matches
+terms one sentence at a time so none spans a sentence end, and no longer reads "patients with ... had <term>" as a
+precondition. Also refuses "creatinine phosphokinase" as serum creatinine (found by the measurement). Measured on
+the openFDA corpus with no database written: readings 503,425 → 502,205. The lab databases still hold the old
+reader's runs. PROJECT-NOTES § "Lab effects: reader debt".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
