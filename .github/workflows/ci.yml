@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# The Rust toolchain, in ONE place for both Rust jobs (`rust` and `reviewer-app`).
+# Pinned, not `stable`: clippy runs with -D warnings, and every new stable adds lints,
+# so a floating toolchain would turn an unrelated PR red on release day. Raise it on
+# purpose, in a PR that also fixes whatever the new lints find. RUSTUP_TOOLCHAIN makes
+# every cargo call use exactly this version; the Python jobs never read it.
+env:
+  RUSTUP_TOOLCHAIN: "1.98.0"
+
 jobs:
   # Issue 66. Before this job, ruff ran nowhere in CI and was not even a project
   # dependency, so `uv run ruff` resolved to whatever happened to be on the developer's
@@ -47,8 +55,8 @@ jobs:
   # (issue 324 part 1; reviewer-domain has none). They include the only test of which
   # session tokens are accepted (router_session_tests.rs).
   #
-  # NOT RUN HERE (issue 324 part 2): reviewer-app/src-tauri, which needs the Tauri
-  # system libraries and a built frontend.
+  # reviewer-app/src-tauri has its own job below (`reviewer-app`): it needs the Tauri
+  # system libraries, which these two crates do not.
   rust:
     runs-on: ubuntu-latest
 
@@ -77,13 +85,6 @@ jobs:
     defaults:
       run:
         working-directory: ${{ matrix.crate }}
-
-    env:
-      # Pinned, not `stable`: clippy runs with -D warnings, and every new stable adds
-      # lints, so a floating toolchain would turn an unrelated PR red on release day.
-      # Raise it on purpose, in a PR that also fixes whatever the new lints find.
-      # RUSTUP_TOOLCHAIN makes every cargo call below use exactly this version.
-      RUSTUP_TOOLCHAIN: "1.98.0"
 
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +127,44 @@ jobs:
         env:
           DRUGREF_REVIEW_TEST_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/drugref_review_test"
         run: cargo test --locked -- --ignored --test-threads=1
+
+  # Issue 324 part 2. The desktop app's Rust crate carries the DEVICE-side signing code
+  # (src/signing/, ack_signing.rs): the half that builds and signs the bytes the
+  # `rust` job's crates and `drugref verify` check. Its tests ran only on a developer
+  # machine until this job. It has no live (#[ignore]) tests, so no database.
+  reviewer-app:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: reviewer-app/src-tauri
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tauri v2's documented Linux prerequisites (webkit2gtk 4.1 is the webview; the
+      # others are linked by tauri's default features). Without them the build script
+      # fails at pkg-config before any of our code compiles.
+      - name: Install the Tauri system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      # No frontend build (npm) is needed: a DEBUG build, which is all clippy and
+      # `cargo test` make, points the webview at tauri.conf.json's devUrl and never
+      # embeds frontendDist (../dist, gitignored). Measured: with ../dist removed,
+      # clippy and the tests still pass. A release build (`tauri build`) would need it.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --component rustfmt
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
 
   pytest:
     runs-on: ubuntu-latest

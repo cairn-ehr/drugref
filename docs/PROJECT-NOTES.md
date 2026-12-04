@@ -8079,6 +8079,26 @@ Code map: `reviewer-service/src/signing/verification.rs`, `verification_tests.rs
 `class_lab_effect_signing_tests.rs` · `reviewer-domain/src/signing.rs` · `reviewer-app/src/PendingSignatures.svelte`,
 `ReviewSigning.svelte`, `lib/types.ts`.
 
+## CI builds the desktop app's Rust crate (#324 part 2, 2026-12-04) — no migration, suite unchanged
+
+`.github/workflows/ci.yml` has a fourth job, `reviewer-app`: `cargo fmt --check`, `cargo clippy --all-targets
+--locked -- -D warnings` and `cargo test --locked` in `reviewer-app/src-tauri`, the crate holding the device-side
+signing code. Its 11 tests had only ever run on one developer machine (macOS); PR #337's CI ran them on Linux, 11
+passed. Closes #324.
+
+- **The toolchain pin moved to the workflow's top-level `env`** (`RUSTUP_TOOLCHAIN`), so both Rust jobs read one
+  value. It is still the one home for that version.
+- **apt installs Tauri v2's documented Linux prerequisites** (`libwebkit2gtk-4.1-dev`, `libxdo-dev`,
+  `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`).
+- **No npm build. The issue guessed one would be needed; measured, it is not.** A debug build (all clippy and
+  `cargo test` make) points the webview at `devUrl` and never embeds `frontendDist` (`../dist`, gitignored).
+  With `reviewer-app/dist` removed, clippy exited 0 and the 11 tests passed. Only a release build (`tauri
+  build`) needs the frontend. **The frontend itself (`npm run check`) is still not in CI**; #318 (no TypeScript
+  test runner) is its neighbour.
+- No database: the crate has no `#[ignore]` tests. No build cache, as in `rust`.
+
+Code map: `.github/workflows/ci.yml` (`env`, job `reviewer-app`).
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8432,13 +8452,13 @@ closed 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling ba
 lab-effect ruling can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts)
 **done 2026-12-02** (§ "Debt round 3") · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no
 router-level authentication test, **both fixed 2026-12-01** (§ "Debt round: Rust in CI, router authentication,
-two #302 items"); what #317 left out is **#324**, of which `reviewer-app/src-tauri` in CI remains (the live tests
-run there since § "Debt round 2"), and what #319 left out is **#326**, **done 2026-12-02** (the session check in
-§ "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
-already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#320** Tauri
-errors drop the HTTP status, so a 409 is matched by message text · from the class-rulings round: **#321** a class
-`does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
-rulings") · **#322** that round's deferred review minors (class screen and flow).
+two #302 items"); what #317 left out is **#324**, **done 2026-12-04** (the live tests since § "Debt round 2",
+`reviewer-app/src-tauri` since § "CI builds the desktop app's Rust crate"), and what #319 left out is **#326**,
+**done 2026-12-02** (the session check in § "Debt round 2", the handlers' validation in § "Debt round 3") · **#297**
+(live queue test race) closed 2026-12-01: already fixed by PR #316 · **#318** no TypeScript test runner for the
+reviewer app's pure helpers · **#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
+class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no
+effect" (§ "Lab effects: class rulings") · **#322** that round's deferred review minors (class screen and flow).
 
 ## Verify before the first production load
 
@@ -8800,7 +8820,8 @@ npm install
 npm run check
 npm run build
 npm audit
-(cd src-tauri && cargo fmt --check && cargo test)
+# src-tauri: what CI's `reviewer-app` job runs (issue 324 part 2); no npm build needed for it:
+(cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 # The reviewer-service live tests need a database at db/098 (drugref_test stops at db/078):
@@ -8839,9 +8860,11 @@ uv run drugref --dsn "$DSN" ingest gsrs  --release 2026-02-26 --dump downloads/G
 ```
 
 CI runs the suite against a PostgreSQL 18 service container, and `conftest` **fails rather than skips** when `CI` is set — so
-the DB layer can never go green by being skipped. **`.github/workflows/ci.yml` has TWO jobs since issue 66**:
-`lint` (`uv run ruff check .`) and `pytest`. Before that round there was only `pytest`, so no lint of any kind
-ran in CI and `ruff` was not even a project dependency.
+the DB layer can never go green by being skipped. **`.github/workflows/ci.yml` has FOUR jobs**: `lint` (`uv run
+ruff check .`, since issue 66; before it no lint of any kind ran in CI and `ruff` was not even a project
+dependency), `pytest`, `rust` (`reviewer-domain` and `reviewer-service`, live tests included; #317, #324 part 1)
+and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain pin is the workflow-level
+`RUSTUP_TOOLCHAIN`, read by both Rust jobs.
 
 - **Schema:**  `001` identity spine · `002` classification · `003` registry generalised · `004` contraindication projection ·
   `005` supersession/floor hardening · `006` `ci_axis` + view contract · `007` question registry · `008` gap views · `009`
