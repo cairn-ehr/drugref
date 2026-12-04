@@ -1605,7 +1605,8 @@ service `signing.rs` split".
 `reviewer-app/src-tauri/src/signing.rs` (905 lines, the device-side key-custody code) is now `signing.rs` (the Tauri
 commands), `signing/vault.rs` (the Stronghold vault and `sign_locally`) and `signing/tests.rs`. The vault is a private
 child module, so no other module of the app gained access to it. Function bodies moved unchanged; the same 11 tests
-pass. **Left:** CI still did not build this crate (#324 part 2, done 2026-12-04, below). PROJECT-NOTES § "The native `signing.rs` split".
+pass. **Left then:** CI did not build this crate; #324 part 2 did that (2026-12-04, below). PROJECT-NOTES § "The
+native `signing.rs` split".
 
 ### The GUI's unsigned-ack list verifies signatures (#299 option 1) ✅ DONE (2026-12-03) — `db/098`
 The reviewer service now checks the Ed25519 mathematics of every registry-`signed` departure ack: one with no

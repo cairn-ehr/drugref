@@ -8083,7 +8083,8 @@ Code map: `reviewer-service/src/signing/verification.rs`, `verification_tests.rs
 
 `.github/workflows/ci.yml` has a fourth job, `reviewer-app`: `cargo fmt --check`, `cargo clippy --all-targets
 --locked -- -D warnings` and `cargo test --locked` in `reviewer-app/src-tauri`, the crate holding the device-side
-signing code. Its 11 tests had only ever run on one developer machine (macOS). Closes #324.
+signing code. Its 11 tests had only ever run on one developer machine (macOS); PR #337's CI ran them on Linux, 11
+passed. Closes #324.
 
 - **The toolchain pin moved to the workflow's top-level `env`** (`RUSTUP_TOOLCHAIN`), so both Rust jobs read one
   value. It is still the one home for that version.
@@ -8452,12 +8453,12 @@ lab-effect ruling can be withdrawn") · **#329** (pin that every reader of live 
 **done 2026-12-02** (§ "Debt round 3") · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no
 router-level authentication test, **both fixed 2026-12-01** (§ "Debt round: Rust in CI, router authentication,
 two #302 items"); what #317 left out is **#324**, **done 2026-12-04** (the live tests since § "Debt round 2",
-`reviewer-app/src-tauri` since § "CI builds the desktop app's Rust crate"), and what #319 left out is **#326**, **done 2026-12-02** (the session check in
-§ "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
-already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#320** Tauri
-errors drop the HTTP status, so a 409 is matched by message text · from the class-rulings round: **#321** a class
-`does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
-rulings") · **#322** that round's deferred review minors (class screen and flow).
+`reviewer-app/src-tauri` since § "CI builds the desktop app's Rust crate"), and what #319 left out is **#326**,
+**done 2026-12-02** (the session check in § "Debt round 2", the handlers' validation in § "Debt round 3") · **#297**
+(live queue test race) closed 2026-12-01: already fixed by PR #316 · **#318** no TypeScript test runner for the
+reviewer app's pure helpers · **#320** Tauri errors drop the HTTP status, so a 409 is matched by message text · from the
+class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no
+effect" (§ "Lab effects: class rulings") · **#322** that round's deferred review minors (class screen and flow).
 
 ## Verify before the first production load
 

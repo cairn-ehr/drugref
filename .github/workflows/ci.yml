@@ -56,7 +56,7 @@ jobs:
   # session tokens are accepted (router_session_tests.rs).
   #
   # reviewer-app/src-tauri has its own job below (`reviewer-app`): it needs the Tauri
-  # system libraries and a built frontend, which these two crates do not.
+  # system libraries, which these two crates do not.
   rust:
     runs-on: ubuntu-latest
 
