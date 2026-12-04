@@ -13,15 +13,15 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-04): #324 part 2, CI builds `reviewer-app/src-tauri`** (PROJECT-NOTES § "CI builds the desktop
-app's Rust crate"): a `reviewer-app` job (fmt, clippy, 11 tests), no npm build needed; the toolchain pin is now the
-workflow-level `RUSTUP_TOOLCHAIN`. Closes #324. Before it the same day: #299 option 2 (rulings verify signatures). No
-migration: **schema ends at `db/098`**. **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines:
-new service code goes in a child module (`src/signing/` holds `pending.rs` and `verification.rs`).**
-**Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be listed in
-`tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
-route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an administrator must
-follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-05): lab-reader debt, #307 and #308** (PROJECT-NOTES § "Lab effects: reader debt"): a `not_read`
+names its decline rule (run summary only); terms match one sentence at a time; no precondition reaches across an outcome
+verb; "creatinine phosphokinase" is refused. **No database written: the lab databases hold the OLD reader's runs**, and
+the next SPL_LAB run will differ (readings 503,425 → 502,242). No migration: **schema ends at `db/098`**. **Service
+`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/` holds
+`pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be
+listed in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new
+authenticated route goes in one of the three lists in `router_validation_tests.rs`; **a live test that seeds an
+administrator must follow `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
 takes effect when SAVED, not signed. **Live Rust tests need `db/098`** (`reviewer-service/README.md`; CI runs them).
@@ -42,7 +42,7 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #304 open for residual patterns (tuned §3; #307, #308); another round if the owner asks. **Step 4:**
+**⇒ NEXT:** #304 open for residual patterns (tuned §3); another round if the owner asks. **Step 4:**
 above. **Then:** #292 (needs two owner rulings before any code). **Owner: close #311** (done by PR #323).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
@@ -106,13 +106,13 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304,
-#307, #308, #311–#315, #318, #320–#322;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive,
-drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open
-from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**.
-Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain;
-**#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases
-**with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
+#318, #320–#322, #339–#341;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+#224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
+profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
+**#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**
+untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases **with
+`DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 

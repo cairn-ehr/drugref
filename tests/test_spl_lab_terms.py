@@ -33,6 +33,9 @@ def _terms(text):
     # the bleeding-time refusal must not cross punctuation (#304 review)
     ("signs of bleeding. Time to onset was 3 days", "bleeding"),
     ("serious bleeding, time to onset 2 days", "bleeding"),
+    # a refusal lookahead must not see into the next sentence either (#308)
+    ("increased creatinine. Clearance of the drug is unchanged",
+     "serum_creatinine_increased"),
     ("increased INR", "inr_increased"),
     ("prothrombin time was prolonged", "inr_increased"),
     ("neutropenia", "neutropenia"),
@@ -49,6 +52,9 @@ def test_each_term_is_found(text, term):
     "losartan potassium tablets may increase the risk",
     # creatinine clearance is dosing text; creatinine kinase a misspelt muscle marker
     "reduce the dose when creatinine clearance is increased",
+    # "creatinine phosphokinase" is the same misspelt muscle marker (CPK), found
+    # in the #308 measurement
+    "creatinine phosphokinase increased",
     # platelet aggregation is the antiplatelet mechanism, not a low count
     "inhibition of platelet aggregation decreased",
     # an INR mention with no direction is not an INR rise
@@ -72,6 +78,46 @@ def test_spans_are_in_document_order_and_index_the_text():
     assert [term for _, _, term in found] == ["thrombocytopenia", "hyperkalemia"]
     assert all(text[s:e] for s, e, _ in found)
     assert [s for s, _, _ in found] == sorted(s for s, _, _ in found)
+
+
+def test_308_a_term_never_spans_a_sentence_end():
+    """Terms are matched one SENTENCE at a time. Matched over the whole wording,
+    "serum potassium measurements. Low" read as one term, and that match also
+    swallowed the "Low" the real term in the second sentence starts with."""
+    text = ("Patients should have baseline serum potassium measurements. "
+            "Low potassium levels.")
+    assert _terms(text) == [("Low potassium levels", "serum_potassium_decreased")]
+
+
+def test_308_an_abbreviation_dot_does_not_end_the_sentence():
+    """The splitter's abbreviation list applies to terms too: "vs." ends nothing."""
+    text = "An increase vs. Placebo in serum creatinine was seen."
+    assert _terms(text) == [
+        ("increase vs. Placebo in serum creatinine", "serum_creatinine_increased")]
+
+
+def test_308_an_html_entity_does_not_end_the_sentence():
+    """Table wordings keep raw entities, and the ";" of "&gt;" before a digit looked
+    like a sentence end: 36 adverse-reaction table rows of the corpus lost this
+    term, and with it the whole reading (PR #338 review)."""
+    text = ("<table><tr><td>Serum creatinine (&gt; 33% increase from baseline and "
+            "&gt; ULN)</td><td>12 (4.1)</td></tr></table>")
+    assert _terms(text) == [
+        ("creatinine (&gt; 33% increase", "serum_creatinine_increased")]
+
+
+def test_the_sentences_are_split_once_per_wording(monkeypatch):
+    """`find_terms` and `spl_lab_read.read_wording` both need the sentence starts
+    of the wording in hand; the second asker gets the first one's answer."""
+    from drugref.ingest import spl_lab_read
+    calls = []
+    real = t.scope_index
+    monkeypatch.setattr(
+        t, "scope_index", lambda text, **kw: calls.append(1) or real(text, **kw))
+    readings = spl_lab_read.read_wording(
+        "Hyperkalemia may occur. It was split once.",
+        directions={"hyperkalemia": "high"})
+    assert len(readings) == 1 and len(calls) == 1
 
 
 def test_every_term_has_a_prefilter():

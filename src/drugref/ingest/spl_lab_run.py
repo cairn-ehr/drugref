@@ -66,6 +66,9 @@ class LabSummary:
     occurrences: int
     #: role_read -> readings (occurrence rows, per wording, not per label).
     readings_by_role: Mapping[str, int] = field(default_factory=dict)
+    #: decline reason -> `not_read` readings (`spl_lab_read.NOT_READ_REASONS`, #307).
+    #: Counted here only: the stored `role_rule` of a `not_read` row is NULL.
+    not_read_by_reason: Mapping[str, int] = field(default_factory=dict)
     #: Quote windows written, and the distinct characters they store (db/094).
     quotes: int = 0
     quoted_chars: int = 0
@@ -75,7 +78,8 @@ class LabSummary:
                 f"(skipped {dict(self.skipped)}), {self.wordings:,} wordings, "
                 f"{self.label_sections:,} label sections; subjects "
                 f"{dict(self.labels_by_resolution)}; {self.occurrences:,} readings "
-                f"{dict(self.readings_by_role)}; {self.quotes:,} quote windows "
+                f"{dict(self.readings_by_role)}, not_read by reason "
+                f"{dict(self.not_read_by_reason)}; {self.quotes:,} quote windows "
                 f"({self.quoted_chars:,} characters)")
 
 
@@ -147,14 +151,21 @@ def occurrence_rows(
     wordings: Mapping[str, str], *, directions: Mapping[str, str], vocab, class_vocab,
     own: Mapping[str, frozenset[str]],
     progress: Callable[[int, int], None] | None = None,
-) -> list[ev.OccurrenceRow]:
-    """Read every wording once, in key order (so two runs write identically)."""
+) -> tuple[list[ev.OccurrenceRow], dict[str, int]]:
+    """Read every wording once, in key order (so two runs write identically).
+
+    Returns the rows and, beside them, `decline reason -> count` for the
+    `not_read` readings (#307): the reason has no column, so a run reports it.
+    """
     rows: list[ev.OccurrenceRow] = []
+    declined: collections.Counter[str] = collections.Counter()
     keys = sorted(wordings)
     for done, key in enumerate(keys, 1):
         for r in spl_lab_read.read_wording(
                 wordings[key], directions=directions, vocab=vocab,
                 class_vocab=class_vocab, own_moieties=own.get(key, frozenset())):
+            if r.not_read_reason is not None:
+                declined[r.not_read_reason] += 1
             rows.append(ev.OccurrenceRow(
                 text_key=key, char_start=r.char_start, char_end=r.char_end,
                 term_id=r.term_id, direction_read=r.direction_read,
@@ -164,7 +175,7 @@ def occurrence_rows(
                 scope=r.scope, scope_start=r.scope_start, scope_end=r.scope_end))
         if progress is not None and done % 50_000 == 0:
             progress(done, len(keys))
-    return rows
+    return rows, dict(declined)
 
 
 def ingest_spl_lab(
@@ -241,7 +252,7 @@ def ingest_spl_lab(
             "refusing to publish a projection that states nothing.")
     say(f"  subjects: {dict(by_resolution)}")
     say(f"reading {len(corpus.wordings):,} wordings")
-    occurrences = occurrence_rows(
+    occurrences, declined = occurrence_rows(
         corpus.wordings, directions=directions, vocab=vocab,
         class_vocab=class_vocab, own=with_salt_siblings(
             own_moieties_by_wording(corpus.labels, subjects),
@@ -297,6 +308,7 @@ def ingest_spl_lab(
             occurrences=len(occurrences),
             readings_by_role=dict(
                 collections.Counter(o.role_read for o in occurrences)),
+            not_read_by_reason=declined,
             quotes=len(quotes),
             quoted_chars=sum(q.char_end - q.char_start for q in quotes))
         # This run feeds gap kind 21 (unconfirmed_label_lab_effect).
