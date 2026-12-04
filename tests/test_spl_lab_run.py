@@ -173,6 +173,28 @@ def test_quotes_are_written_and_never_for_a_drug_interactions_wording(conn, tmp_
 
 
 @pytest.mark.usefixtures("_clean")
+def test_307_a_run_reports_its_decline_reasons(conn, tmp_path):
+    """The whole-path fixture declines nothing, so this run carries one bare term:
+    its reason reaches the summary, and its stored `role_rule` passes db/091's
+    CHECK as NULL."""
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip", extra=[
+        {"set_id": "declined-1", "version": "1", "warnings": ["Hyperkalemia."]}])
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    _seed_registry(conn)
+    summary = _ingest(conn, (openfda, [part]))
+
+    assert summary.not_read_by_reason == {"no_rule": 1}
+    assert summary.readings_by_role["not_read"] == 1
+    assert "not_read by reason {'no_rule': 1}" in str(summary)
+    assert conn.execute(
+        "SELECT role_rule FROM drugref.spl_lab_effect_occurrence "
+        "WHERE role_read = 'not_read'").fetchall() == [(None,)]
+
+
+@pytest.mark.usefixtures("_clean")
 def test_an_empty_registry_is_refused(conn, corpus):
     with pytest.raises(ValueError, match="registry is empty"):
         _ingest(conn, corpus)

@@ -14,9 +14,9 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-05): lab-reader debt, #307 and #308** (PROJECT-NOTES § "Lab effects: reader debt"): a `not_read`
-names its decline rule (run summary only, not stored); terms match one sentence at a time; rule 8 stops at an outcome
+names its decline rule (run summary only); terms match one sentence at a time; no precondition reaches across an outcome
 verb; "creatinine phosphokinase" is refused. **No database written: the lab databases hold the OLD reader's runs**, and
-the next SPL_LAB run will differ (readings 503,425 → 502,205). No migration: **schema ends at `db/098`**. **Service
+the next SPL_LAB run will differ (readings 503,425 → 502,242). No migration: **schema ends at `db/098`**. **Service
 `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/` holds
 `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` must be
 listed in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new
@@ -107,12 +107,12 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
-#318, #320–#322;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope); #224 partly
-done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203,
-#204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**;
-**#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158** untouched. Also #148, #152,
-#128/#129, #124, #94. Before production: re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve
-#17, the three rule-6 deeds (#6, #25, GSRS).
+#318, #320–#322, #339–#341;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+#224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
+profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
+**#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**
+untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases **with
+`DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 

@@ -17,13 +17,15 @@ mention says is `spl_lab_read`'s job; this module only finds where it is.
 The patterns start from the source evaluation's survey (`tools/lab_effect_survey`)
 and keep its measured refusals: a potassium SALT in a product name is not the
 analyte, "creatinine clearance" is dosing text, "platelet aggregation" is the
-antiplatelet mechanism. Two changes from the survey: INR now needs a direction
-word (a bare "check the INR" is monitoring advice with no effect in it), and the
-pathway term "bleeding" is a term like any other (`via_pathway` in the table).
+antiplatelet mechanism. Changes from the survey: INR now needs a direction word
+(a bare "check the INR" is monitoring advice with no effect in it), the pathway
+term "bleeding" is a term like any other (`via_pathway` in the table) but never
+"bleeding time", and "creatinine phosphokinase" is refused.
 
 **A TERM NEVER SPANS A SENTENCE END** (#308): `find_terms` matches one sentence at
 a time, so neither a word-gap join nor a refusal lookahead can reach into the next.
 """
+import functools
 import re
 
 from drugref.ingest.spl_advice_scope import scope_index
@@ -109,6 +111,19 @@ TERM_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+@functools.lru_cache(maxsize=1)
+def sentence_starts(text: str) -> tuple[int, ...]:
+    """The lab reader's sentence starts for one wording, sorted, first one 0.
+
+    THE ONE HOME of the lab reader's sentences: `find_terms` matches inside them
+    and `spl_lab_read.read_wording` takes each term's scope from them, so a scope
+    always holds its term. An HTML entity's ";" ends no sentence here ("Serum
+    creatinine (&gt; 33% increase" is one table cell). Cached for the wording in
+    hand, because both callers ask about the same text in turn.
+    """
+    return tuple(scope_index(text, entity_ends=False)[1])
+
+
 def find_terms(text: str) -> list[tuple[int, int, str]]:
     """Every `(char_start, char_end, term_id)` in `text`, in document order.
 
@@ -118,18 +133,18 @@ def find_terms(text: str) -> list[tuple[int, int, str]]:
     `spl_lab_effect_occurrence`'s key includes `term_id` for exactly that.
     Offsets index `text` as given -- the caller passes the NORMALISED wording.
 
-    Each pattern is run inside ONE SENTENCE at a time (`spl_advice_scope`'s
-    splitter, the same sentences `spl_lab_read` reads a role from). `finditer`'s
-    `endpos` makes the sentence end the end of the text for the pattern, so
-    "serum potassium measurements. Low potassium levels." is no longer one
-    `serum_potassium_decreased` over "serum potassium measurements. Low" (#308).
+    Each pattern is run inside ONE SENTENCE at a time (`sentence_starts`, the
+    same sentences `spl_lab_read` reads a role from). `finditer`'s `endpos` makes
+    the sentence end the end of the text for the pattern, so "serum potassium
+    measurements. Low potassium levels." is not one `serum_potassium_decreased`
+    over "serum potassium measurements. Low" (#308).
     """
     lower = text.lower()
     live = [(term, pattern) for term, pattern in TERM_PATTERNS.items()
             if any(k in lower for k in TERM_KEYWORDS[term])]
     if not live:
         return []           # most wordings: no sentence split is paid for
-    _, starts = scope_index(text)
+    starts = sentence_starts(text)
     sentences = list(zip(starts, [*starts[1:], len(text)]))
     return sorted((m.start(), m.end(), term)
                   for term, pattern in live

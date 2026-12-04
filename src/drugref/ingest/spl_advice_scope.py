@@ -19,6 +19,9 @@ _MARKER = re.compile(r"(?<!\S)\d+(?:\.\d+)+\s+(?=[A-Z])")
 # The match consumes the whitespace, so m.end() is the next sentence's start.
 _BOUNDARY = re.compile(r"[.;]\s+(?=[A-Z0-9])")
 _ABBREV = re.compile(r"(?:\be\.g|\bi\.e|\bapprox|\bvs)\.$", re.IGNORECASE)
+# The ";" that closes an HTML entity ("&gt; 33%", "&#x2265; 2"): table wordings
+# keep raw entities, and that ";" ends no sentence.
+_ENTITY = re.compile(r"&#?\w+;$")
 # Task 9B: highlights end an item with a cross-reference "(7.1)", "( 5.6 , 7.2 )"
 # and no full stop before the next item; a bullet "•" starts one. Both are sentence
 # starts, or the next item inherits the previous item's advice.
@@ -35,8 +38,13 @@ def _markers(text: str) -> list[int]:
     return [m.start() for m in _MARKER.finditer(text)]
 
 
-def _sentence_starts(text: str, markers: list[int]) -> list[int]:
-    """Sorted offsets where a sentence begins (always includes 0)."""
+def _sentence_starts(text: str, markers: list[int], *,
+                     entity_ends: bool = True) -> list[int]:
+    """Sorted offsets where a sentence begins (always includes 0).
+
+    shortcut: `entity_ends=True` keeps the DDI readers' measured behaviour, where
+    an entity's ";" still ends a sentence; #339 measures them and drops the flag.
+    """
     starts = {0, *markers}
     starts.update(m.end() for m in _XREF_END.finditer(text))
     starts.update(m.start() for m in _BULLET.finditer(text))
@@ -44,6 +52,10 @@ def _sentence_starts(text: str, markers: list[int]) -> list[int]:
     for m in _BOUNDARY.finditer(text):
         # short window only: "e.g." is at most 6 characters before the dot
         if _ABBREV.search(text, max(0, m.start() - 6), m.start() + 1):
+            continue
+        # longest entity name is 10 characters ("&thetasym;")
+        if not entity_ends and _ENTITY.search(
+                text, max(0, m.start() - 10), m.start() + 1):
             continue
         starts.add(m.end())
     return sorted(starts)
@@ -166,8 +178,10 @@ def row_block(text: str, starts: list[int], char_start: int,
     return None if end is None else (bounds[j][0], max(bounds[end][1], char_end), False)
 
 
-def scope_index(text: str) -> tuple[list[int], list[int]]:
+def scope_index(text: str, *,
+                entity_ends: bool = True) -> tuple[list[int], list[int]]:
     """`(markers, sentence_starts)` for one wording: compute once, pass to every
-    `read_advice` call on that wording."""
+    `read_advice` call on that wording. `entity_ends=False` (the lab reader) stops
+    the ";" of an HTML entity ending a sentence (`_sentence_starts`)."""
     markers = _markers(text)
-    return markers, _sentence_starts(text, markers)
+    return markers, _sentence_starts(text, markers, entity_ends=entity_ends)
