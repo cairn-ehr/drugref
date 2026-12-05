@@ -8120,8 +8120,8 @@ reproduced run 21's 503,425 readings and its role counts exactly.
   in their place (every one overlaps a span that went): "prolongs INR. Achieve stable INR" is now "prolongs INR".
 - **An HTML entity's ";" ends no sentence for this reader** (PR #338 review). Table wordings keep raw entities, and
   `_BOUNDARY` took the ";" of "&gt; 33" for a sentence end, which cut 36 adverse-reaction table rows ("Serum
-  creatinine (&gt; 33% increase from baseline ...") out of their term. `scope_index(text, entity_ends=False)` skips
-  it; **the DDI readers still use the default and are unmeasured, #339**. It brought back 37 readings, all
+  creatinine (&gt; 33% increase from baseline ...") out of their term. The splitter skips it (first for this reader
+  only; **for every reader since #339**, § "Lab effects: reader debt round 2"). It brought back 37 readings, all
   `causes.adverse_reactions_table`: the 36 rows and one join across "creatinine (&lt; 1%), glucose increased" that
   the old reader also made.
 - **#308 item 2, no precondition reaches across an outcome verb.** `_OUTCOME_VERB` is `had`, `has`, `showed`,
@@ -8134,10 +8134,10 @@ reproduced run 21's 503,425 readings and its role counts exactly.
 - **Found by the measurement and fixed: "creatinine phosphokinase" is not serum creatinine.** The refusal held
   "creatinine kinase" only. 672 `serum_creatinine_increased` readings went (242 `causes`, 430 `not_read`), 7 came.
 
-**The next SPL_LAB run will differ from run 21 by this much:** readings 503,425 → 502,242; `causes` 406,776 →
-406,427; `not_read` 60,029 → 59,459; `monitoring` 26,178 → 25,917; `not_an_effect` 8,308 → 8,306; `interferes`
-820 → 819; `more_dangerous` 1,314, unchanged. Statements, the worklist and the precision sample were NOT
-re-measured (they need a run on a new database).
+**The next SPL_LAB run will differ from run 21 by this much (before round 2, which moves the total to 503,223):**
+readings 503,425 → 502,242; `causes` 406,776 → 406,427; `not_read` 60,029 → 59,459; `monitoring` 26,178 → 25,917;
+`not_an_effect` 8,308 → 8,306; `interferes` 820 → 819; `more_dangerous` 1,314, unchanged. Statements, the worklist
+and the precision sample were NOT re-measured (they need a run on a new database).
 
 **Traps.**
 - **The sentences are split once per wording.** `spl_lab_terms.sentence_starts` is the one call to the splitter and
@@ -8151,17 +8151,89 @@ re-measured (they need a run on a new database).
   a digit, at a bullet, after a cross-reference "(5.2)" and at a heading number. "serum potassium conc. Increased"
   (an abbreviation the splitter does not know) finds nothing; the list is `spl_advice_scope._ABBREV`. Three
   "Decreased platelets 41 4.0 Decreased hemoglobin" table rows were read only by a join into the next row and now
-  give nothing: the term has no "decreased platelets" form, #341.
+  give nothing: the term had no "decreased platelets" form (#341, added in round 2).
 - **The outcome-verb list is short on purpose.** "have", "demonstrated", "presented with" still let a precondition
-  cue reach (#340, unmeasured). Its cost in the safe direction: "patients with renal failure who have had
-  hyperkalemia" is a history but reads `not_read`, because the "had" stops the "patients with" reach.
+  cue reach (#340; measured and widened in round 2). Its cost in the safe direction: "patients with renal failure
+  who have had hyperkalemia" is a history but reads `not_read`, because the "had" stops the "patients with" reach.
 - **Not done from #307:** co-medication candidates dropped by reason (own drug, salt sibling, inside a term or
   class span, class head, table). The issue offered it as an option; no counter exists.
 
 Code map: `ingest/spl_lab_terms.py` (`sentence_starts`, `find_terms`, `_CREATININE`), `ingest/spl_lab_read.py`
 (`NOT_READ_REASONS`, `_OUTCOME_VERB`, `_NO_OUTCOME`, `read_role`, `Reading.not_read_reason`),
 `ingest/spl_lab_run.py` (`occurrence_rows`, `LabSummary.not_read_by_reason`), `ingest/spl_advice_scope.py`
-(`_ENTITY`, `scope_index(entity_ends=)`).
+(`_ENTITY`; `scope_index(entity_ends=)` was removed by round 2).
+
+## Lab effects: reader debt round 2 (#339, #340, #341, 2026-12-06) — no migration, no ingest run, suite 4176 → 4205
+
+The three issues the PR #338 review filed, each measured on the corpus before the code changed, and one defect the
+measurement found. **No database was written**: the lab databases still hold runs 20 and 21 from older readers. The
+lab figures are a role-only read of the 14 openFDA partitions (220,448 wordings, no vocabulary, so no co-medication);
+the reader before this round reproduced the previous section's 502,242 readings and role counts exactly.
+
+- **#339, an HTML entity's ";" ends no sentence, for every reader.** `spl_advice_scope._ends_a_sentence` is the one
+  home of the two exceptions (an abbreviation, an entity); `_sentence_starts` and `span_crosses_sentence_boundary`
+  both ask it, and `scope_index` lost its `entity_ends` flag. **Measured on the DDI class pass: nothing moves.** The
+  class pass reads only the openFDA `drug_interactions` prose (27,406 wordings). That corpus holds 3 entities in all
+  (`&frac12;` twice, `&#43;` once), none before a capital or a digit, and no table. Today's code reproduced stored SPL
+  run 19 on `drugref_hygiene214` (299,374 class rows) except 177 rows, every one "non–potassium-sparing diuretics"
+  with a typeset dash: the PR #247 review dropped those after run 19 was written.
+- **#340, the outcome-verb list is measured.** Each candidate word was added alone and the 8,306
+  `not_an_effect.precondition` readings re-read. `_OUTCOME_VERB` gained `have`, `demonstrated`, `presented`,
+  `sustained`, `are`, `may`. **15 readings moved, every one a claim about the drug that had left the read view:**
+  12 × "Patients with cardiac disease may be more susceptible to the effects of hyperkalemia" (potassium labels, now
+  `not_read`) and 3 × "The most common adverse reactions in patients with <disease> are <term>, ..." (the first item
+  of the list, now `causes.adverse_reactions_section`). `have`, `demonstrated` and `presented` moved none.
+  `sustained` alone moved 39 true preconditions ("patients who have sustained an acute cerebral infarction or
+  hemorrhage"), so "who have sustained" joined "who have had" in the cue. **Measured and kept out, because every
+  reading they move is a true precondition:** `is` (4), `should` (1), `treated` (1), `received` (1).
+  **Decided: "who have had" after another condition stays `not_read`** (the safe direction; no such reading in the
+  corpus). The same now holds for "patients with diabetes who have hyperkalemia" (0 in the corpus, pinned by a test).
+- **#341, `platelet_count_decreased` has a direction-first form without "count".** "decreased / low / reduced
+  platelets", with "in", "of" or "blood" allowed between. **Plural only**: after a direction word the singular names
+  the mechanism in the corpus ("decrease platelet aggregation" 576, "inhibition" 393, "activity", "adhesiveness").
+  **Spaces only between its words**: across a comma it took the previous item's direction word ("hemoglobin
+  decreased, platelets decreased"; found by the hand read, one reading had changed its role). No free word gap, so
+  "increased/decreased/abnormal platelets" (107) is not read. **1,027 new mentions**: "decreased platelets" 513,
+  "decrease in platelets" 276, "decreased blood platelets" 188, "low platelets" 32, "decrease of platelets" 10,
+  "reduction in platelets" 6, "decreases in platelets" 2. By rule: `causes.verb` 327,
+  `causes.adverse_reactions_section` 297, `negated` 216, `causes.adverse_reactions_table` 161, `no_rule` 15,
+  `not_an_effect.precondition` 10, `monitoring.instruction` 1. Another 118 old readings kept their rule and got a
+  better span ("platelets, decreased" joined into the next item is now "decreased platelets").
+- **Found by the measurement and fixed: a direction word must start at a word start.** `_UP` and `_DOWN` had no
+  `\b`, so the direction-first forms matched inside a word. 55 readings started mid-word. **40 were wrong and are
+  gone:** "the fol-LOW-ing table: Serum Potassium Data" read `serum_potassium_decreased` (21, `causes`); "infuse
+  s-LOW-ly and monitor serum potassium" (11, `monitoring`); "fol-LOW-ed with daily platelet counts" and "fol-LOW-ing
+  therapy: platelet count" (6); "T-RISE-NOX therapy, maintain potassium concentrations" read
+  `serum_potassium_increased` (2). 3 kept their reading with a correct span ("crisis, increased blood creatinine").
+  **6 true readings were found only through glued text and are lost:** "RenalElevations of serum creatinine" (3),
+  "mayincrease serum potassium" (1), "alkalinephosphataseincreased, ... creatinine" (2). The analyte-first forms
+  are unchanged ("6.7Creatinine increased" is still read).
+
+**The next SPL_LAB run will differ from run 21 by this much (both rounds):** readings 503,425 → 503,223. This round
+alone: 502,242 → 503,223 (167 gone, 1,148 came, 15 changed rule); `causes` 406,427 → 407,186; `not_read` 59,459 →
+59,696 (`negated` 10,706 → 10,922, `no_rule` 43,692 → 43,713); `monitoring` 25,917 → 25,907; `not_an_effect` 8,306 →
+8,301; `more_dangerous` 1,314 and `interferes` 819, unchanged. Statements, the worklist and the precision sample
+were NOT re-measured (they need a run on a new database).
+
+**Traps.**
+- **Add a verb to `_OUTCOME_VERB` only after measuring it.** One word can hide in a true precondition: "sustained"
+  looked like the issue's own example and moved 39 true ones. The measurement is cheap: only a reading that is a
+  precondition today can move, so re-read those 8,306 with the candidate added.
+- **"may" and "are" are not outcome verbs; they start the predicate.** What follows them is said about the patients,
+  not brought by them. The list's name is kept; its comment says so.
+- **The `\b` sits inside `_UP` and `_DOWN`.** In an analyte-first form the direction word follows `\W+`, so the
+  `\b` is always true there and only the direction-first forms changed.
+- **A reading of the new platelet form can still be hidden.** "The percentage of patients with a decrease of
+  platelets to < 90,000/mm 3 was 1.5%" (tirofiban, 10 readings) reads `not_an_effect.precondition`: rule 8 takes a
+  counting phrase for a condition. 100 older readings have the same shape ("the number of patients with
+  hypokalemia", "the percent of patients with hyperkalemia was 18.6%"). **Filed #342**; not fixed here.
+- **A negation inside a parenthetical declines a whole list.** About 210 of the 216 `negated` platelet mentions are
+  one postmarketing sentence ("... creatine phosphokinase (not associated with NMS), ..., decreased platelets,
+  ..."). They stay in the read view as `not_read`. Noted on #304 as a tuning candidate.
+
+Code map: `ingest/spl_advice_scope.py` (`_ends_a_sentence`, `scope_index`), `ingest/spl_lab_terms.py` (`_UP`,
+`_DOWN`, `TERM_PATTERNS["platelet_count_decreased"]`), `ingest/spl_lab_read.py` (`_OUTCOME_VERB`,
+`_PRECONDITION_BEFORE`).
 
 ## The standing open-issue ledger
 
@@ -8510,7 +8582,9 @@ step 1, the source evaluation, done that day; step 2, the model, is PR #303; ste
 effects on laboratory values"). Its fourth role's consumer side is ReportTriage#36.
 **Lab effects, open:** **#307 and #308 done 2026-12-05** (§ "Lab effects: reader debt"); its review filed **#339** (an
 HTML entity's ";" still ends a sentence for the DDI readers), **#340** (outcome verbs outside the measured list) and
-**#341** (no "decreased platelets" term form) · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316,
+**#341** (no "decreased platelets" term form), **all three done 2026-12-06** (§ "Lab effects: reader debt round 2"),
+which filed **[#342](https://github.com/cairn-ehr/drugref/issues/342)** ("the number / percent of patients with
+<term>" reads as a precondition and hides about 110 readings) · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316,
 owner ruling; **#311 done by PR #323, the issue itself still open for the owner to close**) (§ "Lab effects: reviewer
 review and signing") · **#302** closed 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is
 `db/096` (§ "A drug lab-effect ruling can be withdrawn") · **#329** (pin that every reader of live moiety rulings names
@@ -8602,7 +8676,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4176 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4205 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

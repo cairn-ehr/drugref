@@ -42,6 +42,12 @@ def _terms(text):
     ("agranulocytosis", "agranulocytosis"),
     ("thrombocytopenia", "thrombocytopenia"),
     ("platelet counts decreased", "platelet_count_decreased"),
+    # direction first, without the word "count" (#341): the corpus's own shapes
+    ("decreased platelets, somnambulism", "platelet_count_decreased"),
+    ("Decrease in platelets", "platelet_count_decreased"),
+    ("leukopenia, decreased blood platelets, pancytopenia", "platelet_count_decreased"),
+    ("Low Platelets <50,000 cells/mm 3", "platelet_count_decreased"),
+    ("a decrease of platelets to < 90,000/mm 3", "platelet_count_decreased"),
 ])
 def test_each_term_is_found(text, term):
     assert term in [found for _, found in _terms(text)]
@@ -67,6 +73,19 @@ def test_each_term_is_found(text, term):
     # step-3 sample's 20 non-effects)
     "prolongation of the template bleeding time",
     "when bleeding times are determined",
+    # #341's new form is plural-only: the singular names the mechanism ...
+    "Naproxen may decrease platelet aggregation",
+    "a reduction in platelet inhibition",
+    "has a reduced effect on platelet activity",
+    "decreased platelets aggregation",
+    # ... and a list of directions names no single one
+    "increased/decreased/abnormal platelets",
+    # A DIRECTION WORD STARTS AT A WORD START: "low" inside "following", "slowly"
+    # and "followed", "rise" inside "TRISENOX" (40 wrong readings of the corpus)
+    "shown in the following table: Serum Potassium Data from trials",
+    "infuse slowly and monitor serum potassium concentrations",
+    "were followed with daily platelet counts",
+    "During TRISENOX therapy, maintain potassium concentrations above 4 mEq/L",
 ])
 def test_known_false_positives_are_refused(text):
     assert _terms(text) == []
@@ -87,6 +106,33 @@ def test_308_a_term_never_spans_a_sentence_end():
     text = ("Patients should have baseline serum potassium measurements. "
             "Low potassium levels.")
     assert _terms(text) == [("Low potassium levels", "serum_potassium_decreased")]
+
+
+def test_341_a_flattened_table_row_is_read_from_its_own_words():
+    """Before #308 this row was found only by joining "platelets 41 4.0 Decreased"
+    into the NEXT row; matched one sentence at a time it gave nothing."""
+    assert _terms("Decreased platelets 41 4.0 Decreased hemoglobin 36 4.1") == [
+        ("Decreased platelets", "platelet_count_decreased")]
+
+
+@pytest.mark.parametrize("text, span", [
+    # the direction word belongs to the item BEFORE the comma
+    ("hemoglobin decreased, platelets decreased, glucose increased",
+     "platelets decreased"),
+    # "Increased or decreased: -Platelets" heads a list of both directions
+    ("Increased or decreased: \u2013Platelets \u2013RBC", None),
+])
+def test_341_the_direction_first_form_joins_across_spaces_only(text, span):
+    """Measured: across a comma the new form took the previous item's direction
+    word and moved the span (one reading changed its role)."""
+    assert _terms(text) == ([(span, "platelet_count_decreased")] if span else [])
+
+
+def test_a_direction_word_inside_another_word_does_not_start_a_term():
+    """ "crisis" holds "risi": the span used to start there. The reading is the
+    same; its span now starts at the direction word."""
+    assert _terms("hypertensive crisis, increased blood creatinine") == [
+        ("increased blood creatinine", "serum_creatinine_increased")]
 
 
 def test_308_an_abbreviation_dot_does_not_end_the_sentence():

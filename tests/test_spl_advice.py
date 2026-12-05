@@ -337,6 +337,20 @@ def test_span_crosses_sentence_boundary():
     assert crosses("Use Potassium; Salts now.", 4, 20)   # ';' counts like '.'
 
 
+def test_339_an_html_entity_ends_no_sentence():
+    """The ";" that closes "&gt;" before a digit or a capital looked like a sentence
+    end (#339). One rule for every reader: the splitter and the boundary-crossing
+    check both skip it, and a real ";" still counts."""
+    from drugref.ingest.spl_advice_scope import scope_index
+    from drugref.ingest.spl_advice_scope import span_crosses_sentence_boundary as crosses
+    text = "Levels &gt; 5 ng/mL with Statins &#x2265; 2 Doses are high."
+    assert scope_index(text)[1] == [0]
+    assert sentence_span(text, text.index("Statins"), text.index("Statins") + 7) == (
+        0, len(text))
+    assert not crosses(text, text.index("Statins"), text.index("Doses") + 5)
+    assert scope_index("Levels rise; Statins are fine.")[1] == [0, 13]   # control
+
+
 def test_nmi_is_refused_for_a_mention_running_past_the_sentence_end():
     """The scope is widened only on the RETURNED reading; the read itself stays on the
     original sentence so _read_scope's refusal of NMI for a mention that runs past the

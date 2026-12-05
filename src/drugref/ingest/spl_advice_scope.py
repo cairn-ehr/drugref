@@ -20,7 +20,7 @@ _MARKER = re.compile(r"(?<!\S)\d+(?:\.\d+)+\s+(?=[A-Z])")
 _BOUNDARY = re.compile(r"[.;]\s+(?=[A-Z0-9])")
 _ABBREV = re.compile(r"(?:\be\.g|\bi\.e|\bapprox|\bvs)\.$", re.IGNORECASE)
 # The ";" that closes an HTML entity ("&gt; 33%", "&#x2265; 2"): table wordings
-# keep raw entities, and that ";" ends no sentence.
+# keep raw entities, and that ";" ends no sentence (#339).
 _ENTITY = re.compile(r"&#?\w+;$")
 # Task 9B: highlights end an item with a cross-reference "(7.1)", "( 5.6 , 7.2 )"
 # and no full stop before the next item; a bullet "•" starts one. Both are sentence
@@ -38,26 +38,28 @@ def _markers(text: str) -> list[int]:
     return [m.start() for m in _MARKER.finditer(text)]
 
 
-def _sentence_starts(text: str, markers: list[int], *,
-                     entity_ends: bool = True) -> list[int]:
-    """Sorted offsets where a sentence begins (always includes 0).
-
-    shortcut: `entity_ends=True` keeps the DDI readers' measured behaviour, where
-    an entity's ";" still ends a sentence; #339 measures them and drops the flag.
+def _ends_a_sentence(text: str, m: re.Match[str]) -> bool:
+    """False when the "." or ";" of a `_BOUNDARY` match closes an abbreviation
+    ("e.g.") or an HTML entity ("&gt;"). ONE HOME for both exceptions: the
+    splitter and `span_crosses_sentence_boundary` must agree on what a sentence
+    end is, for every reader (#339: the DDI corpus holds no such entity, so its
+    run-19 readings did not move).
     """
+    mark = m.start() + 1    # just past the "." or ";"
+    # Short windows only: "approx." is 7 characters, the longest entity name 10
+    # ("&thetasym;").
+    return not (_ABBREV.search(text, max(0, mark - 7), mark)
+                or _ENTITY.search(text, max(0, mark - 11), mark))
+
+
+def _sentence_starts(text: str, markers: list[int]) -> list[int]:
+    """Sorted offsets where a sentence begins (always includes 0)."""
     starts = {0, *markers}
     starts.update(m.end() for m in _XREF_END.finditer(text))
     starts.update(m.start() for m in _BULLET.finditer(text))
     starts.update(m.start() for m in _CELL_LABEL.finditer(text))
-    for m in _BOUNDARY.finditer(text):
-        # short window only: "e.g." is at most 6 characters before the dot
-        if _ABBREV.search(text, max(0, m.start() - 6), m.start() + 1):
-            continue
-        # longest entity name is 10 characters ("&thetasym;")
-        if not entity_ends and _ENTITY.search(
-                text, max(0, m.start() - 10), m.start() + 1):
-            continue
-        starts.add(m.end())
+    starts.update(m.end() for m in _BOUNDARY.finditer(text)
+                  if _ends_a_sentence(text, m))
     return sorted(starts)
 
 
@@ -71,14 +73,11 @@ def span_crosses_sentence_boundary(text: str, char_start: int, char_end: int) ->
 
     The matcher tokenises on letters/digits and ignores punctuation, so a class name
     can match ACROSS ". " ("Avoid Potassium. Salts ..." -> "Potassium Salts"): a
-    false mention. Same rule as the splitter (`_BOUNDARY`, abbreviations excluded);
-    a boundary that merely ends the span is fine.
+    false mention. Same rule as the splitter (`_ends_a_sentence`); a boundary that
+    merely ends the span is fine.
     """
-    for m in _BOUNDARY.finditer(text, char_start, char_end):
-        if m.end() < char_end and not _ABBREV.search(
-                text, max(0, m.start() - 6), m.start() + 1):
-            return True
-    return False
+    return any(m.end() < char_end and _ends_a_sentence(text, m)
+               for m in _BOUNDARY.finditer(text, char_start, char_end))
 
 
 def sentence_span(text: str, char_start: int, char_end: int) -> tuple[int, int]:
@@ -178,10 +177,8 @@ def row_block(text: str, starts: list[int], char_start: int,
     return None if end is None else (bounds[j][0], max(bounds[end][1], char_end), False)
 
 
-def scope_index(text: str, *,
-                entity_ends: bool = True) -> tuple[list[int], list[int]]:
+def scope_index(text: str) -> tuple[list[int], list[int]]:
     """`(markers, sentence_starts)` for one wording: compute once, pass to every
-    `read_advice` call on that wording. `entity_ends=False` (the lab reader) stops
-    the ";" of an HTML entity ending a sentence (`_sentence_starts`)."""
+    `read_advice` call on that wording."""
     markers = _markers(text)
-    return markers, _sentence_starts(text, markers, entity_ends=entity_ends)
+    return markers, _sentence_starts(text, markers)

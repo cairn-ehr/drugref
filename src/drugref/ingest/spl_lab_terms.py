@@ -20,7 +20,8 @@ analyte, "creatinine clearance" is dosing text, "platelet aggregation" is the
 antiplatelet mechanism. Changes from the survey: INR now needs a direction word
 (a bare "check the INR" is monitoring advice with no effect in it), the pathway
 term "bleeding" is a term like any other (`via_pathway` in the table) but never
-"bleeding time", and "creatinine phosphokinase" is refused.
+"bleeding time", "creatinine phosphokinase" is refused, and a direction word
+must start at a word start ("following" is not "low").
 
 **A TERM NEVER SPANS A SENTENCE END** (#308): `find_terms` matches one sentence at
 a time, so neither a word-gap join nor a refusal lookahead can reach into the next.
@@ -41,8 +42,11 @@ _CREATININE = r"creatinine(?!\W+(?:clearance|kinase|phosphokinase))"
 #: INR named three ways. "INR" itself is upper-case only (inline flag), so it can
 #: never match inside a lower-case word.
 _INR = r"(?:(?-i:\bINR\b)|international\W+normali[sz]ed\W+ratio|prothrombin\W+time)"
-_UP = r"(?:increas|elevat|rais|ris[ei])"
-_DOWN = r"(?:decreas|low|reduc|deplet)"
+#: A direction word STARTS AT A WORD START (`\b`): without it "low" matched inside
+#: "following" and "slowly", and "rise" inside "TRISENOX" (40 wrong readings of the
+#: corpus, 21 of them a `causes` for "the following table: Serum Potassium Data").
+_UP = r"\b(?:increas|elevat|rais|ris[ei])"
+_DOWN = r"\b(?:decreas|low|reduc|deplet)"
 #: Up to N words between the analyte and its direction word.
 _GAP = r"(?:\w+\W+){{0,{n}}}"
 
@@ -75,14 +79,23 @@ TERM_PATTERNS: dict[str, re.Pattern[str]] = {
         "bleeding": r"\bbleed\w*+(?![\s-]+times?\b)|\bha?emorrhag\w*",
         "inr_increased":
             rf"{_INR}\W+{_GAP.format(n=4)}(?:{_UP}|prolong)\w*"
-            rf"|(?:{_UP}|prolong)\w*\W+{_GAP.format(n=3)}{_INR}",
+            rf"|(?:{_UP}|\bprolong)\w*\W+{_GAP.format(n=3)}{_INR}",
         "neutropenia": r"\bneutropeni\w*",
         "agranulocytosis": r"\bagranulocyto\w*",
         "thrombocytopenia": r"\bthrombocytopeni\w*",
         # "platelet aggregation" is the antiplatelet mechanism, not a count.
+        # The last form has no "count" (#341: "decreased platelets", "decrease in
+        # platelets", "decreased blood platelets", "low platelets"). PLURAL ONLY:
+        # in the corpus the singular after a direction word names the mechanism
+        # ("decrease platelet aggregation / inhibition / activity / adhesiveness").
+        # No free word gap: "increased/decreased/abnormal platelets" names no one
+        # direction. SPACES ONLY between its words: across a comma the direction
+        # word belongs to the item before ("hemoglobin decreased, platelets
+        # decreased").
         "platelet_count_decreased":
             rf"\bplatelets?(?!\W+aggregat)\W+{_GAP.format(n=3)}{_DOWN}\w*"
-            rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}platelet\W+counts?",
+            rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}platelet\W+counts?"
+            rf"|{_DOWN}\w*\s+(?:(?:in|of|blood)\s+)?platelets\b(?!\W+aggregat)",
     }.items()
 }
 
@@ -117,11 +130,12 @@ def sentence_starts(text: str) -> tuple[int, ...]:
 
     THE ONE HOME of the lab reader's sentences: `find_terms` matches inside them
     and `spl_lab_read.read_wording` takes each term's scope from them, so a scope
-    always holds its term. An HTML entity's ";" ends no sentence here ("Serum
-    creatinine (&gt; 33% increase" is one table cell). Cached for the wording in
-    hand, because both callers ask about the same text in turn.
+    always holds its term. An HTML entity's ";" ends no sentence ("Serum
+    creatinine (&gt; 33% increase" is one table cell; the splitter's rule for
+    every reader since #339). Cached for the wording in hand, because both callers
+    ask about the same text in turn.
     """
-    return tuple(scope_index(text, entity_ends=False)[1])
+    return tuple(scope_index(text)[1])
 
 
 def find_terms(text: str) -> list[tuple[int, int, str]]:

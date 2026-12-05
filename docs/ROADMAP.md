@@ -1636,6 +1636,16 @@ reader's runs. Its review filed #339 (an HTML entity's ";" still ends a sentence
 verbs outside the measured list) and #341 (no "decreased platelets" term form). PROJECT-NOTES § "Lab effects:
 reader debt".
 
+### Lab effects: reader debt round 2 (#339, #340, #341) ✅ DONE (2026-12-06) — no migration, no ingest run
+The three issues that review filed, each measured on the corpus first. An HTML entity's ";" ends no sentence for any
+reader (the DDI class pass does not move: its corpus holds no such entity). The outcome-verb list is measured and
+gained `have`, `demonstrated`, `presented`, `sustained`, `are` and `may`: 15 claims about the drug came back into the
+read view, and no true precondition left it. `platelet_count_decreased` has a direction-first form without "count"
+(1,027 new mentions). Found by the measurement and fixed: a direction word must start at a word start ("following"
+was read as "low", 40 wrong readings). Readings on the openFDA corpus: 502,242 → 503,223, with no database written.
+Filed #342 (a counting phrase before "patients with" reads as a precondition, about 110 readings hidden).
+PROJECT-NOTES § "Lab effects: reader debt round 2".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
