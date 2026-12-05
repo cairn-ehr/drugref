@@ -72,6 +72,18 @@ def _ingest(conn, corpus):
                                       release="fixture")
 
 
+def test_307_occurrence_rows_counts_each_decline_reason():
+    """Pure (no database). The reason is counted for the run summary and NOT
+    stored: db/091's CHECK keeps `role_rule` NULL on a `not_read` row."""
+    rows, declined = spl_lab_run.occurrence_rows(
+        {"k1": "Hyperkalemia.", "k2": "No cases of neutropenia were reported.",
+         "k3": "Hyperkalemia may occur. Neutropenia."},
+        directions={"hyperkalemia": "high", "neutropenia": "low"},
+        vocab=None, class_vocab=None, own={})
+    assert declined == {"no_rule": 2, "negated": 1}
+    assert [row.role_rule for row in rows] == [None, None, "causes.verb", None]
+
+
 @pytest.mark.usefixtures("_clean")
 def test_the_whole_path(conn, corpus):
     _registry(conn)
@@ -85,6 +97,7 @@ def test_the_whole_path(conn, corpus):
     assert summary.labels_by_resolution == {
         "combination": 5, "openfda_unii": 2, "dailymed_active_moiety": 1}
     assert summary.readings_by_role == {"causes": 2}
+    assert summary.not_read_by_reason == {}
 
     run, finished = conn.execute(
         "SELECT ingest_run_id, finished_at IS NOT NULL FROM drugref.ingest_run "
@@ -157,6 +170,28 @@ def test_quotes_are_written_and_never_for_a_drug_interactions_wording(conn, tmp_
     assert set(quoted) == {"warnings"}
     assert 0 < quoted["warnings"] <= len(LONG) / 4
     assert summary.quotes >= 1 and summary.quoted_chars == quoted["warnings"]
+
+
+@pytest.mark.usefixtures("_clean")
+def test_307_a_run_reports_its_decline_reasons(conn, tmp_path):
+    """The whole-path fixture declines nothing, so this run carries one bare term:
+    its reason reaches the summary, and its stored `role_rule` passes db/091's
+    CHECK as NULL."""
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip", extra=[
+        {"set_id": "declined-1", "version": "1", "warnings": ["Hyperkalemia."]}])
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    _seed_registry(conn)
+    summary = _ingest(conn, (openfda, [part]))
+
+    assert summary.not_read_by_reason == {"no_rule": 1}
+    assert summary.readings_by_role["not_read"] == 1
+    assert "not_read by reason {'no_rule': 1}" in str(summary)
+    assert conn.execute(
+        "SELECT role_rule FROM drugref.spl_lab_effect_occurrence "
+        "WHERE role_read = 'not_read'").fetchall() == [(None,)]
 
 
 @pytest.mark.usefixtures("_clean")

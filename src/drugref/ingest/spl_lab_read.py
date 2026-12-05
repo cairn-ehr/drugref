@@ -30,7 +30,12 @@ and only when no reason clause ("because ...") sits in between. A negated report
 ("no cases of neutropenia were reported") reads `not_read`, which stays in the
 read view: the reader does not claim the opposite, it declines to read.
 
-**PRECEDENCE** (first that fires wins), each rule named in `role_rule`:
+**A `not_read` SAYS WHY** (#307): `Reading.not_read_reason` names the decline rule
+(`NOT_READ_REASONS`). It is counted per run and NOT stored: db/091's CHECK keeps
+`role_rule` NULL on a `not_read` row.
+
+**PRECEDENCE** (first that fires wins), each rule named in `role_rule`, or in
+`not_read_reason` when it declines:
 
 0. a cross-reference title or a definition just before the term -- `not_read`;
 1. `causes.adverse_reactions_table`  -- the wording is an HTML table (only the
@@ -46,13 +51,16 @@ read view: the reader does not claim the opposite, it declines to read.
 6. `not_an_effect.precondition`      -- "contraindicated in ..." or "history of ..."
    before the term: these beat a causal verb;
 7. `causes.verb`                     -- a causal or reporting verb;
-8. `not_an_effect.precondition`      -- any other precondition the patient brings;
+8. `not_an_effect.precondition`      -- any other precondition the patient brings.
+   Neither this rule nor rule 6's "history of" reaches the term across an outcome
+   verb ("had", "showed"): that sentence is a claim (#308);
 9. `causes.adverse_reactions_section` -- the wording opens with the AE heading.
 
 **THE SCOPE IS THE SENTENCE** (`spl_advice_scope`'s splitter, shared with the DDI
-reader). The section a wording sits in is NOT an input: a reading is stored per
-wording (`spl_lab_effect_occurrence` is keyed on `text_key`), and one wording may
-in principle sit in two sections.
+reader; `spl_lab_terms.sentence_starts` is this reader's one call to it, and there
+an HTML entity's ";" ends no sentence). The section a wording sits in is NOT an
+input: a reading is stored per wording (`spl_lab_effect_occurrence` is keyed on
+`text_key`), and one wording may in principle sit in two sections.
 
 The rules are a first seed, written against the source evaluation's survey and
 tuned by the precision sample (design spec 9); expect them to change.
@@ -62,12 +70,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from drugref.ingest import spl_lab_terms, spl_match
-from drugref.ingest.spl_advice_scope import scope_index, span_from
+from drugref.ingest.spl_advice_scope import span_from
 
 #: The `role_read` vocabulary. db/091's CHECK on `spl_lab_effect_occurrence` is its
 #: second home; `test_spl_lab_schema` admits each value.
 ROLES = ("causes", "more_dangerous", "monitoring", "interferes", "not_read",
          "not_an_effect")
+#: Why a reading is `not_read` (#307), in precedence order: rule 0 (two reasons),
+#: the zero table row, rule 5 (three reasons), and "no rule fired".
+NOT_READ_REASONS = ("cross_reference", "definition", "zero_row", "negated",
+                    "animal", "other_cause", "no_rule")
 SCOPE_SENTENCE = "sentence"
 
 
@@ -134,6 +146,13 @@ _CONTRAINDICATED = _rx(
     r"\bcontraindicated\s+(?:for\s+use\s+)?in\b"
     r"(?:(?!\b(?:because|since|due\s+to|as\s+(?:it|this|they)|which|so\s+that)\b)"
     r"[^.;:]){0,150}$")
+#: An OUTCOME VERB between a precondition cue and the term makes the term a claim
+#: about the drug: "patients with renal impairment treated with lisinopril HAD
+#: hyperkalemia". Reading that as a precondition hid it (#308), so rules 6
+#: (history) and 8 stop at one. A short list, not every finite verb: "have" and
+#: others are unmeasured (#340).
+_OUTCOME_VERB = r"(?:had|has|showed|exhibited|suffered)\b"
+_OUTCOME = _rx(r"\b" + _OUTCOME_VERB)
 #: The term must follow "history of" within two words ("history of upper GI
 #: bleeding"); a longer gap is a new clause whose subject the history only
 #: qualifies ("history of atrial fibrillation major bleeding occurred").
@@ -148,11 +167,19 @@ _CAUSES = _rx(
     r"|incidence|risk\s+(?:of|for)|cases?\s+of|episodes?\s+of"
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")
 #: Before the term, with no comma or semicolon between: a condition the patient has.
+#: No cue reaches across an outcome verb (`_OUTCOME_VERB`): `_NO_OUTCOME` is one
+#: character of a gap and `_NO_OUTCOME_WORD` one word of it, each refused where
+#: such a verb starts. "who have had" is part of the cue (a history), so its "had"
+#: is not in the gap.
+_NO_OUTCOME = r"(?:(?!\b" + _OUTCOME_VERB + r")[^,;:()])"
+_NO_OUTCOME_WORD = r"(?:(?!" + _OUTCOME_VERB + r")\w+\s+)"
 _PRECONDITION_BEFORE = _rx(
-    r"(?:\bpatients\s+(?:with|who\s+have|having)\s+[^,;:()]{0,60}"
-    r"|\b(?:history|presence)\s+of\s+[^,;:()]{0,40}"
-    r"|\b(?:pre-?existing|underlying|baseline|uncorrected)\s+(?:\w+\s+){0,2}"
-    r"|\bcorrect(?:ed|ing)?\s+(?:any\s+)?(?:\w+\s+){0,3})$")
+    r"(?:\bpatients\s+(?:with|who\s+have(?:\s+had)?|having)\s+" + _NO_OUTCOME
+    + r"{0,60}"
+    r"|\b(?:history|presence)\s+of\s+" + _NO_OUTCOME + r"{0,40}"
+    r"|\b(?:pre-?existing|underlying|baseline|uncorrected)\s+" + _NO_OUTCOME_WORD
+    + r"{0,2}"
+    r"|\bcorrect(?:ed|ing)?\s+(?:any\s+)?" + _NO_OUTCOME_WORD + r"{0,3})$")
 _PRECONDITION_AFTER = _rx(r"^\W*(?:\w+\W+){0,4}?(?:should|must)\s+be\s+corrected")
 #: A co-administration cue: the drug or class named AFTER it is the co-medication.
 #: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
@@ -173,7 +200,8 @@ _CO_MED_CUE = _rx(
 
 @dataclass(frozen=True, kw_only=True)
 class Reading:
-    """One `spl_lab_effect_occurrence` row, minus run, source and text_key."""
+    """One `spl_lab_effect_occurrence` row, minus run, source and text_key, plus
+    `not_read_reason`, which is not stored."""
 
     char_start: int
     char_end: int
@@ -181,6 +209,9 @@ class Reading:
     direction_read: str
     role_read: str
     role_rule: str | None
+    #: One of `NOT_READ_REASONS` when `role_read` is `not_read`, else None. Not a
+    #: column: the orchestrator counts it (`LabSummary.not_read_by_reason`).
+    not_read_reason: str | None
     co_medication_moiety_uuid: str | None
     co_medication_class_uuid: str | None
     scope: str
@@ -189,18 +220,24 @@ class Reading:
 
 
 def read_role(text: str, scope: tuple[int, int],
-              span: tuple[int, int]) -> tuple[str, str | None]:
-    """`(role_read, role_rule)` for the term at `span` in the sentence `scope`."""
+              span: tuple[int, int]) -> tuple[str, str]:
+    """`(role_read, why)` for the term at `span` in the sentence `scope`.
+
+    `why` is the `role_rule` that fired or, for `not_read`, the reason it declined
+    (one of `NOT_READ_REASONS`); `read_wording` files it under the right field.
+    """
     (s0, s1), (start, end) = scope, span
     sentence, before, after = text[s0:s1], text[s0:start], text[end:s1]
     # The term's CLAUSE: the splitter keeps ";" inside a sentence, and an animal or
     # a reagent in another clause says nothing about this term.
     clause = before.rsplit(";", 1)[-1] + text[start:end] + after.split(";", 1)[0]
-    if _CROSS_REF.search(before) or _DEFINITION.search(before):
-        return "not_read", None
+    if _CROSS_REF.search(before):
+        return "not_read", "cross_reference"
+    if _DEFINITION.search(before):
+        return "not_read", "definition"
     if _TABLE.search(text):
         if _zero_row(text, end):
-            return "not_read", None
+            return "not_read", "zero_row"
         return "causes", "causes.adverse_reactions_table"
     if _INTERFERES.search(clause):
         return "interferes", "interferes.assay"
@@ -211,14 +248,19 @@ def read_role(text: str, scope: tuple[int, int],
             return "more_dangerous", "more_dangerous.risk_factor"
     if _MONITOR.search(sentence):
         return "monitoring", "monitoring.instruction"
-    if (_NEGATED.search(sentence) or _ANIMAL.search(clause)
-            or _OTHER_CAUSE.search(after)):
-        return "not_read", None
+    if _NEGATED.search(sentence):
+        return "not_read", "negated"
+    if _ANIMAL.search(clause):
+        return "not_read", "animal"
+    if _OTHER_CAUSE.search(after):
+        return "not_read", "other_cause"
     history = _HISTORY.search(before)
-    # A causal verb INSIDE the history gap ("history of ulcers may develop
-    # bleeding") makes the term a claim again, so the gap must hold none.
+    # A causal or outcome verb INSIDE the history gap ("history of ulcers may
+    # develop bleeding", "history of gout had hyperkalemia") makes the term a
+    # claim again, so the gap must hold none.
     if _CONTRAINDICATED.search(before) or (
-            history and not _CAUSES.search(history.group(1))):
+            history and not _CAUSES.search(history.group(1))
+            and not _OUTCOME.search(history.group(1))):
         return "not_an_effect", "not_an_effect.precondition"
     if _CAUSES.search(sentence):
         return "causes", "causes.verb"
@@ -226,7 +268,7 @@ def read_role(text: str, scope: tuple[int, int],
         return "not_an_effect", "not_an_effect.precondition"
     if _AE_HEADING.search(text):
         return "causes", "causes.adverse_reactions_section"
-    return "not_read", None
+    return "not_read", "no_rule"
 
 
 def _zero_row(text: str, end: int) -> bool:
@@ -300,7 +342,7 @@ def read_wording(
     terms = spl_lab_terms.find_terms(text)
     if not terms:
         return []
-    _, starts = scope_index(text)
+    starts = spl_lab_terms.sentence_starts(text)    # the ones the terms came from
     term_spans = [(start, end) for start, end, _ in terms]
     drugs: tuple[spl_match.Occurrence, ...] = ()
     classes: tuple[spl_match.ClassOccurrence, ...] = ()
@@ -316,14 +358,16 @@ def read_wording(
     readings = []
     for start, end, term in terms:
         scope = span_from(starts, len(text), start)
-        role, rule = read_role(text, scope, (start, end))
+        role, why = read_role(text, scope, (start, end))
+        declined = role == "not_read"
         moiety, klass = _co_medication(text, scope, drugs, classes, own_moieties,
                                        term_spans)
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
-            direction_read=directions[term], role_read=role, role_rule=rule,
+            direction_read=directions[term], role_read=role,
+            role_rule=None if declined else why,
+            not_read_reason=why if declined else None,
             co_medication_moiety_uuid=moiety, co_medication_class_uuid=klass,
-            scope=SCOPE_SENTENCE, scope_start=scope[0],
-            # A term can run past a sentence start the splitter placed inside it.
-            scope_end=max(scope[1], end)))
+            # `find_terms` matches inside one sentence, so the scope holds the term.
+            scope=SCOPE_SENTENCE, scope_start=scope[0], scope_end=scope[1]))
     return readings
