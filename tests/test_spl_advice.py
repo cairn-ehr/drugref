@@ -4,6 +4,8 @@
 Texts are synthesised (rule 6) -- never real label prose.
 """
 
+import pytest
+
 from drugref.ingest.spl_advice import ADVICE_RULES, LEVELS, NMI_TEMPLATES, read_advice
 from drugref.ingest.spl_advice_scope import sentence_span
 
@@ -343,12 +345,28 @@ def test_339_an_html_entity_ends_no_sentence():
     check both skip it, and a real ";" still counts."""
     from drugref.ingest.spl_advice_scope import scope_index
     from drugref.ingest.spl_advice_scope import span_crosses_sentence_boundary as crosses
-    text = "Levels &gt; 5 ng/mL with Statins &#x2265; 2 Doses are high."
+    text = "Levels &gt; ULN with Statins &#x2265; 2 Doses are high."
     assert scope_index(text)[1] == [0]
     assert sentence_span(text, text.index("Statins"), text.index("Statins") + 7) == (
         0, len(text))
     assert not crosses(text, text.index("Statins"), text.index("Doses") + 5)
     assert scope_index("Levels rise; Statins are fine.")[1] == [0, 13]   # control
+
+
+@pytest.mark.parametrize("text", [
+    "Take approx. 5 mg daily.",              # the longest abbreviation
+    "approx. 5 mg daily.",                   # ... at the very start of the text
+    "Use the class, i.e. Statins, daily.",
+    "An increase vs. Placebo was seen.",
+    "&thetasym; Then stop.",                 # the longest HTML 4 entity name
+])
+def test_339_each_exception_fits_its_window(text):
+    """`_ends_a_sentence` looks back a fixed number of characters; every listed
+    abbreviation and the longest entity must fit in it."""
+    from drugref.ingest.spl_advice_scope import scope_index
+    from drugref.ingest.spl_advice_scope import span_crosses_sentence_boundary as crosses
+    assert scope_index(text)[1] == [0]
+    assert not crosses(text, 0, len(text) - 1)
 
 
 def test_nmi_is_refused_for_a_mention_running_past_the_sentence_end():

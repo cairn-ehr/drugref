@@ -84,18 +84,24 @@ TERM_PATTERNS: dict[str, re.Pattern[str]] = {
         "agranulocytosis": r"\bagranulocyto\w*",
         "thrombocytopenia": r"\bthrombocytopeni\w*",
         # "platelet aggregation" is the antiplatelet mechanism, not a count.
-        # The last form has no "count" (#341: "decreased platelets", "decrease in
-        # platelets", "decreased blood platelets", "low platelets"). PLURAL ONLY:
-        # in the corpus the singular after a direction word names the mechanism
-        # ("decrease platelet aggregation / inhibition / activity / adhesiveness").
-        # No free word gap: "increased/decreased/abnormal platelets" names no one
-        # direction. SPACES ONLY between its words: across a comma the direction
-        # word belongs to the item before ("hemoglobin decreased, platelets
-        # decreased").
+        # The last form is direction-first without "count" (#341: "decreased
+        # platelets", "decrease in platelets", "decreased blood platelets", "low
+        # platelets"). PLURAL ONLY: in the corpus the singular after a direction
+        # word names the mechanism ("decrease platelet aggregation / inhibition /
+        # activity / adhesiveness"). No free word gap: "increased/decreased/abnormal
+        # platelets" names no single direction. SPACES ONLY between its words, and
+        # NO DOWN WORD RIGHT AFTER: in a list of "X decreased" items the direction
+        # word before "platelets" belongs to the item before ("hemoglobin
+        # decreased, platelets decreased"; "Neutrophils decreased Platelets
+        # decreased", 14 corpus readings).
+        # shortcut: "X decreased Platelets increased" would read as a decrease (0
+        # in the corpus). Refusing an UP word after too loses 9 true "Decreased
+        # platelets Increased bilirubin" rows; measure before changing it.
         "platelet_count_decreased":
             rf"\bplatelets?(?!\W+aggregat)\W+{_GAP.format(n=3)}{_DOWN}\w*"
             rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}platelet\W+counts?"
-            rf"|{_DOWN}\w*\s+(?:(?:in|of|blood)\s+)?platelets\b(?!\W+aggregat)",
+            rf"|{_DOWN}\w*\s+(?:(?:in|of|blood)\s+)?platelets\b(?!\W+aggregat)"
+            rf"(?!\s+{_DOWN})",
     }.items()
 }
 

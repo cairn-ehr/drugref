@@ -76,16 +76,31 @@ def test_each_term_is_found(text, term):
     # #341's new form is plural-only: the singular names the mechanism ...
     "Naproxen may decrease platelet aggregation",
     "a reduction in platelet inhibition",
-    "has a reduced effect on platelet activity",
+    "reduced platelet activity",
     "decreased platelets aggregation",
     # ... and a list of directions names no single one
     "increased/decreased/abnormal platelets",
+    "increased, decreased or abnormal platelets",
+    # ONE LISTED CONNECTOR ("in", "of", "blood"), not a free word gap (0 corpus
+    # readings in the sections read)
+    "decrease in blood platelets",
+    "decrease in the number of platelets",
+    "may decrease the platelets",
+    "decreased blood, platelets",
     # A DIRECTION WORD STARTS AT A WORD START: "low" inside "following", "slowly"
     # and "followed", "rise" inside "TRISENOX" (40 wrong readings of the corpus)
     "shown in the following table: Serum Potassium Data from trials",
     "infuse slowly and monitor serum potassium concentrations",
     "were followed with daily platelet counts",
     "During TRISENOX therapy, maintain potassium concentrations above 4 mEq/L",
+    # ... and the same for every other stem (words written for the test)
+    "careful appraisal of serum potassium",
+    "unincreased serum potassium",
+    "nonelevated serum creatinine",
+    "nonprolonged prothrombin time",
+    "undecreased platelet counts",
+    "irreducible platelet counts",
+    "undepleted serum potassium",
 ])
 def test_known_false_positives_are_refused(text):
     assert _terms(text) == []
@@ -128,11 +143,42 @@ def test_341_the_direction_first_form_joins_across_spaces_only(text, span):
     assert _terms(text) == ([(span, "platelet_count_decreased")] if span else [])
 
 
+def test_341_a_space_joined_postfix_row_keeps_its_own_direction_word():
+    """Flattened table cells ("X decreased Y decreased ...", 14 corpus readings):
+    the "decreased" before "Platelets" belongs to the item before, as across a
+    comma. The older analyte-first form reads the row (its word gap runs on to the
+    next item's direction word, as it always did)."""
+    (span, term), = _terms(
+        "Neutrophils decreased Platelets decreased Hemoglobin decreased")
+    assert term == "platelet_count_decreased"
+    assert span.startswith("Platelets decreased")
+
+
+def test_341_a_prefix_row_before_an_increase_is_still_read():
+    """The control (9 corpus readings): refusing ANY direction word after
+    "platelets" would lose this row, so only a DOWN word is refused."""
+    assert _terms("Decreased neutrophils/granulocytes Decreased platelets "
+                  "Increased bilirubin 1.6 1.1") == [
+        ("Decreased platelets", "platelet_count_decreased")]
+
+
 def test_a_direction_word_inside_another_word_does_not_start_a_term():
     """ "crisis" holds "risi": the span used to start there. The reading is the
     same; its span now starts at the direction word."""
     assert _terms("hypertensive crisis, increased blood creatinine") == [
         ("increased blood creatinine", "serum_creatinine_increased")]
+
+
+@pytest.mark.parametrize("text", [
+    "Hepatic/RenalElevations of serum creatinine and BUN",
+    "Potassium-sparing diuretics mayincrease serum potassium",
+    "alkalinephosphataseincreased, blood creatinine",
+])
+def test_glued_text_is_a_known_loss_of_the_word_start_rule(text):
+    """HARM DIRECTION, accepted: these 6 corpus readings are true, but were found
+    only because a direction word matched mid-word. #344 asks where the glue comes
+    from; until then the loss is a decision, pinned here."""
+    assert _terms(text) == []
 
 
 def test_308_an_abbreviation_dot_does_not_end_the_sentence():
@@ -159,7 +205,7 @@ def test_the_sentences_are_split_once_per_wording(monkeypatch):
     calls = []
     real = t.scope_index
     monkeypatch.setattr(
-        t, "scope_index", lambda text, **kw: calls.append(1) or real(text, **kw))
+        t, "scope_index", lambda text: calls.append(1) or real(text))
     readings = spl_lab_read.read_wording(
         "Hyperkalemia may occur. It was split once.",
         directions={"hyperkalemia": "high"})

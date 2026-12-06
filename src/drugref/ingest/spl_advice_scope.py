@@ -42,12 +42,12 @@ def _ends_a_sentence(text: str, m: re.Match[str]) -> bool:
     """False when the "." or ";" of a `_BOUNDARY` match closes an abbreviation
     ("e.g.") or an HTML entity ("&gt;"). ONE HOME for both exceptions: the
     splitter and `span_crosses_sentence_boundary` must agree on what a sentence
-    end is, for every reader (#339: the DDI corpus holds no such entity, so its
-    run-19 readings did not move).
+    end is, for every reader (#339).
     """
     mark = m.start() + 1    # just past the "." or ";"
-    # Short windows only: "approx." is 7 characters, the longest entity name 10
-    # ("&thetasym;").
+    # Short windows only: "approx." is 7 characters; the longest HTML 4 entity is
+    # 10 ("&thetasym;") and its window 11, one to spare. A longer HTML 5 name
+    # ("&CounterClockwiseContourIntegral;") still ends a sentence.
     return not (_ABBREV.search(text, max(0, mark - 7), mark)
                 or _ENTITY.search(text, max(0, mark - 11), mark))
 

@@ -155,10 +155,16 @@ _CONTRAINDICATED = _rx(
 #: hyperkalemia"; "adverse reactions in patients with myeloma ARE
 #: thrombocytopenia, ...").
 #: A MEASURED list, not every finite verb (#340, 8,306 precondition readings of
-#: the corpus): "may" moved 12 and "are" 3, every one a claim; the other additions
-#: moved none. Kept OUT because every reading they move is a true precondition:
-#: "is" (4: "disease states in which there is increased danger of hemorrhage"),
-#: "should", "treated", "received". Measure a new verb before adding it.
+#: the corpus): "may" moved 12 and "are" 3, every one a claim; "have",
+#: "demonstrated" and "presented" moved none. "sustained" ALONE moved 39 true
+#: preconditions: it is safe only because "who have sustained" is part of the
+#: cue (`_PRECONDITION_BEFORE`). Kept OUT because every reading they move is a
+#: true precondition: "is" (4: "disease states in which there is increased danger
+#: of hemorrhage"), "should", "treated", "received". Measure a new verb before
+#: adding it.
+#: The cost, in the safe direction: a precondition in a relative clause after
+#: another condition ("patients with diabetes WHO HAVE / WHO ARE prone to / WHO
+#: MAY HAVE hyperkalemia") is declined (`not_read`), not hidden. 0 corpus readings.
 _OUTCOME_VERB = (r"(?:had|has|have|showed|exhibited|suffered|demonstrated|presented"
                  r"|sustained|are|may)\b")
 _OUTCOME = _rx(r"\b" + _OUTCOME_VERB)
