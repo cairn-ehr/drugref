@@ -8309,6 +8309,41 @@ database).
 
 Code map: `ingest/spl_lab_read.py` (`_COUNTED_PATIENTS`, `_CAUSES`), `tests/test_spl_lab_read_counting.py`.
 
+## Lab effects: glued text (#344, 2026-12-06) — no migration, no ingest run, suite 4252 → 4254
+
+Round 2's word-start rule lost 6 true readings that were found only because the label text was glued, with no space
+before the direction word. **The glue is in openFDA's own fields, not in our normalisation**: the raw JSON strings read
+"RenalElevations of serum creatinine", "drugs that mayincrease serum potassiummay lead to hyperkalemia" and
+"MetabolicandNutritionalSystem: Infrequent: weightloss, alkalinephosphataseincreased". `spl.normalise_text` only
+collapses whitespace, so no change there could split them (and none would move `text_key`).
+
+**A capital right after a lower-case letter is a word start** for a direction word (`spl_lab_terms._WORD_START`, the
+one home now of `_UP`, `_DOWN` and `_PROLONG`). The join is case-sensitive (`(?-i:...)` inside the case-insensitive
+patterns), so a letter inside an all-capitals word ("TRISENOX", "FOLLOWING") still starts nothing. **No database was
+written.** Measured the same way as the rounds before (a role-only read of the 14 openFDA partitions, 220,448
+wordings); the reader before this round reproduced round 3's 503,223 readings and every count by role.
+
+- **3 readings came, none went, nothing else moved**: the three "RenalElevations of serum creatinine"
+  (`serum_creatinine_increased`, `causes.verb`; three wordings, one per label, of the same adverse-reactions text).
+  Readings 503,223 → 503,226; `causes` 407,427 → 407,430; every other role unchanged.
+- **The whole corpus has only 103 lower-then-capital joins before a direction word** ("casesDecreases Compared to
+  Placebo", "mellitusIncreased requirements for insulin", ...). Only the three above sit next to a lab term.
+- **Still lost, a decision pinned by a test (3 readings):** "mayincrease serum potassium" (1) and
+  "alkalinephosphataseincreased, ... creatinine" (2) carry no mark of a word start. Reading mid-word again would bring
+  back round 2's 40 wrong readings.
+- **The "prolong" of the INR-first form had no `\b`.** Harmless (a `\W` always comes before it there), but it now uses
+  `_PROLONG` like the direction-first form, so the rule has one home.
+- **Left as it is: `tools/lab_effect_survey.py`** still matches direction words mid-word. It is step 1's source
+  evaluation and its figures are quoted in that round's immutable records; its docstring already names the
+  difference. Re-stating its figures would rewrite a historical measurement, not fix the reader.
+
+**The next SPL_LAB run will differ from run 21 by this much (all four rounds):** readings 503,425 → 503,226;
+`causes` 406,776 → 407,430; `not_an_effect` 8,308 → 8,072; `not_read` 60,029 → 59,684; `monitoring` 26,178 →
+25,907; `interferes` 820 → 819; `more_dangerous` 1,314.
+
+Code map: `ingest/spl_lab_terms.py` (`_WORD_START`, `_UP`, `_DOWN`, `_PROLONG`), `tests/test_spl_lab_terms.py`
+(`test_344_*`, `test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule`).
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8660,7 +8695,8 @@ HTML entity's ";" still ends a sentence for the DDI readers), **#340** (outcome 
 which filed **[#342](https://github.com/cairn-ehr/drugref/issues/342)** ("the number / percent of patients with
 <term>" reads as a precondition and hides about 110 readings; **done 2026-12-06**, 229 readings came back, § "Lab
 effects: counted patients"); its own review filed **#344** (6 true readings found
-only through glued text are lost to the word-start rule) and **#345** ("platelet count falls below N" is not a term
+only through glued text are lost to the word-start rule; **done 2026-12-06**, the glue is openFDA's own and 3 came
+back, § "Lab effects: glued text") and **#345** ("platelet count falls below N" is not a term
 form) · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
@@ -8753,7 +8789,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4252 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4254 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

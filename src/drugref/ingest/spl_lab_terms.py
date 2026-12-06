@@ -21,7 +21,8 @@ antiplatelet mechanism. Changes from the survey: INR now needs a direction word
 (a bare "check the INR" is monitoring advice with no effect in it), the pathway
 term "bleeding" is a term like any other (`via_pathway` in the table) but never
 "bleeding time", "creatinine phosphokinase" is refused, and a direction word
-must start at a word start ("following" is not "low").
+must start at a word start ("following" is not "low"; "RenalElevations" glues
+two words, and the capital starts one).
 
 **A TERM NEVER SPANS A SENTENCE END** (#308): `find_terms` matches one sentence at
 a time, so neither a word-gap join nor a refusal lookahead can reach into the next.
@@ -42,11 +43,17 @@ _CREATININE = r"creatinine(?!\W+(?:clearance|kinase|phosphokinase))"
 #: INR named three ways. "INR" itself is upper-case only (inline flag), so it can
 #: never match inside a lower-case word.
 _INR = r"(?:(?-i:\bINR\b)|international\W+normali[sz]ed\W+ratio|prothrombin\W+time)"
-#: A direction word STARTS AT A WORD START (`\b`): without it "low" matched inside
+#: A direction word STARTS AT A WORD START: without it "low" matched inside
 #: "following" and "slowly", and "rise" inside "TRISENOX" (40 wrong readings of the
 #: corpus, 21 of them a `causes` for "the following table: Serum Potassium Data").
-_UP = r"\b(?:increas|elevat|rais|ris[ei])"
-_DOWN = r"\b(?:decreas|low|reduc|deplet)"
+#: A word start is `\b`, or a capital right after a lower-case letter (#344):
+#: openFDA's own text glues a heading to its first word ("RenalElevations of serum
+#: creatinine"). The join is case-SENSITIVE (`(?-i:`), so no letter inside an
+#: all-capitals word ("TRISENOX") starts one.
+_WORD_START = r"(?:\b|(?-i:(?<=[a-z])(?=[A-Z])))"
+_UP = rf"{_WORD_START}(?:increas|elevat|rais|ris[ei])"
+_DOWN = rf"{_WORD_START}(?:decreas|low|reduc|deplet)"
+_PROLONG = rf"{_WORD_START}prolong"
 #: Up to N words between the analyte and its direction word.
 _GAP = r"(?:\w+\W+){{0,{n}}}"
 
@@ -78,8 +85,8 @@ TERM_PATTERNS: dict[str, re.Pattern[str]] = {
         # `[\s-]+`, not `\W+`, so "bleeding. Time to onset" is still bleeding.
         "bleeding": r"\bbleed\w*+(?![\s-]+times?\b)|\bha?emorrhag\w*",
         "inr_increased":
-            rf"{_INR}\W+{_GAP.format(n=4)}(?:{_UP}|prolong)\w*"
-            rf"|(?:{_UP}|\bprolong)\w*\W+{_GAP.format(n=3)}{_INR}",
+            rf"{_INR}\W+{_GAP.format(n=4)}(?:{_UP}|{_PROLONG})\w*"
+            rf"|(?:{_UP}|{_PROLONG})\w*\W+{_GAP.format(n=3)}{_INR}",
         "neutropenia": r"\bneutropeni\w*",
         "agranulocytosis": r"\bagranulocyto\w*",
         "thrombocytopenia": r"\bthrombocytopeni\w*",

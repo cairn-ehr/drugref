@@ -1655,6 +1655,14 @@ corpus first: 229 readings came back into the read view (the issue estimated 110
 readings now read `causes`. "N% of patients with pre-existing ..." stays a precondition. Readings stay at 503,223,
 with no database written. PROJECT-NOTES § "Lab effects: counted patients".
 
+### Lab effects: glued text (#344) ✅ DONE (2026-12-06) — no migration, no ingest run
+The word-start rule lost 6 true readings whose direction word was glued to the word before. The glue is in openFDA's
+own text ("RenalElevations of serum creatinine"), so normalisation cannot fix it. A capital right after a lower-case
+letter now counts as a word start (case-sensitive, so "TRISENOX" still holds no "rise"). Measured on the openFDA
+corpus first: 3 readings came back, none went, nothing else moved (503,223 → 503,226). The other 3 ("mayincrease",
+"alkalinephosphataseincreased") carry no mark of a word start and stay a pinned loss. PROJECT-NOTES § "Lab effects:
+glued text".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

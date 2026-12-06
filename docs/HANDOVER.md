@@ -13,13 +13,13 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-06): #342, counted patients** (PROJECT-NOTES § "Lab effects: counted patients"): a counting noun
-before "of patients with" is a causal cue, so 229 readings no longer read as preconditions (**measure a noun or a verb
-before adding it**). **No database written: the lab databases hold OLDER readers' runs**; the next SPL_LAB run will
-differ (readings 503,425 → 503,223; `not_an_effect` 8,308 → 8,072). No migration: **schema ends at `db/098`**. **Service
-`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/` holds
-`pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes in
-`tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
+**Last round (2026-12-06): #344, glued text** (PROJECT-NOTES § "Lab effects: glued text"): openFDA's own text glues
+words ("RenalElevations"), so a capital after a lower-case letter is now a word start for a direction word; 3 readings
+came back, nothing else moved. **No database written: the lab databases hold OLDER readers' runs**; the next SPL_LAB run
+differs (readings 503,425 → 503,226; `not_an_effect` 8,308 → 8,072). No migration: **schema ends at `db/098`**.
+**Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
+holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
+in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route in one of the three lists of `router_validation_tests.rs`; **a live test that seeds an administrator must follow
 `live_accounts.rs`**. The suite total lives **only** in PROJECT-NOTES § "How to run / test".
 
@@ -42,8 +42,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** the reader's open patterns, each measured first: **#344** (6 readings lost to glued text), **#345** ("platelet
-count falls below N"), #304. **Step 4:** above. **Then:** #292 (two owner rulings first). **Owner: close #311, #301.**
+**⇒ NEXT:** the reader's open patterns, each measured first: **#345** ("platelet count falls below N": a hand read
+of the thresholds first), #304. **Step 4:** above. **Then:** #292 (two owner rulings first). **Owner: close #311, #301.**
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -107,7 +107,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
-#318, #320–#322, #344, #345;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+#318, #320–#322, #345;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
 #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
 profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
 **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**
