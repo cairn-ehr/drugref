@@ -14,7 +14,7 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-06): #345, "below" not added** (PROJECT-NOTES § "Lab effects: "below" is not a direction word"):
-189 of its 346 readings are stopping rules; every label given a new `causes` already reads platelets-low; a test pins
+188 of its 346 readings are stopping rules; every label given a new `causes` already reads platelets-low; a test pins
 it. **No database written: the lab databases hold OLDER readers' runs**; the next SPL_LAB run differs (readings 503,425
 → 503,226; `not_an_effect` 8,308 → 8,072). No migration: **schema ends at `db/098`**.
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`

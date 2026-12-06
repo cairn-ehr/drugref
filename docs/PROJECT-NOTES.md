@@ -8356,17 +8356,21 @@ the 14 openFDA partitions, "below" added to the platelet term only): **346 readi
 
 | what the sentence is | readings | how it would read |
 |---|---:|---|
-| a stopping or dose rule ("If the platelet count falls below 100,000/mm 3, discontinue heparin"; fondaparinux, enoxaparin, penicillamine, melphalan, "an indication to withhold further therapy") | 189 | `causes.verb` 111, `no_rule` 77 |
-| a contraindication or caution threshold (deferasirox, ifosfamide, TEGSEDI, strontium-89; tocilizumab's "not recommended to initiate") | about 60 | `not_an_effect.precondition`, a few `no_rule` / `negated` |
-| an observed effect ("Twenty percent of the patients experienced a drop in their platelet count below 100,000", "Thrombocytopenia with platelet counts below 50,000/mm 3 occurs in 25%") | about 50 | mostly `causes.verb` |
-| other: "were all less than 1% and similar in both placebo and PLEGRIDY groups" (would be the clopidogrel-type misread), a "baseline platelet count below 200" subgroup | a few | `causes.verb`, precondition |
+| a stopping or dose rule ("If the platelet count falls below 100,000/mm 3, discontinue heparin"; fondaparinux, enoxaparin, penicillamine, melphalan, "an indication to withhold further therapy") | 188 | `causes.verb` 111, `no_rule` 77 |
+| a contraindication or caution threshold (deferasirox, ifosfamide, TEGSEDI, strontium-89; tocilizumab's "not recommended to initiate") | 69 | `not_an_effect.precondition` 59, `negated` 6, `no_rule` 4 |
+| an observed effect ("Twenty percent of the patients experienced a drop in their platelet count below 100,000", "Thrombocytopenia with platelet counts below 50,000/mm 3 occurs in 25%") | 86 | `causes.verb` 77, `causes.adverse_reactions_section` 3, `no_rule` 6 |
+| other: "were all less than 1% and similar in both placebo and PLEGRIDY groups" (would be the clopidogrel-type misread), a "baseline platelet count below 200" subgroup | 3 | `causes.verb` 1, precondition 1, `no_rule` 1 |
 
 - **THE DECIDING FIGURE: no drug-level statement would change.** `thrombocytopenia` and `platelet_count_decreased`
-  share an analyte and a direction (`platelets`, `low`; `db/089`). All 423 labels holding a new `causes` reading
-  already hold a platelets-low `causes` reading elsewhere. The only 3 readings on labels without one are strontium-89
-  caution thresholds, true preconditions. So "below" would add evidence rows, most of them a stopping rule read as an
-  observed effect, and no statement.
-- **Accepted loss:** about 50 extra evidence quotes for an effect each of those labels already states another way.
+  share an analyte and a direction (`platelets`, `low`; `db/089`). All 247 labels holding a new `causes` reading
+  already hold a platelets-low `causes` reading elsewhere. Of the 426 labels holding any new reading, 423 do; the
+  other 3 carry only the 2 strontium-89 caution thresholds (a wording is shared by labels), true preconditions. So
+  "below" would add evidence rows, most of them a stopping rule read as an observed effect, and no statement.
+- **Accepted loss:** 80 extra `causes` readings (evidence quotes) of observed effects, for an effect each of those
+  labels already states another way.
+- **The PR #348 review re-ran the measurement** (346 came, 7 span-only, 95 sentences: reproduced) and corrected the
+  first draft's row figures (189, "about 60", "about 50", "423 labels with a new `causes` reading"). The
+  `monitoring` figures in the next item were not re-measured.
 - **Not done, filed nowhere:** reading a stopping rule as `monitoring`. 265 labels carry such a sentence; 200 of them
   already read a platelets-low `monitoring` instruction. It would be a new rule, measured first; nobody asked for it.
 - **`serum_potassium_decreased` was not measured with "below"** (issue item 3): moot, since `_DOWN` is unchanged.

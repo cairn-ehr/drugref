@@ -1665,8 +1665,8 @@ glued text".
 
 ### Lab effects: "below" is not a direction word (#345) ✅ DECIDED (2026-12-06) — no migration, no ingest run
 "platelet count falls below N" stays unread, by the owner's decision on a measurement. Adding "below" would bring 346
-readings: 189 stopping rules ("discontinue fondaparinux if the platelet count falls below 100,000"), about 60
-contraindication thresholds, about 50 observed effects. Every label with a new `causes` reading already reads
+readings: 188 stopping rules ("discontinue fondaparinux if the platelet count falls below 100,000"), 69
+contraindication thresholds, 86 observed effects. Every label with a new `causes` reading already reads
 platelets-low another way (thrombocytopenia shares the analyte and direction), so no drug-level statement would
 change. A test pins the decision. PROJECT-NOTES § "Lab effects: "below" is not a direction word".
 
