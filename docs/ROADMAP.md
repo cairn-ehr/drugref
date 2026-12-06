@@ -1647,6 +1647,14 @@ read view, and no true precondition moved. `platelet_count_decreased` has a dire
 110 readings hidden), #344 (6 true readings found only through glued text are lost to the word-start rule) and #345
 ("platelet count falls below N" is not a term form). PROJECT-NOTES § "Lab effects: reader debt round 2".
 
+### Lab effects: counted patients (#342) ✅ DONE (2026-12-06) — no migration, no ingest run
+A count of patients with a term ("the percent of patients with hyperkalemia was 18.6% in the irbesartan group") is a
+claim about the drug; the reader took "patients with" for a condition the patient brings and hid it. A counting noun
+(number, percent, percentage, proportion) before "of patients with" is now a causal cue. Measured on the openFDA
+corpus first: 229 readings came back into the read view (the issue estimated 110), 228 of them claims; 12 declined
+readings now read `causes`. "N% of patients with pre-existing ..." stays a precondition. Readings stay at 503,223,
+with no database written. PROJECT-NOTES § "Lab effects: counted patients".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
