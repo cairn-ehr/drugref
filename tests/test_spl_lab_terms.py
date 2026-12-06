@@ -178,6 +178,16 @@ def test_344_a_lower_to_upper_case_join_is_a_word_start():
         ("Elevations of serum creatinine", "serum_creatinine_increased")]
 
 
+@pytest.mark.parametrize(("text", "term"), [
+    ("hepaticDecreased serum potassium", "serum_potassium_decreased"),  # _DOWN
+    ("aProlonged INR", "inr_increased"),                                 # _PROLONG
+])
+def test_344_the_join_starts_every_direction_word(text, term):
+    """`_DOWN` and `_PROLONG` share `_WORD_START` with `_UP`; each is pinned so a
+    hand edit back to a bare `\\b` on one of them fails a test."""
+    assert [t for _, t in _terms(text)] == [term]
+
+
 @pytest.mark.parametrize("text", [
     "TRISENOX serum potassium",          # "RISE" after the capital "T"
     "THE FOLLOWING serum potassium",     # "LOW" after the capital "L"

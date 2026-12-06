@@ -8309,7 +8309,7 @@ database).
 
 Code map: `ingest/spl_lab_read.py` (`_COUNTED_PATIENTS`, `_CAUSES`), `tests/test_spl_lab_read_counting.py`.
 
-## Lab effects: glued text (#344, 2026-12-06) — no migration, no ingest run, suite 4252 → 4254
+## Lab effects: glued text (#344, 2026-12-06) — no migration, no ingest run, suite 4252 → 4256
 
 Round 2's word-start rule lost 6 true readings that were found only because the label text was glued, with no space
 before the direction word. **The glue is in openFDA's own fields, not in our normalisation**: the raw JSON strings read
@@ -8342,7 +8342,8 @@ wordings); the reader before this round reproduced round 3's 503,223 readings an
 25,907; `interferes` 820 → 819; `more_dangerous` 1,314.
 
 Code map: `ingest/spl_lab_terms.py` (`_WORD_START`, `_UP`, `_DOWN`, `_PROLONG`), `tests/test_spl_lab_terms.py`
-(`test_344_*`, `test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule`).
+(`test_344_*`, which pin the join for `_UP`, `_DOWN` and `_PROLONG` each;
+`test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule`).
 
 ## The standing open-issue ledger
 
@@ -8789,7 +8790,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4254 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4256 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
