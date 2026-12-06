@@ -169,15 +169,43 @@ def test_a_direction_word_inside_another_word_does_not_start_a_term():
         ("increased blood creatinine", "serum_creatinine_increased")]
 
 
+def test_344_a_lower_to_upper_case_join_is_a_word_start():
+    """openFDA's own text glues a heading to its first word ("RenalElevations"):
+    the glue is in the source field, not in our normalisation (#344). A capital
+    right after a lower-case letter starts a word, so the 3 corpus readings come
+    back."""
+    assert _terms("Hepatic/RenalElevations of serum creatinine and BUN") == [
+        ("Elevations of serum creatinine", "serum_creatinine_increased")]
+
+
+@pytest.mark.parametrize(("text", "term"), [
+    ("hepaticDecreased serum potassium", "serum_potassium_decreased"),  # _DOWN
+    ("aProlonged INR", "inr_increased"),                                 # _PROLONG
+])
+def test_344_the_join_starts_every_direction_word(text, term):
+    """`_DOWN` and `_PROLONG` share `_WORD_START` with `_UP`; each is pinned so a
+    hand edit back to a bare `\\b` on one of them fails a test."""
+    assert [t for _, t in _terms(text)] == [term]
+
+
 @pytest.mark.parametrize("text", [
-    "Hepatic/RenalElevations of serum creatinine and BUN",
+    "TRISENOX serum potassium",          # "RISE" after the capital "T"
+    "THE FOLLOWING serum potassium",     # "LOW" after the capital "L"
+])
+def test_344_a_capital_after_a_capital_is_no_word_start(text):
+    """The patterns are case-insensitive; the join rule must not be, or every
+    all-capitals word would start a direction word anywhere inside it."""
+    assert _terms(text) == []
+
+
+@pytest.mark.parametrize("text", [
     "Potassium-sparing diuretics mayincrease serum potassium",
     "alkalinephosphataseincreased, blood creatinine",
 ])
-def test_glued_text_is_a_known_loss_of_the_word_start_rule(text):
-    """HARM DIRECTION, accepted: these 6 corpus readings are true, but were found
-    only because a direction word matched mid-word. #344 asks where the glue comes
-    from; until then the loss is a decision, pinned here."""
+def test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule(text):
+    """HARM DIRECTION, accepted: these 3 corpus readings are true, but openFDA's
+    text glues the direction word to the word before with no mark of a word start
+    (#344). Reading mid-word again would bring back the 40 wrong ones of PR #343."""
     assert _terms(text) == []
 
 
