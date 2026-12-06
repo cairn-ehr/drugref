@@ -1663,6 +1663,13 @@ corpus first: 3 readings came back, none went, nothing else moved (503,223 → 5
 "alkalinephosphataseincreased") carry no mark of a word start and stay a pinned loss. PROJECT-NOTES § "Lab effects:
 glued text".
 
+### Lab effects: "below" is not a direction word (#345) ✅ DECIDED (2026-12-06) — no migration, no ingest run
+"platelet count falls below N" stays unread, by the owner's decision on a measurement. Adding "below" would bring 346
+readings: 189 stopping rules ("discontinue fondaparinux if the platelet count falls below 100,000"), about 60
+contraindication thresholds, about 50 observed effects. Every label with a new `causes` reading already reads
+platelets-low another way (thrombocytopenia shares the analyte and direction), so no drug-level statement would
+change. A test pins the decision. PROJECT-NOTES § "Lab effects: "below" is not a direction word".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
