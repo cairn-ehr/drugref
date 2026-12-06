@@ -53,14 +53,15 @@ read view: the reader does not claim the opposite, it declines to read.
 7. `causes.verb`                     -- a causal or reporting verb;
 8. `not_an_effect.precondition`      -- any other precondition the patient brings.
    Neither this rule nor rule 6's "history of" reaches the term across an outcome
-   verb ("had", "showed"): that sentence is a claim (#308);
+   verb or a predicate start ("had", "showed", "may", "are"): that sentence is a
+   claim (#308, #340);
 9. `causes.adverse_reactions_section` -- the wording opens with the AE heading.
 
 **THE SCOPE IS THE SENTENCE** (`spl_advice_scope`'s splitter, shared with the DDI
-reader; `spl_lab_terms.sentence_starts` is this reader's one call to it, and there
-an HTML entity's ";" ends no sentence). The section a wording sits in is NOT an
-input: a reading is stored per wording (`spl_lab_effect_occurrence` is keyed on
-`text_key`), and one wording may in principle sit in two sections.
+reader; `spl_lab_terms.sentence_starts` is this reader's one call to it). The
+section a wording sits in is NOT an input: a reading is stored per wording
+(`spl_lab_effect_occurrence` is keyed on `text_key`), and one wording may in
+principle sit in two sections.
 
 The rules are a first seed, written against the source evaluation's survey and
 tuned by the precision sample (design spec 9); expect them to change.
@@ -149,9 +150,23 @@ _CONTRAINDICATED = _rx(
 #: An OUTCOME VERB between a precondition cue and the term makes the term a claim
 #: about the drug: "patients with renal impairment treated with lisinopril HAD
 #: hyperkalemia". Reading that as a precondition hid it (#308), so rules 6
-#: (history) and 8 stop at one. A short list, not every finite verb: "have" and
-#: others are unmeasured (#340).
-_OUTCOME_VERB = r"(?:had|has|showed|exhibited|suffered)\b"
+#: (history) and 8 stop at one. "may" and "are" start the predicate the same way
+#: ("patients with cardiac disease MAY be more susceptible to the effects of
+#: hyperkalemia"; "adverse reactions in patients with myeloma ARE
+#: thrombocytopenia, ...").
+#: A MEASURED list, not every finite verb (#340, 8,306 precondition readings of
+#: the corpus): "may" moved 12 and "are" 3, every one a claim; "have",
+#: "demonstrated" and "presented" moved none. "sustained" ALONE moved 39 true
+#: preconditions: it is safe only because "who have sustained" is part of the
+#: cue (`_PRECONDITION_BEFORE`). Kept OUT because every reading they move is a
+#: true precondition: "is" (4: "disease states in which there is increased danger
+#: of hemorrhage"), "should", "treated", "received". Measure a new verb before
+#: adding it.
+#: The cost, in the safe direction: a precondition in a relative clause after
+#: another condition ("patients with diabetes WHO HAVE / WHO ARE prone to / WHO
+#: MAY HAVE hyperkalemia") is declined (`not_read`), not hidden. 0 corpus readings.
+_OUTCOME_VERB = (r"(?:had|has|have|showed|exhibited|suffered|demonstrated|presented"
+                 r"|sustained|are|may)\b")
 _OUTCOME = _rx(r"\b" + _OUTCOME_VERB)
 #: The term must follow "history of" within two words ("history of upper GI
 #: bleeding"); a longer gap is a new clause whose subject the history only
@@ -169,13 +184,14 @@ _CAUSES = _rx(
 #: Before the term, with no comma or semicolon between: a condition the patient has.
 #: No cue reaches across an outcome verb (`_OUTCOME_VERB`): `_NO_OUTCOME` is one
 #: character of a gap and `_NO_OUTCOME_WORD` one word of it, each refused where
-#: such a verb starts. "who have had" is part of the cue (a history), so its "had"
-#: is not in the gap.
+#: such a verb starts. "who have had" and "who have sustained" are part of the cue
+#: (a history: "patients who have sustained an acute cerebral infarction or
+#: hemorrhage", 39 corpus readings), so their verb is not in the gap.
 _NO_OUTCOME = r"(?:(?!\b" + _OUTCOME_VERB + r")[^,;:()])"
 _NO_OUTCOME_WORD = r"(?:(?!" + _OUTCOME_VERB + r")\w+\s+)"
 _PRECONDITION_BEFORE = _rx(
-    r"(?:\bpatients\s+(?:with|who\s+have(?:\s+had)?|having)\s+" + _NO_OUTCOME
-    + r"{0,60}"
+    r"(?:\bpatients\s+(?:with|who\s+have(?:\s+(?:had|sustained))?|having)\s+"
+    + _NO_OUTCOME + r"{0,60}"
     r"|\b(?:history|presence)\s+of\s+" + _NO_OUTCOME + r"{0,40}"
     r"|\b(?:pre-?existing|underlying|baseline|uncorrected)\s+" + _NO_OUTCOME_WORD
     + r"{0,2}"

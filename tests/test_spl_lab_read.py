@@ -161,7 +161,8 @@ def test_307_negation_is_counted_before_the_animal_rule():
     # rule 6: the term within two words of "history of" (PR #338 review)
     "Patients with a history of gout had hyperkalemia.",
     "Those with a history of stroke suffered bleeding.",
-    # every outcome verb, through the "patients with" cue
+    # round 1's outcome verbs, through the "patients with" cue (round 2's are in
+    # `test_340_*` below)
     "Patients with renal impairment showed hyperkalemia.",
     "Patients with renal impairment has hyperkalemia.",
     "Patients with renal impairment exhibited hyperkalemia.",
@@ -194,15 +195,95 @@ def test_308_a_precondition_does_not_reach_across_an_outcome_verb(text):
     "Use with caution in patients with Hashimoto thyroiditis or hyperkalemia.",
     # "who have had" is the cue itself (a history), not an outcome verb
     "Do not use in patients who have had hyperkalemia.",
+    # so is a bare "who have": the "have" of the cue is not in the gap (#340)
+    "Do not use in patients who have hyperkalemia.",
+    # "are" inside a word is not the verb
+    "Use with caution in patients with rare bleeding disorders.",
 ])
 def test_308_a_precondition_still_reaches_across_other_words(text):
     assert _one(text).role_rule == "not_an_effect.precondition"
 
 
+@pytest.mark.parametrize("text", [
+    # the issue's five sentences
+    "Patients with renal impairment treated with lisinopril have hyperkalemia.",
+    "Patients with renal impairment demonstrated hyperkalemia.",
+    "Patients with renal impairment presented with hyperkalemia.",
+    "Patients with renal impairment were found to have hyperkalemia.",
+    "Patients with renal impairment sustained bleeding.",
+    # the corpus's own (12 readings, potassium labels): the modal starts the
+    # predicate, so what follows is said ABOUT these patients, not brought by them
+    "Patients with cardiac disease may be more susceptible to the effects of "
+    "hyperkalemia.",
+])
+def test_340_a_precondition_does_not_reach_across_a_predicate(text):
+    """HARM DIRECTION, as #308: read as a precondition the reading left the view."""
+    reading = _one(text)
+    assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
+
+
+@pytest.mark.parametrize("text", [
+    "Patients with a history of ulcers have bleeding.",
+    "Patients with a history of gout demonstrated hyperkalemia.",
+    "Patients with a history of gout presented hyperkalemia.",
+    "Patients with a history of stroke sustained bleeding.",
+    "Patients with a history of gout are hyperkalemic.",
+    "Patients with a history of ulcers may bleed.",
+])
+def test_340_a_history_does_not_reach_across_a_predicate(text):
+    """Rule 6 (the term within two words of "history of") stops at each new verb
+    too; the tests above all go through rule 8's "patients with"."""
+    reading = _one(text)
+    assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
+
+
+def test_340_the_first_listed_adverse_reaction_is_a_claim():
+    """The corpus case (3 readings): "... in patients with <disease> ARE <term>, ..."
+    hid the first item of an adverse-reaction list; the rest sat behind a comma."""
+    first, second = r.read_wording(
+        "6 ADVERSE REACTIONS The most common adverse reactions in patients with "
+        "multiple myeloma are thrombocytopenia, fatigue and neutropenia.",
+        directions=DIRECTIONS)
+    assert first.role_rule == second.role_rule == "causes.adverse_reactions_section"
+
+
+@pytest.mark.parametrize("text", [
+    # "who have sustained" is a history, like "who have had" (39 corpus readings)
+    "Avoid systemic hypotension when administering the drug to patients who have "
+    "sustained an acute cerebral infarction or hemorrhage.",
+    # "is" stays out of the list: 4 corpus readings, every one a true precondition
+    "Use with extreme caution in patients with disease states in which there is "
+    "increased danger of hemorrhage.",
+    # so do "treated", "should" and "received" (1 corpus reading each, a true
+    # precondition; these three sentences are written for the test)
+    "Use with caution in patients with renal impairment treated with diuretics or "
+    "hypokalemia.",
+    "Use with caution in patients with conditions that should exclude hyperkalemia.",
+    "Use with caution in patients with renal transplants who received heparin or "
+    "bleeding disorders.",
+])
+def test_340_measured_true_preconditions_stay_preconditions(text):
+    assert _one(text).role_rule == "not_an_effect.precondition"
+
+
+@pytest.mark.parametrize("text", [
+    "Use with caution in patients with diabetes who have hyperkalemia.",
+    "Use with caution in patients with diabetes who are prone to hyperkalemia.",
+    "In patients with hepatic disease who may have thrombocytopenia, dose carefully.",
+])
+def test_340_a_condition_in_a_relative_clause_is_declined_not_hidden(text):
+    """The cost of "have", "are" and "may" in the list, in the SAFE direction (0
+    corpus readings: the 15 that moved are all claims): a true precondition named
+    in a "who have / who are / who may" clause after another condition reads
+    `not_read`. Only "who have" right after "patients" is part of the cue."""
+    reading = _one(text)
+    assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
+
+
 def test_308_a_history_named_after_another_condition_is_declined_not_hidden():
     """A cost of the outcome-verb stop, in the SAFE direction: "who have had" far
-    from "patients" is a history, but the "had" stops the reach. The reading stays
-    in the read view as `not_read`."""
+    from "patients" is a history, but its outcome verb ("have", since #340) stops
+    the reach. The reading stays in the read view as `not_read`."""
     reading = _one("Avoid in patients with renal failure who have had hyperkalemia.")
     assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
 

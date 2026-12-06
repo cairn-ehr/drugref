@@ -1632,9 +1632,20 @@ The lab-effect reader names the rule behind every `not_read` (counted in the run
 terms one sentence at a time so none spans a sentence end, and no longer reads "patients with ... had <term>" as a
 precondition. Also refuses "creatinine phosphokinase" as serum creatinine (found by the measurement). Measured on
 the openFDA corpus with no database written: readings 503,425 → 502,242. The lab databases still hold the old
-reader's runs. Its review filed #339 (an HTML entity's ";" still ends a sentence for the DDI readers), #340 (outcome
-verbs outside the measured list) and #341 (no "decreased platelets" term form). PROJECT-NOTES § "Lab effects:
-reader debt".
+reader's runs. Its review filed #339 (an HTML entity's ";" then still ended a sentence for the DDI readers), #340
+(outcome verbs outside the measured list) and #341 (no "decreased platelets" term form); all three are done in round 2
+below. PROJECT-NOTES § "Lab effects: reader debt".
+
+### Lab effects: reader debt round 2 (#339, #340, #341) ✅ DONE (2026-12-06) — no migration, no ingest run
+The three issues that review filed, each measured on the corpus first. An HTML entity's ";" ends no sentence for any
+reader (the DDI class pass does not move: its corpus holds no such entity). The outcome-verb list is measured and
+gained `have`, `demonstrated`, `presented`, `sustained`, `are` and `may`: 15 claims about the drug came back into the
+read view, and no true precondition moved. `platelet_count_decreased` has a direction-first form without "count"
+(1,027 new mentions). Found by the measurement and fixed: a direction word must start at a word start ("following" and
+"slowly" were read as "low", "TRISENOX" as "rise": 40 wrong readings). Readings on the openFDA corpus: 502,242 →
+503,223, with no database written. Filed #342 (a counting phrase before "patients with" reads as a precondition, about
+110 readings hidden), #344 (6 true readings found only through glued text are lost to the word-start rule) and #345
+("platelet count falls below N" is not a term form). PROJECT-NOTES § "Lab effects: reader debt round 2".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
