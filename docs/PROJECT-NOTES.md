@@ -8246,7 +8246,7 @@ Code map: `ingest/spl_advice_scope.py` (`_ends_a_sentence`, `scope_index`), `ing
 `_DOWN`, `TERM_PATTERNS["platelet_count_decreased"]`), `ingest/spl_lab_read.py` (`_OUTCOME_VERB`,
 `_PRECONDITION_BEFORE`).
 
-## Lab effects: counted patients (#342, 2026-12-06) — no migration, no ingest run, suite 4240 → 4250
+## Lab effects: counted patients (#342, 2026-12-06) — no migration, no ingest run, suite 4240 → 4252
 
 **A count of patients with a term is a claim about the drug, not a condition the patient brings.** Rule 8 read
 "the percent of patients with hyperkalemia was 18.6% in the irbesartan group versus 6.0% in the placebo group" as
@@ -8753,7 +8753,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4250 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4252 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -72,7 +72,8 @@ def test_342_a_plural_counting_noun_is_a_cue_too():
     # full sentence opens with "worsening thrombocytopenia", a second reading)
     "Dosing was reduced in 2% of patients with pre-existing severe "
     "thrombocytopenia (platelet count <50 x 10 9 /L).",
-    # the plain cue is untouched (written for the test)
+    # the words must be adjacent: a comma between "number of patients" and
+    # "patients with" breaks the cue (written for the test)
     "Use with caution in a small number of patients, and in patients with "
     "hyperkalemia.",
 ])
@@ -86,3 +87,22 @@ def test_342_a_negated_count_is_still_declined():
     reading = _one("No difference was observed in the number of patients with "
                    "hyperkalemia.")
     assert (reading.role_read, reading.not_read_reason) == ("not_read", "negated")
+
+
+def test_342_without_is_not_with():
+    """The trailing word boundary keeps "patients without <term>" out of the cue
+    (written for the test)."""
+    reading = _one("The number of patients without hyperkalemia was 50.")
+    assert reading.role_rule != "causes.verb"
+
+
+def test_342_known_limit_the_cue_reaches_the_whole_sentence():
+    """KNOWN LIMIT, pinned: like every `_CAUSES` cue, rule 7 searches the whole
+    sentence, so a subgroup term ("higher in patients with thrombocytopenia")
+    reads as a claim too. The safe direction: the reading stays in the read view
+    and is never confirmed by machine. Making cues term-local is a design change,
+    not part of #342 (written for the test)."""
+    readings = r.read_wording(
+        "The percentage of patients with hyperkalemia was higher in patients "
+        "with thrombocytopenia.", directions=DIRECTIONS)
+    assert [x.role_rule for x in readings] == ["causes.verb", "causes.verb"]

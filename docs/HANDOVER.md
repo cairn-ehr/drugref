@@ -16,7 +16,7 @@
 **Last round (2026-12-06): #342, counted patients** (PROJECT-NOTES § "Lab effects: counted patients"): a counting noun
 before "of patients with" is a causal cue, so 229 readings no longer read as preconditions (**measure a noun or a verb
 before adding it**). **No database written: the lab databases hold OLDER readers' runs**; the next SPL_LAB run will
-differ (readings 503,425 → 503,223; `not_an_effect` 8,301 → 8,072). No migration: **schema ends at `db/098`**. **Service
+differ (readings 503,425 → 503,223; `not_an_effect` 8,308 → 8,072). No migration: **schema ends at `db/098`**. **Service
 `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/` holds
 `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes in
 `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
