@@ -8232,7 +8232,8 @@ were NOT re-measured (they need a run on a new database).
 - **A reading of the new platelet form can still be hidden.** "The percentage of patients with a decrease of
   platelets to < 90,000/mm 3 was 1.5%" (tirofiban, 10 readings) reads `not_an_effect.precondition`: rule 8 takes a
   counting phrase for a condition. 100 older readings have the same shape ("the number of patients with
-  hypokalemia", "the percent of patients with hyperkalemia was 18.6%"). **Filed #342**; not fixed here.
+  hypokalemia", "the percent of patients with hyperkalemia was 18.6%"). **Filed #342**; not fixed here. **Done
+  2026-12-06** (§ "Lab effects: counted patients").
 - **"X decreased Platelets increased" would read as a decrease** (a flattened row of mixed directions; 0 in the
   corpus). The code comment marks it as a shortcut. Measure before refusing an up word after "platelets".
 - **"platelet count falls below 100,000" is not a term form.** Adding "below" brings 341 readings, most of them
@@ -8244,6 +8245,69 @@ were NOT re-measured (they need a run on a new database).
 Code map: `ingest/spl_advice_scope.py` (`_ends_a_sentence`, `scope_index`), `ingest/spl_lab_terms.py` (`_UP`,
 `_DOWN`, `TERM_PATTERNS["platelet_count_decreased"]`), `ingest/spl_lab_read.py` (`_OUTCOME_VERB`,
 `_PRECONDITION_BEFORE`).
+
+## Lab effects: counted patients (#342, 2026-12-06) — no migration, no ingest run, suite 4240 → 4252
+
+**A count of patients with a term is a claim about the drug, not a condition the patient brings.** Rule 8 read
+"the percent of patients with hyperkalemia was 18.6% in the irbesartan group versus 6.0% in the placebo group" as
+`not_an_effect.precondition`, which took the reading out of the read view (the harm direction). A counting noun before
+"of patients with" is now a causal cue in `_CAUSES`, like "incidence": rule 7 runs before rule 8, so the sentence
+reads `causes.verb`. The cue is `_COUNTED_PATIENTS`: number(s), percent, percentage(s) or proportion(s), then an
+optional "(%)", then "of patients with". **No database was written.** Measured the same way as round 2 (a role-only
+read of the 14 openFDA partitions); the reader before this round reproduced round 2's 503,223 readings and every
+count by rule.
+
+**Measured: 229 hidden readings came back, 228 of them claims.** The issue estimated about 110; it had not counted
+the "(%)" form.
+
+| phrase before "of patients with" | readings | what they are |
+|---|---:|---|
+| number (%) | 122 | deferasirox: "Number (%) of Patients with (NTDT with) Increases in Serum Creatinine", prose and flattened table titles |
+| number | 74 | 69 × "Tables 5 to 7 show the number of patients with hypokalemia and ..."; 3 × "serum creatinine elevations ... shown in Table 1"; 2 × an abciximab table title ("Number of Patients with Bleeds (%)") |
+| percent | 18 | irbesartan: hyperkalemia 18.6% against 6.0% on placebo |
+| percentage | 11 | tirofiban's "decrease of platelets" (10, the #341 term form); one bleeding table caption |
+| proportion | 3 | abciximab and gemtuzumab thrombocytopenia |
+| numbers | 1 | clopidogrel: "the numbers of patients with thrombocytopenia (19 ... vs. 24 placebo ...) ... were similar" |
+
+- **The one that is not a claim is the clopidogrel sentence**: "were similar" reports no difference from placebo. It
+  now reads `causes.verb`. This is the safe misreading: the reading stays in the read view, and no machine reading is
+  ever confirmed. Pinned by a test that says so.
+- **The cue is searched over the whole sentence, as every `_CAUSES` cue is.** So two more groups moved, neither of
+  them out of the read view. 12 `not_read` (`no_rule`) readings now read `causes.verb`, all of them true: the
+  irbesartan heading "Hyperkalemia:" before its own sentence (8), a bortezomib table title "Severity of
+  Thrombocytopenia ... Number (%) of Patients with Platelet Count <10,000" (2), a flattened donepezil adverse-reaction
+  table (2). 343 readings kept the role `causes` and changed rule name, `causes.adverse_reactions_section` →
+  `causes.verb` (other terms in the same flattened table or sentence).
+- **A figure is not a counting noun.** "in 2% of patients with pre-existing severe thrombocytopenia" (pacritinib, 2
+  readings) is a true precondition and stays one; the issue asked for this. So "N% of patients with" is out of the
+  cue.
+- **Two claims are still hidden, noted on #304:** "Includes % of patients with vaginal bleeding" (a table footnote)
+  and "discontinued due to adverse reactions in 18% of patients with neutropenia being the most common adverse
+  reaction" (a missing comma). One reading each; a rule for either would be the "N% of" form that hides the two
+  pacritinib preconditions.
+- **Left as true preconditions** (the same "of patients with" shape, no counting noun): "an uncontrolled trial of
+  patients with hyponatremia" (8), "clinical studies of patients with subarachnoid hemorrhage" (2), "the treatment
+  of patients with hypokalemia" (1). Each names the people studied or treated.
+
+**The next SPL_LAB run will differ from run 21 by this much (all three rounds):** readings 503,425 → 503,223, the
+same total as after round 2. This round alone moves no reading in or out: `not_an_effect` 8,301 → 8,072; `causes`
+407,186 → 407,427 (`causes.verb` 271,749 → 272,333, `causes.adverse_reactions_section` 93,326 → 92,983); `not_read`
+59,696 → 59,684 (`no_rule` 43,713 → 43,701); `monitoring` 25,907, `more_dangerous` 1,314 and `interferes` 819,
+unchanged. Statements, the worklist and the precision sample were NOT re-measured (they need a run on a new
+database).
+
+**Traps.**
+- **Add a counting noun only after measuring it**, as with `_OUTCOME_VERB`. Only a reading that is a precondition
+  today can be un-hidden, so re-read those (8,072 after this round) with the candidate added, and read what moves.
+- **Only "of patients with" was measured.** Other ways to count ("19 patients with thrombocytopenia", "subjects
+  with", "of patients who had") were not looked for: `_PRECONDITION_BEFORE` knows only "patients", and an outcome
+  verb already stops it.
+- **A negated count is still declined**: rule 5 runs before rule 7 ("no difference was observed in the number of
+  patients with hyperkalemia" reads `not_read`, `negated`). Pinned by a test.
+- **The tests are in their own file**, `tests/test_spl_lab_read_counting.py`: `tests/test_spl_lab_read.py` is at 564
+  lines. It imports that file's `DIRECTIONS`.
+
+Code map: `ingest/spl_lab_read.py` (`_COUNTED_PATIENTS`, `_CAUSES`), `tests/test_spl_lab_read_counting.py`.
 
 ## The standing open-issue ledger
 
@@ -8594,7 +8658,8 @@ effects on laboratory values"). Its fourth role's consumer side is ReportTriage#
 HTML entity's ";" still ends a sentence for the DDI readers), **#340** (outcome verbs outside the measured list) and
 **#341** (no "decreased platelets" term form), **all three done 2026-12-06** (§ "Lab effects: reader debt round 2"),
 which filed **[#342](https://github.com/cairn-ehr/drugref/issues/342)** ("the number / percent of patients with
-<term>" reads as a precondition and hides about 110 readings); its own review filed **#344** (6 true readings found
+<term>" reads as a precondition and hides about 110 readings; **done 2026-12-06**, 229 readings came back, § "Lab
+effects: counted patients"); its own review filed **#344** (6 true readings found
 only through glued text are lost to the word-start rule) and **#345** ("platelet count falls below N" is not a term
 form) · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
@@ -8688,7 +8753,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4240 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4252 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

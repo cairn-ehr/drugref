@@ -50,7 +50,9 @@ read view: the reader does not claim the opposite, it declines to read.
    from diuretic therapy") -- `not_read` (blocks every rule below it);
 6. `not_an_effect.precondition`      -- "contraindicated in ..." or "history of ..."
    before the term: these beat a causal verb;
-7. `causes.verb`                     -- a causal or reporting verb;
+7. `causes.verb`                     -- a causal or reporting verb, or a count
+   of patients with the term ("the percent of patients with hyperkalemia was
+   18.6%", #342);
 8. `not_an_effect.precondition`      -- any other precondition the patient brings.
    Neither this rule nor rule 6's "history of" reaches the term across an outcome
    verb or a predicate start ("had", "showed", "may", "are"): that sentence is a
@@ -176,10 +178,24 @@ _NEGATED = _rx(
     r"\b(?:no|not|without|never)\b(?:\W+\w+){0,3}?\W+(?:caus\w*|induc\w*|produc\w*|"
     r"result\w*|lead\w*|associat\w*|report\w*|occur\w*|observ\w*|develop\w*|seen|"
     r"cases?|episodes?|evidence)\b")
+#: A COUNT of patients with the term is a report about the drug: "the percent of
+#: patients with hyperkalemia was 18.6% in the irbesartan group versus 6.0% in
+#: the placebo group". It is a causal cue like "incidence", so rule 7 reads it
+#: before rule 8 can take "patients with <term>" for a condition the patient
+#: brings, which hid the reading (#342).
+#: MEASURED on the 8,301 precondition readings of the corpus: 229 moved, 228 of
+#: them claims and one a neutral report ("the numbers of patients with
+#: thrombocytopenia ... were similar"). "(%)" may sit between the noun and "of"
+#: ("Number (%) of Patients with Increases in Serum Creatinine", 122 readings).
+#: Kept OUT: a figure ("in 2% of patients with pre-existing severe
+#: thrombocytopenia" is a true precondition). Measure a new noun before adding it.
+_COUNTED_PATIENTS = (r"(?:numbers?|percent|percentages?|proportions?)"
+                     r"(?:\s*\(%\))?\s+of\s+patients\s+with")
 _CAUSES = _rx(
     r"\b(?:caus\w*|induc\w*|produc\w*|result\w*\s+in|lead\w*\s+to|led\s+to"
     r"|associated\s+with|report\w*|occur\w*|observ\w*|develop\w*|seen|experienc\w*"
     r"|incidence|risk\s+(?:of|for)|cases?\s+of|episodes?\s+of"
+    r"|" + _COUNTED_PATIENTS +
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")
 #: Before the term, with no comma or semicolon between: a condition the patient has.
 #: No cue reaches across an outcome verb (`_OUTCOME_VERB`): `_NO_OUTCOME` is one
