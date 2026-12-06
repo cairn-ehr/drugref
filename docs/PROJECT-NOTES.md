@@ -8345,6 +8345,35 @@ Code map: `ingest/spl_lab_terms.py` (`_WORD_START`, `_UP`, `_DOWN`, `_PROLONG`),
 (`test_344_*`, which pin the join for `_UP`, `_DOWN` and `_PROLONG` each;
 `test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule`).
 
+## Lab effects: "below" is not a direction word (#345, 2026-12-06) — no migration, no ingest run, suite 4256 → 4259
+
+**Decided by the owner, measured first: the reader does not read "platelet count falls below N".** The issue asked for
+a hand read of the 341 readings "below" would bring before adding it. **No code path changed**; a test pins the
+decision (`test_345_below_is_not_a_direction_word`, which fails with "below" added to `_DOWN`) and a comment at
+`TERM_PATTERNS["platelet_count_decreased"]` names it. Measured the same way as the rounds before (a role-only read of
+the 14 openFDA partitions, "below" added to the platelet term only): **346 readings came, 7 changed only their span**
+(the issue's 341 predates #344). All 95 distinct sentences were read.
+
+| what the sentence is | readings | how it would read |
+|---|---:|---|
+| a stopping or dose rule ("If the platelet count falls below 100,000/mm 3, discontinue heparin"; fondaparinux, enoxaparin, penicillamine, melphalan, "an indication to withhold further therapy") | 189 | `causes.verb` 111, `no_rule` 77 |
+| a contraindication or caution threshold (deferasirox, ifosfamide, TEGSEDI, strontium-89; tocilizumab's "not recommended to initiate") | about 60 | `not_an_effect.precondition`, a few `no_rule` / `negated` |
+| an observed effect ("Twenty percent of the patients experienced a drop in their platelet count below 100,000", "Thrombocytopenia with platelet counts below 50,000/mm 3 occurs in 25%") | about 50 | mostly `causes.verb` |
+| other: "were all less than 1% and similar in both placebo and PLEGRIDY groups" (would be the clopidogrel-type misread), a "baseline platelet count below 200" subgroup | a few | `causes.verb`, precondition |
+
+- **THE DECIDING FIGURE: no drug-level statement would change.** `thrombocytopenia` and `platelet_count_decreased`
+  share an analyte and a direction (`platelets`, `low`; `db/089`). All 423 labels holding a new `causes` reading
+  already hold a platelets-low `causes` reading elsewhere. The only 3 readings on labels without one are strontium-89
+  caution thresholds, true preconditions. So "below" would add evidence rows, most of them a stopping rule read as an
+  observed effect, and no statement.
+- **Accepted loss:** about 50 extra evidence quotes for an effect each of those labels already states another way.
+- **Not done, filed nowhere:** reading a stopping rule as `monitoring`. 265 labels carry such a sentence; 200 of them
+  already read a platelets-low `monitoring` instruction. It would be a new rule, measured first; nobody asked for it.
+- **`serum_potassium_decreased` was not measured with "below"** (issue item 3): moot, since `_DOWN` is unchanged.
+
+Code map: `ingest/spl_lab_terms.py` (the comment at `TERM_PATTERNS["platelet_count_decreased"]`),
+`tests/test_spl_lab_terms.py` (`test_345_below_is_not_a_direction_word`).
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8698,7 +8727,8 @@ which filed **[#342](https://github.com/cairn-ehr/drugref/issues/342)** ("the nu
 effects: counted patients"); its own review filed **#344** (6 true readings found
 only through glued text are lost to the word-start rule; **done 2026-12-06**, the glue is openFDA's own and 3 came
 back, § "Lab effects: glued text") and **#345** ("platelet count falls below N" is not a term
-form) · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+form; **decided 2026-12-06: not added**, no label would gain a statement, § "Lab effects: "below" is not a direction
+word") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -8790,7 +8820,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4256 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4259 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
