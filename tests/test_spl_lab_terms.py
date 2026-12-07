@@ -231,6 +231,8 @@ def test_345_below_is_not_a_direction_word(text):
     "patients reporting non- hemorrhagic adverse reactions",
     "patients with hematological malignancy or HIV and non-neutropenic patients",
     "Hematologic: non thrombocytopenic purpura, eosinophilia",
+    # " - " is not in the corpus, but the regex admits it and `_NON_REACH` is sized for it
+    "non - hemorrhagic events",
     # ... and every other condition-word term the same way (written for the test)
     "non-hyperkalemic patients",
     "non-hypokalemic, non-hyponatremic patients",
@@ -252,7 +254,11 @@ def test_304_a_term_negated_by_non_is_refused(text):
      [("thrombocytopenic", "thrombocytopenia")]),
     ("separated into hemorrhagic and non-hemorrhagic events",
      [("hemorrhagic", "bleeding")]),
-    # "non" ending the sentence before does not reach into this one
+    # "non" must start a word: the tail of "phenomenon" negates nothing
+    ("Raynaud phenomenon hemorrhage", [("hemorrhage", "bleeding")]),
+    # "none." before a sentence end is no "non" + separator. (The sentence-start
+    # clip in `find_terms` is a guard no splitter rule can reach today: every rule
+    # leaves a character the separator does not take between "non" and the term.)
     ("Grade 3 was seen in none. Bleeding occurred.", [("Bleeding", "bleeding")]),
 ])
 def test_304_non_refuses_only_the_word_it_negates(text, found):

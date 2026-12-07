@@ -8447,7 +8447,7 @@ unchanged. By term: bleeding 538, neutropenia 335, agranulocytosis 224, platelet
 Code map: `ingest/spl_lab_read.py` (`_NEGATION_WORD`, `_closed_brackets`, `_negated`, rule 5 in `read_role`),
 `tests/test_spl_lab_read_negation.py`.
 
-## Lab effects: a term negated by "non" (#304, 2026-12-07) — no migration, no ingest run, suite 4277 → 4291
+## Lab effects: a term negated by "non" (#304, 2026-12-07) — no migration, no ingest run, suite 4277 → 4293
 
 **"non" right before a term negates it, so the term finder drops the match.** `\b` takes a hyphen for a word start,
 so every term pattern matched inside its own negation: "Table 4: Non-Hemorrhagic Treatment Emergent Adverse Events"
@@ -8481,6 +8481,12 @@ The change therefore cleans the occurrence rows a curator reads as evidence; it 
 - **A refusal in `find_terms`, not in each pattern**: one rule for every term, as the four corpus forms span three
   terms and the others ("non-hyperkalemic", "non-acute renal failure") read the same way. Pinned by test sentences
   written for the test, as the corpus holds none.
+- **The PR #350 review added 2 tests (4291 → 4293), wording only otherwise.** Mutants that dropped `\b` before
+  "non" and shortened `_NON_REACH` to `len("non -")` both survived; "Raynaud phenomenon hemorrhage" (kept) and
+  "non - hemorrhagic events" (refused) now kill them. The sentence-start clip in `find_terms` cannot be reached:
+  every splitter rule leaves a character the separator does not take ("non; Bleeding", "non • Bleeding"). It stays
+  as a guard and its docstring says so. Not done: a heading glued to "Non" ("Adverse ReactionsNon-Hemorrhagic")
+  still reads, since `\bnon` ignores #344's capital-glue word start; 0 such cases in the 14 partitions.
 
 **The next SPL_LAB run will differ from run 21 by this much (all seven rounds):** readings 503,425 → 502,619; `causes`
 406,776 → 408,976; `not_read` 60,029 → 57,598 (`negated` 8,836, `no_rule` 43,703, `cross_reference` 2,892);
@@ -8944,7 +8950,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4291 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4293 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

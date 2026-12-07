@@ -145,9 +145,10 @@ TERM_KEYWORDS: dict[str, tuple[str, ...]] = {
 #: purpura" (#304). `\b` takes the hyphen for a word start, so every term pattern
 #: matched inside its own negation. MEASURED on the corpus: 607 readings, every one
 #: a non-mention (445 "non-hemorrhagic", 78 "non-bleeding", 71 "non-neutropenic",
-#: 13 "non-thrombocytopenic"); 538 of them read `causes`. The four separators the
-#: corpus holds ("-", " ", " -", "- ") and no other. A word between ("non-major
-#: bleeding") is not refused: that IS bleeding.
+#: 13 "non-thrombocytopenic"); 538 of them read `causes`. The separators are one
+#: whitespace, or a hyphen with at most one whitespace either side: that covers the
+#: four the corpus holds ("-", " ", " -", "- ") and " - ". A word between
+#: ("non-major bleeding") is not refused: that IS bleeding.
 _NEGATED_BY_NON = re.compile(r"\bnon(?:\s?-\s?|\s)$", re.IGNORECASE)
 #: How far back `_NEGATED_BY_NON` looks: "non" plus its longest separator.
 _NON_REACH = len("non - ")
@@ -182,8 +183,10 @@ def find_terms(text: str) -> list[tuple[int, int, str]]:
     measurements. Low potassium levels." is not one `serum_potassium_decreased`
     over "serum potassium measurements. Low" (#308).
 
-    A match that "non" negates is dropped (`_NEGATED_BY_NON`); the look back stops
-    at the sentence start too.
+    A match that "non" negates is dropped (`_NEGATED_BY_NON`). The look back is
+    clipped at the sentence start to keep the rule above; no splitter rule today
+    can put a sentence start between "non" and its separator, so the clip is a
+    guard, not a tested path.
     """
     lower = text.lower()
     live = [(term, pattern) for term, pattern in TERM_PATTERNS.items()
