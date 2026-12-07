@@ -8447,6 +8447,57 @@ unchanged. By term: bleeding 538, neutropenia 335, agranulocytosis 224, platelet
 Code map: `ingest/spl_lab_read.py` (`_NEGATION_WORD`, `_closed_brackets`, `_negated`, rule 5 in `read_role`),
 `tests/test_spl_lab_read_negation.py`.
 
+## Lab effects: a term negated by "non" (#304, 2026-12-07) — no migration, no ingest run, suite 4277 → 4291
+
+**"non" right before a term negates it, so the term finder drops the match.** `\b` takes a hyphen for a word start,
+so every term pattern matched inside its own negation: "Table 4: Non-Hemorrhagic Treatment Emergent Adverse Events"
+read as bleeding `causes` (the tuned sample's row 91, prasugrel; residual 3 of the tuning results §3), and so did
+"non-bleeding adverse reactions", "non-neutropenic patients" and "non thrombocytopenic purpura".
+`spl_lab_terms.find_terms` now refuses a match that `_NEGATED_BY_NON` ("non" then "-", " ", " -" or "- ") ends right
+before. It looks back only within the term's sentence. **No database was written.** Measured the same way as the
+rounds before (a role-only read of the 14 openFDA partitions, 220,448 wordings). The reader before this round
+reproduced the previous section's 503,226 readings and every count by role and reason.
+
+**Measured: 607 readings go; none came in, none moved role.** Every distinct context was read (182 "non-hemorrhagic",
+34 "non-bleeding", 3 "non-neutropenic", 10 "non-thrombocytopenic"); each is a non-mention:
+
+| form | readings | what it names |
+|---|---:|---|
+| "non-hemorrhagic" | 445 | a table caption or an event group of the anticoagulant / antiplatelet labels ("Adverse events are separated into hemorrhagic and non-hemorrhagic events") |
+| "non-bleeding" | 78 | the same for rivaroxaban, cangrelor, tirofiban ("Non-bleeding adverse reactions reported in ≥5% ...") |
+| "non-neutropenic" | 71 | a population ("patients with hematological malignancy or HIV and non-neutropenic patients"), read `not_an_effect` |
+| "non-thrombocytopenic" | 13 | "thrombocytopenic or non-thrombocytopenic purpura": the first item stays |
+
+By role: 538 `causes` (318 `causes.verb`, 116 `causes.adverse_reactions_section`, 104
+`causes.adverse_reactions_table`), 67 `not_an_effect.precondition`, 2 `not_read` (`cross_reference`). By term:
+bleeding 523, neutropenia 71, thrombocytopenia 13. **Of the 323 wording-term pairs touched, 2 wordings lose
+`bleeding` from the read view**, both desirudin's "(See ADVERSE REACTIONS, Non-hemorrhagic Events, ...)", a
+cross-reference. Every other wording still names the term truly ("hemorrhagic and non-hemorrhagic events").
+The change therefore cleans the occurrence rows a curator reads as evidence; it should move no drug-level statement
+(not measured: that needs a run on a new database).
+
+- **Only "non" directly before.** A word between ("clinically relevant non-major bleeding") is bleeding and stays;
+  pinned (`test_304_non_refuses_only_the_word_it_negates`). The corpus holds no en dash between "non" and a term.
+- **A refusal in `find_terms`, not in each pattern**: one rule for every term, as the four corpus forms span three
+  terms and the others ("non-hyperkalemic", "non-acute renal failure") read the same way. Pinned by test sentences
+  written for the test, as the corpus holds none.
+
+**The next SPL_LAB run will differ from run 21 by this much (all seven rounds):** readings 503,425 → 502,619; `causes`
+406,776 → 408,976; `not_read` 60,029 → 57,598 (`negated` 8,836, `no_rule` 43,703, `cross_reference` 2,892);
+`not_an_effect` 8,308 → 8,005; `monitoring` 26,178 → 25,907; `interferes` 820 → 819; `more_dangerous` 1,314.
+Statements, the worklist and the precision sample were NOT re-measured.
+
+**Also measured this round and NOT changed** (tuning results §3 and #342's comment on #304):
+- **"potentiat…" as a causal cue** (residual 2, gemfibrozil "potentiates the anticoagulant"): 765 `no_rule`
+  readings sit in a sentence holding the word. Not read through; a candidate for its own round.
+- **"artificially / artifactually" as an interference cue** (residual 5, telavancin): 26 readings in all, and
+  dalbavancin's "does not artificially prolong PT" shows that rule 2 (interference) would fire before rule 5 (negation).
+  A rule needs a negation guard first.
+- **#342's two footnote forms**: "Includes % of patients with" has 0 corpus readings in that exact form, and
+  "... with neutropenia being the most common" has 1. Not worth a rule.
+
+Code map: `ingest/spl_lab_terms.py` (`_NEGATED_BY_NON`, `_NON_REACH`, `find_terms`), `tests/test_spl_lab_terms.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8893,7 +8944,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4277 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4291 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -1679,6 +1679,15 @@ only remove declines, never add one. Measured on the openFDA corpus first: 2,086
 reported or observed effect of the drug. Readings stay at 503,226, with no database written. PROJECT-NOTES § "Lab
 effects: negation in another bracket".
 
+### Lab effects: a term negated by "non" (#304) ✅ DONE (2026-12-07) — no migration, no ingest run
+"Non-Hemorrhagic Adverse Reactions" read as bleeding: `\b` took the hyphen for a word start, so a term matched
+inside its own negation. The term finder now drops a match that "non" ("non-", "non ", "non -", "non- ") ends right
+before. Measured on the openFDA corpus first: 607 readings go, none came in, none moved; every distinct context was
+read and each is a non-mention (caption, event group, "non-neutropenic patients"). 538 of them read `causes`; only 2
+wordings lose `bleeding` from the read view, both a cross-reference. Readings 503,226 → 502,619, with no database
+written. Also measured and left for later rounds: "potentiates" as a cue (765 `no_rule`), "artificially" as an
+interference cue (26; needs a negation guard). PROJECT-NOTES § "Lab effects: a term negated by "non"".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

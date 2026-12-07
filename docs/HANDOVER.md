@@ -13,11 +13,10 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-07): #304's negation scope** (PROJECT-NOTES § "Lab effects: negation in another bracket"): a
-negation inside a bracket that does not hold the term no longer declines it; 2,086 readings leave `negated` (10,922 →
-8,836), all 69 contexts read, each a reported or observed effect. **No database written: the lab databases hold OLDER
-readers' runs**; the next SPL_LAB run differs (readings 503,425 → 503,226; `causes` 406,776 → 409,514; `not_an_effect`
-8,308 → 8,072). No migration: **schema ends at `db/098`**.
+**Last round (2026-12-07): #304, a term negated by "non"** (PROJECT-NOTES § "Lab effects: a term negated by
+"non""): "Non-Hemorrhagic" no longer reads as bleeding; 607 non-mentions go. **No database written** (the lab
+databases hold OLDER readers' runs); the next SPL_LAB run differs: readings 503,425 → 502,619, `causes` 406,776 →
+408,976. **Schema ends at `db/098`.**
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
 holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
@@ -43,7 +42,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** **#304**'s residuals, each measured first. **Step 4:** above. **Then:** #292. **Owner: close #311, #301.**
+**⇒ NEXT:** **#304**'s residuals, measured first: "potentiat…" as a cue (765 `no_rule`), "artificially" (26, needs a
+negation guard), co-medication before the term. **Step 4:** above. **Then:** #292. **Owner: close #311, #301.**
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
