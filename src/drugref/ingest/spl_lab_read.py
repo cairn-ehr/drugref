@@ -48,8 +48,8 @@ read view: the reader does not claim the opposite, it declines to read.
 4. `monitoring.instruction`          -- the sentence instructs to monitor;
 5. negation, an animal finding, or the term's own other cause ("may result
    from diuretic therapy") -- `not_read` (blocks every rule below it). A
-   negation inside ANOTHER item's bracket ("(not associated with NMS)") is
-   set aside (#304, `_negated`);
+   negation inside a closed bracket that does not hold the term ("(not
+   associated with NMS)") is set aside (#304, `_negated`);
 6. `not_an_effect.precondition`      -- "contraindicated in ..." or "history of ..."
    before the term: these beat a causal verb;
 7. `causes.verb`                     -- a causal or reporting verb, or a count

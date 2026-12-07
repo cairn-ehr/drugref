@@ -15,9 +15,9 @@
 
 **Last round (2026-12-07): #304's negation scope** (PROJECT-NOTES § "Lab effects: negation in another bracket"): a
 negation inside a bracket that does not hold the term no longer declines it; 2,086 readings leave `negated` (10,922 →
-8,836), all 69 contexts read, all effects of the drug. **No database written: the lab databases hold OLDER readers'
-runs**; the next SPL_LAB run differs (readings 503,425 → 503,226; `causes` 406,776 → 409,514; `not_an_effect` 8,308 →
-8,072). No migration: **schema ends at `db/098`**.
+8,836), all 69 contexts read, each a reported or observed effect. **No database written: the lab databases hold OLDER
+readers' runs**; the next SPL_LAB run differs (readings 503,425 → 503,226; `causes` 406,776 → 409,514; `not_an_effect`
+8,308 → 8,072). No migration: **schema ends at `db/098`**.
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
 holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated

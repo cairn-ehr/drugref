@@ -8241,7 +8241,8 @@ were NOT re-measured (they need a run on a new database).
 - **A negation inside a parenthetical declines a whole list.** About 210 of the 216 `negated` platelet mentions are
   one postmarketing sentence ("... creatine phosphokinase (not associated with NMS), ..., decreased platelets,
   ..."). They stay in the read view as `not_read`. Noted on #304 as a tuning candidate. **Done 2026-12-07** (§ "Lab
-  effects: negation in another bracket": all 192 now read `causes.verb`).
+  effects: negation in another bracket": its 192 `platelet_count_decreased` readings now read `causes`; the ~210
+  above was an older reader's count).
 
 Code map: `ingest/spl_advice_scope.py` (`_ends_a_sentence`, `scope_index`), `ingest/spl_lab_terms.py` (`_UP`,
 `_DOWN`, `TERM_PATTERNS["platelet_count_decreased"]`), `ingest/spl_lab_read.py` (`_OUTCOME_VERB`,
@@ -8379,16 +8380,17 @@ the 14 openFDA partitions, "below" added to the platelet term only): **346 readi
 Code map: `ingest/spl_lab_terms.py` (the comment at `TERM_PATTERNS["platelet_count_decreased"]`),
 `tests/test_spl_lab_terms.py` (`test_345_below_is_not_a_direction_word`).
 
-## Lab effects: negation in another bracket (#304, 2026-12-07) — no migration, no ingest run, suite 4259 → 4270
+## Lab effects: negation in another bracket (#304, 2026-12-07) — no migration, no ingest run, suite 4259 → 4277
 
-**A negation inside another item's bracket declines nothing.** Rule 5 (`_NEGATED`) was searched over the whole
-sentence, so one bracketed hedge in a long adverse-reaction list declined every lab term in it: "creatine phosphokinase
-(not associated with NMS), ..., decreased platelets", "temporally (but not necessarily causally) related to olanzapine
-therapy include ... neutropenia". `spl_lab_read._negated` now sets aside a `_NEGATED` match whose negation word ("no",
-"not", "without", "never") sits inside a CLOSED round or square bracket that does not hold the term. A negation outside
-every bracket, or in a bracket around the term, still declines it; an unclosed bracket sets nothing aside. **No
-database was written.** Measured the same way as the rounds before (a role-only read of the 14 openFDA partitions,
-220,448 wordings); the reader before this round reproduced #344's 503,226 readings and every count by role and reason.
+**A negation inside a bracket that does not hold the term declines nothing.** Rule 5 (`_NEGATED`) was searched over the
+whole sentence, so one bracketed hedge in a long adverse-reaction list declined every lab term in it: "creatine
+phosphokinase (not associated with NMS), ..., decreased platelets", "temporally (but not necessarily causally) related
+to Olanzapine therapy include ... neutropenia". `spl_lab_read._negated` now sets aside a `_NEGATED` match whose negation
+word ("no", "not", "without", "never") sits inside a CLOSED round or square bracket that does not hold the term. A
+negation outside every bracket, or in a bracket around the term, still declines it; an unclosed bracket sets nothing
+aside. **No database was written.** Measured the same way as the rounds before (a role-only read of the 14 openFDA
+partitions, 220,448 wordings); the reader before this round reproduced #344's 503,226 readings and every count by role
+and reason.
 
 **Measured: 2,086 readings leave `negated` (10,922 → 8,836); none came in, none went.** 2,070 now read `causes.verb`,
 14 `causes.adverse_reactions_section`, 2 `no_rule` (a "(with and without associated hypersensitivity)" inside a
@@ -8422,6 +8424,11 @@ un-declined term is a reported or observed effect of the drug:
   (`test_304_setting_a_bracket_aside_invents_no_negation`).
 - **Only brackets.** A comma or list-item scope was not tried: "No cases of hyperkalemia, hyponatremia, or bleeding
   were reported" negates the whole list, so a comma scope would read a true negation as `causes`.
+- **The PR #349 review added 7 tests (4270 → 4277), wording only otherwise.** Seven of eight mutants of the bracket
+  code survived the non-DB suite: a term offset counted from the wording not the sentence, round brackets only, a
+  set-aside match swallowing a real one, a stray closer raising, a bracket after the negation word, outermost pairs
+  only, same-kind pairs only. Each now has a written-for-the-test sentence in `tests/test_spl_lab_read_negation.py`,
+  and all eight mutants fail it.
 
 **The next SPL_LAB run will differ from run 21 by this much (all six rounds):** readings 503,425 → 503,226; `causes`
 406,776 → 409,514; `not_read` 60,029 → 57,600 (`negated` 8,836, `no_rule` 43,703); `not_an_effect` 8,308 → 8,072;
@@ -8886,7 +8893,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4270 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4277 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

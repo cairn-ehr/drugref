@@ -1,6 +1,6 @@
 """The lab-effect ROLE reader: a negation in ANOTHER bracket declines nothing (#304).
 
-Pure. Rule 5 (`_NEGATED`) is searched over the whole sentence, so one hedge in
+Pure. Rule 5 (`_NEGATED`) was searched over the whole sentence, so one hedge in
 brackets -- "(not associated with NMS)", "(but not necessarily causally)", "(with
 or without associated infection)" -- declined every term of a long list. A
 negation inside a bracket that does not hold the term now says nothing about the
@@ -59,6 +59,15 @@ def _read(text, term):
     ("Hyperkalemia is more likely to occur in patients with renal impairment, "
      "diabetes (even without evidence of renal impairment), or elderly or severely "
      "ill patients. ", "hyperkalemia"),
+    # square brackets are set aside like round ones (written for the test)
+    ("Rash [not associated with NMS], neutropenia and fever were reported. ",
+     "neutropenia"),
+    # a closer pairs with the last opener of either kind (written for the test)
+    ("Rash (not associated with NMS], neutropenia and fever were reported. ",
+     "neutropenia"),
+    # the term in an outer bracket, the negation in an inner one beside it: the
+    # inner pair is recorded too (written for the test)
+    ("Rash was seen (neutropenia, fever [not associated with NMS]). ", "neutropenia"),
 ])
 def test_304_a_negation_in_another_bracket_declines_nothing(text, term):
     assert all(x.not_read_reason != "negated" for x in _read(text, term))
@@ -76,6 +85,19 @@ def test_304_a_negation_in_another_bracket_declines_nothing(text, term):
     # the term in an inner bracket, the negation in the outer one around it
     # (written for the test)
     "Liver injury was seen [not associated with sepsis (or neutropenia)]. ",
+    # the term's own bracket in a LATER sentence: the term's offset is counted from
+    # its own sentence, not from the start of the wording (written for the test)
+    "Liver injury was seen in many patients during the first month of therapy. "
+    "Rash was seen (neutropenia was not reported). ",
+    # a set-aside match must not swallow the real negation after it: each match is
+    # tried from its own negation word (written for the test)
+    "Rash (not serious) without evidence of neutropenia was seen. ",
+    # a closer with no opener ("1)") makes no pair and raises nothing (written for
+    # the test)
+    "1) No cases of neutropenia were reported. ",
+    # the negation word outside every bracket, its cue after one: only where the
+    # negation WORD sits counts (written for the test)
+    "Neutropenia was not (to our knowledge) reported. ",
 ])
 def test_304_a_negation_that_reaches_the_term_still_declines(text):
     (reading,) = _read(text, "neutropenia")
@@ -83,9 +105,10 @@ def test_304_a_negation_that_reaches_the_term_still_declines(text):
 
 
 def test_304_setting_a_bracket_aside_invents_no_negation():
-    """Blanking the bracket was measured first and declined these 6 corpus readings:
-    with the bracket gone, "without hemodynamic compromise. ... The results" came
-    within `_NEGATED`'s three-word reach. The rule now only removes declines."""
+    """Blanking the bracket was measured first and declined 6 corpus readings of this
+    sentence (it recurs across labels): with the bracket gone, "without hemodynamic
+    compromise. ... The results" came within `_NEGATED`'s three-word reach. The rule
+    now only removes declines."""
     text = ("GUSTO moderate bleeding was defined as bleeding requiring transfusion of "
             "whole blood or packed red blood cells without hemodynamic compromise. "
             "(GUSTO: Global Utilization of Streptokinase and Tissue Plasminogen "
