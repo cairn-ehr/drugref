@@ -42,8 +42,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** **#304**'s residuals, measured first: co-medication before the term (tuning results §3 item 1), table
-captions read as `causes` (item 3). **Step 4:** above. **Then:** #292. **Owner: close #311, #301.**
+**⇒ NEXT:** **#304**'s residuals, measured first: co-medication before the term (§3 item 1), table captions (item 3),
+"artifactual…" (item 5), **#352**. **Step 4:** above. **Then:** #292. **Owner: close #311, #301.**
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing

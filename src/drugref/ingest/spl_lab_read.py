@@ -42,7 +42,8 @@ read view: the reader does not claim the opposite, it declines to read.
    adverse-reactions table is read as a table), unless the term's row reports
    only zeros (`not_read`);
 2. `interferes.assay`                -- false-positive / assay-interference wording
-   in the term's clause, or "artificially" right before the term (#304);
+   in the term's clause, or "artificially" right before the term, unless denied
+   ("does not artificially prolong", #304);
 3. `more_dangerous.*`                -- the term is a risk factor for toxicity,
    arrhythmia or QT trouble with this drug (digoxin and hypokalaemia);
 4. `monitoring.instruction`          -- the sentence instructs to monitor;
@@ -105,7 +106,11 @@ _INTERFERES = _rx(
 #: shown to artificially prolong prothrombin time", #304). Only directly before:
 #: a risk named elsewhere in the sentence is real ("Risk of Bleeding ... warfarin
 #: monitoring unreliable"). "does not artificially prolong" is no claim at all.
-_ARTIFICIALLY = _rx(r"(?<!\bnot )\bartificially\s+$")
+_ARTIFICIALLY = _rx(r"\bartificially\s+$")
+#: ... so a denial within two words before "artificially" refuses the cue: "does
+#: not / doesn't / never / does not appear to artificially prolong" (dalbavancin).
+#: Rule 2 runs before the negation rule (5), so the guard has to sit here.
+_NOT_ARTIFICIALLY = _rx(r"(?:\b(?:not|never)|n't)(?:\W+\w+){0,2}?\W+artificially\s+$")
 #: A toxicity / rhythm word: more_dangerous needs one in the sentence, or "this
 #: increases the risk of bleeding" (the drug causes bleeding) would read as a
 #: risk factor.
@@ -184,10 +189,11 @@ _HISTORY = _rx(r"\bhistory\s+of\s+((?:[\w-]+\s+){0,2})$")
 _NEGATED = _rx(
     r"\b(?:no|not|without|never)\b(?:\W+\w+){0,3}?\W+(?:caus\w*|induc\w*|produc\w*|"
     r"result\w*|lead\w*|associat\w*|report\w*|occur\w*|observ\w*|develop\w*|seen|"
-    r"cases?|episodes?|evidence"
+    r"cases?|episodes?|evidence)\b"
     # "there is no reason to believe that bleeding ... may be similarly
-    # potentiated" disowns the claim (#304, owner ruling 2026-12-07)
-    r"|reason\s+to\s+(?:believe|expect|suspect))\b")
+    # potentiated" disowns the claim (#304, owner ruling 2026-12-07). Only "NO
+    # reason": "Although not studied, there is reason to believe ..." claims it.
+    r"|\bno\s+reason\s+to\s+(?:believe|expect|suspect)\b")
 #: A COUNT of patients with the term is a report about the drug: "the percent of
 #: patients with hyperkalemia was 18.6% in the irbesartan group versus 6.0% in
 #: the placebo group". It is a causal cue like "incidence", so rule 7 reads it
@@ -205,8 +211,12 @@ _CAUSES = _rx(
     r"\b(?:caus\w*|induc\w*|produc\w*|result\w*\s+in|lead\w*\s+to|led\s+to"
     r"|associated\s+with|report\w*|occur\w*|observ\w*|develop\w*|seen|experienc\w*"
     r"|incidence|risk\s+(?:of|for)|cases?\s+of|episodes?\s+of"
-    # "may potentiate hypokalemia" (#304); "potentiated BY hemorrhage" makes the
-    # term what potentiates the drug, a condition the patient brings
+    # "may potentiate hypokalemia" (#304). Never "potentiated BY", wherever the
+    # term is: mostly the term follows "by" and potentiates the DRUG ("action
+    # ... may be potentiated by fever, hemorrhage"), which says nothing the drug
+    # does. A term potentiated by something else loses the cue too (declined, the
+    # safe side). Blind to the subject, like every cue here: "hypokalemia may
+    # potentiate X" reads `causes` (no corpus reading; #352)
     r"|potentiat\w*(?!\s+by\b)"
     r"|" + _COUNTED_PATIENTS +
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")
@@ -284,7 +294,8 @@ def read_role(text: str, scope: tuple[int, int],
         if _zero_row(text, end):
             return "not_read", "zero_row"
         return "causes", "causes.adverse_reactions_table"
-    if _INTERFERES.search(clause) or _ARTIFICIALLY.search(before):
+    if _INTERFERES.search(clause) or (
+            _ARTIFICIALLY.search(before) and not _NOT_ARTIFICIALLY.search(before)):
         return "interferes", "interferes.assay"
     if _TOXICITY.search(sentence):
         if _PREDISPOSES.search(after):

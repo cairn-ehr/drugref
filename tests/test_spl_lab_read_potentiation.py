@@ -5,8 +5,10 @@ increase the INR" names an effect the drug has (with a co-medication), and so do
 "diuretics may potentiate hypokalemia" in a beta-agonist's label: the label's own
 drug causes the hypokalaemia, which the partner makes worse. The reader had no
 cue for the verb, so it declined both (`not_read`, `no_rule`). "potentiat..." is
-now a causal cue (rule 7), except "potentiated BY", where the term is what
-potentiates the drug's action, a condition the patient brings.
+now a causal cue (rule 7), except in "potentiated BY", which never counts: there
+the term mostly follows "by" and potentiates the drug's action, so the sentence is
+declined (`no_rule`). A term that is the SUBJECT of an active "potentiate" still
+reads `causes` (#352, no corpus reading).
 
 Every sentence here is a corpus sentence (the 14 openFDA partitions, 2026-08-22)
 unless its comment says otherwise; the measurement is in PROJECT-NOTES § "Lab
@@ -70,23 +72,54 @@ def test_304_artificially_before_the_term_is_assay_interference():
     assert (bleeding.term_id, bleeding.role_read) == ("bleeding", "monitoring")
 
 
-def test_304_not_artificially_is_no_interference():
-    # dalbavancin (8 readings): the label says the drug does NOT interfere.
+@pytest.mark.parametrize("denial", [
+    "does not",               # dalbavancin (8 readings), the corpus form
+    # made up (PR #351 review): the same denial spelled any other way
+    "does not  ",             # two spaces
+    "does not\n",             # a line break
+    "doesn't",
+    "never",
+    "does not appear to",
+])
+def test_304_not_artificially_is_no_interference(denial):
+    # The label says the drug does NOT interfere, so rule 2 must not read it.
     (reading,) = r.read_wording(
-        "Dalbavancin at therapeutic concentrations does not artificially prolong "
+        f"Dalbavancin at therapeutic concentrations {denial} artificially prolong "
         "prothrombin time (PT) or activated partial thromboplastin time (aPTT).",
         directions=DIRECTIONS)
     assert reading.role_read != "interferes"
 
 
-def test_304_no_reason_to_believe_declines_the_sentence():
-    # an SSRI label's variant (16 readings, owner ruling 2026-12-07): the label
-    # says it has NO reason to believe the effect, so the reader declines every
-    # term of the sentence rather than read the bleeding it names.
+def test_304_artificially_reaches_only_the_term_right_after_it():
+    # made up (PR #351 review): a term LATER in the sentence than the cue is
+    # not what the drug changes in the test, so the cue does not reach it.
+    inr, bleeding = r.read_wording(
+        "Drug X has been shown to artificially prolong prothrombin time (PT), and "
+        "patients on warfarin may develop bleeding.", directions=DIRECTIONS)
+    assert (inr.term_id, inr.role_read) == ("inr_increased", "interferes")
+    assert (bleeding.term_id, bleeding.role_read, bleeding.role_rule) == (
+        "bleeding", "causes", "causes.verb")
+
+
+@pytest.mark.parametrize("verb", ["believe", "expect", "suspect"])
+def test_304_no_reason_to_believe_declines_the_sentence(verb):
+    # an SSRI label's variant (16 readings, all "believe"; owner ruling
+    # 2026-12-07): the label says it has NO reason to believe the effect, so the
+    # reader declines every term of the sentence rather than read the bleeding it
+    # names. "expect" and "suspect" are made up: the same disowning.
     readings = r.read_wording(
         "Although these studies focused on upper gastrointestinal bleeding, there "
-        "is no reason to believe that bleeding at other sites may be similarly "
+        f"is no reason to {verb} that bleeding at other sites may be similarly "
         "potentiated.", directions=DIRECTIONS)
     assert len(readings) == 2
     assert {(x.role_read, x.not_read_reason) for x in readings} == {
         ("not_read", "negated")}
+
+
+def test_304_a_not_elsewhere_does_not_disown_reason_to_believe():
+    # made up (PR #351 review): the "not" of another clause is not the label
+    # disowning the claim. Only "NO reason to believe" declines.
+    (reading,) = r.read_wording(
+        "Although not studied, there is reason to believe that bleeding may be "
+        "potentiated.", directions=DIRECTIONS)
+    assert (reading.role_read, reading.role_rule) == ("causes", "causes.verb")
