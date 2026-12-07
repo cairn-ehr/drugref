@@ -209,6 +209,20 @@ def test_glued_text_with_no_case_mark_is_a_known_loss_of_the_word_start_rule(tex
     assert _terms(text) == []
 
 
+@pytest.mark.parametrize("text", [
+    "Discontinue fondaparinux sodium if the platelet count falls below 100,000/mm 3.",
+    "Deferasirox is contraindicated in patients with platelet counts below 50 x 10 9 /L.",
+    "Platelet counts below 100,000/uL occurred in 84 patients.",
+])
+def test_345_below_is_not_a_direction_word(text):
+    """A DECISION, measured (#345, owner 2026-12-06): "below" would bring 346
+    readings, 188 of them stopping rules and 69 contraindication or caution
+    thresholds. Every one of the 247 labels with a new `causes` reading already
+    reads platelets-low another way, so none would add a drug-level statement.
+    The observed effects (86, like the third text) are a known, accepted loss."""
+    assert _terms(text) == []
+
+
 def test_308_an_abbreviation_dot_does_not_end_the_sentence():
     """The splitter's abbreviation list applies to terms too: "vs." ends nothing."""
     text = "An increase vs. Placebo in serum creatinine was seen."

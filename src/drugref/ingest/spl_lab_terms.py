@@ -104,6 +104,8 @@ TERM_PATTERNS: dict[str, re.Pattern[str]] = {
         # shortcut: "X decreased Platelets increased" would read as a decrease (0
         # in the corpus). Refusing an UP word after too loses 9 true "Decreased
         # platelets Increased bilirubin" rows; measure before changing it.
+        # "below" is NOT a direction word (#345, decided): "platelet count falls
+        # below 100,000" is mostly a stopping rule or a contraindication threshold.
         "platelet_count_decreased":
             rf"\bplatelets?(?!\W+aggregat)\W+{_GAP.format(n=3)}{_DOWN}\w*"
             rf"|{_DOWN}\w*\W+{_GAP.format(n=2)}platelet\W+counts?"
