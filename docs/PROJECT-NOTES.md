@@ -8504,6 +8504,55 @@ Statements, the worklist and the precision sample were NOT re-measured.
 
 Code map: `ingest/spl_lab_terms.py` (`_NEGATED_BY_NON`, `_NON_REACH`, `find_terms`), `tests/test_spl_lab_terms.py`.
 
+## Lab effects: potentiation is a causal cue (#304, 2026-12-07) — no migration, no ingest run, suite 4293 → 4300
+
+**"potentiat…" is a causal cue (rule 7), and "artificially" right before a term is assay interference (rule 2).**
+Residuals 2 and 5 of the tuning results §3: gemfibrozil-style "potentiates the anticoagulant" and telavancin-style
+artefacts. `_CAUSES` now holds `potentiat\w*(?!\s+by\b)`; `_ARTIFICIALLY` (`(?<!\bnot )\bartificially\s+$`, searched
+in the text before the term) joins `_INTERFERES` in rule 2. **No database was written.** Measured the same way as
+the rounds before (a role-only read of the 14 openFDA partitions, 220,448 wordings); the reader before this round
+reproduced the previous section's 502,619 readings and every count by role and reason.
+
+**Measured: 768 readings move role; none came in, none went.** 762 `not_read` (`no_rule`) → `causes.verb` (INR 318,
+bleeding 262, hypokalemia 182); 6 INR → `interferes.assay` (3 from `no_rule`, 3 from `monitoring.instruction`). A
+further 18 keep `causes` and change rule only (`adverse_reactions_section` → `verb`: "Potentiation of Radiation
+Toxicity" in an AE list). No precondition moved, although rule 7 runs before rule 8. Every one of the 171 distinct
+"potentiat…" sentences behind the 765 `no_rule` readings was read:
+
+| form | readings | what it says |
+|---|---:|---|
+| the drug potentiates a coumarin's INR effect | 353 (318 INR, 35 bleeding in the "Increased Bleeding Risk with Coumarin Anticoagulants" heading) | fenofibrate / fenofibric acid / rosuvastatin: "because of the potentiation of coumarin-type anticoagulant effects in prolonging the PT/INR"; simvastatin "may potentiate the effect of coumarin anticoagulants and increase the INR" |
+| a partner potentiates the drug's own hypokalaemia | 182 | β-agonists and epinephrine: "xanthine derivatives, steroids, or diuretics may potentiate any hypokalemic effect of adrenergic agonists"; amphotericin B with corticosteroids |
+| bleeding potentiated | 186 | SSRIs: "there is reason to believe that bleeding at other sites may be similarly potentiated"; desirudin, trazodone "coadministration may potentiate bleeding"; a salicylate label's interaction table ("Oral Anticoagulants Increased bleeding" beside "Hypoglycemia potentiated") |
+| "with the potential for hemorrhagic stroke" | 41 | phenylephrine: "Oxytocic drugs potentiate the pressor effect of ... phenylephrine" |
+| "potentiated BY ... hemorrhage" | 3 | mecamylamine: the term potentiates the drug. **Kept out** (`(?!\s+by\b)`); still `no_rule` |
+
+- **A co-medication's potentiation is still the label drug's effect.** In the hypokalaemia and haemorrhagic-stroke
+  forms the partner worsens what the label's drug does, so `causes` (with the partner as co-medication where the
+  vocabulary finds it) is the reading a curator should see.
+- **Judgement call, for the owner's read: "there is NO reason to believe that bleeding at other sites may be
+  similarly potentiated"** (16 readings, a garbled variant of the SSRI class sentence). It now reads `causes`
+  (`_NEGATED`'s three-word reach does not cover it). The same sentence names upper GI bleeding as the studied
+  effect, and the label names the effect either way; the curator sees the quote. Not pinned by a test.
+- **"artificially" only right before the term.** oritavancin's "5.5 Potential Risk of Bleeding with Concomitant Use
+  of Warfarin ORBACTIV has been shown to artificially prolong prothrombin time" keeps bleeding at `monitoring` (the
+  risk is real: warfarin's monitoring is unreliable) and moves only the INR term. Searching the clause would have
+  moved bleeding too. Pinned (`test_304_artificially_before_the_term_is_assay_interference`).
+- **"does not artificially prolong PT" (dalbavancin, 8 readings) is refused by the lookbehind**, so the rule-2-before-
+  rule-5 order the previous section warned about cannot fire. Pinned.
+- **Left alone: "artifactual elevations" of plasma potassium** (4 readings, potassium labels: "after improper
+  venipuncture technique"). It is a sampling artefact, not the drug, so `interferes` would be as wrong as the
+  `causes` it reads today; `other_cause` would fit, but its pattern is "may result from". Also left: oritavancin's
+  "artificially prolong aPTT ..., and may prolong PT and INR" (the INR term is not right after the cue; 3 `no_rule`).
+
+**The next SPL_LAB run will differ from run 21 by this much (all eight rounds):** readings 503,425 → 502,619; `causes`
+406,776 → 409,738; `not_read` 60,029 → 56,833 (`negated` 8,836, `no_rule` 42,938, `cross_reference` 2,892);
+`not_an_effect` 8,308 → 8,005; `monitoring` 26,178 → 25,904; `interferes` 820 → 825; `more_dangerous` 1,314.
+Statements, the worklist and the precision sample were NOT re-measured.
+
+Code map: `ingest/spl_lab_read.py` (`_CAUSES`, `_ARTIFICIALLY`, rule 2 in `read_role`),
+`tests/test_spl_lab_read_potentiation.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8950,7 +8999,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4293 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4300 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
