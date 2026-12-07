@@ -7,8 +7,9 @@ drug causes the hypokalaemia, which the partner makes worse. The reader had no
 cue for the verb, so it declined both (`not_read`, `no_rule`). "potentiat..." is
 now a causal cue (rule 7), except in "potentiated BY", which never counts: there
 the term mostly follows "by" and potentiates the drug's action, so the sentence is
-declined (`no_rule`). A term that is the SUBJECT of an active "potentiate" still
-reads `causes` (#352, no corpus reading).
+declined (`no_rule`). Nor does an active "potentiate" after the term in its
+clause: there the term is the verb's SUBJECT and potentiates something else
+(#352).
 
 Every sentence here is a corpus sentence (the 14 openFDA partitions, 2026-08-22)
 unless its comment says otherwise; the measurement is in PROJECT-NOTES § "Lab
@@ -122,4 +123,27 @@ def test_304_a_not_elsewhere_does_not_disown_reason_to_believe():
     (reading,) = r.read_wording(
         "Although not studied, there is reason to believe that bleeding may be "
         "potentiated.", directions=DIRECTIONS)
+    assert (reading.role_read, reading.role_rule) == ("causes", "causes.verb")
+
+
+@pytest.mark.parametrize("text", [
+    # #352's two sentences, written for the test: the term is the SUBJECT of an
+    # active "potentiate", a condition the patient brings, not the drug's effect.
+    "Hypokalemia may potentiate the effects of neuromuscular blocking agents.",
+    "Hyperkalemia may potentiate the effect of the drug.",
+    "Hypokalemia, which potentiates the effects of the drug, should be avoided.",
+])
+def test_352_a_term_that_potentiates_is_no_effect(text):
+    (reading,) = r.read_wording(text, directions=DIRECTIONS)
+    assert (reading.role_read, reading.not_read_reason) == ("not_read", "no_rule")
+
+
+@pytest.mark.parametrize("text", [
+    # written for the test: another causal cue in the sentence still counts
+    "Drug X causes hypokalemia, which may potentiate the effects of digoxin.",
+    # written for the test: "potentiate" in ANOTHER clause, after a ";"
+    "Hypokalemia is common; diuretics may potentiate it.",
+])
+def test_352_only_the_potentiate_cue_after_the_term_is_refused(text):
+    (reading,) = r.read_wording(text, directions=DIRECTIONS)
     assert (reading.role_read, reading.role_rule) == ("causes", "causes.verb")

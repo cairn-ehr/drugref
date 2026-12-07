@@ -207,6 +207,10 @@ _NEGATED = _rx(
 #: thrombocytopenia" is a true precondition). Measure a new noun before adding it.
 _COUNTED_PATIENTS = (r"(?:numbers?|percent|percentages?|proportions?)"
                      r"(?:\s*\(%\))?\s+of\s+patients\s+with")
+#: The ACTIVE forms of "potentiate". After the term in its own clause, the term
+#: is the verb's subject: "Hypokalemia may potentiate the effects of
+#: neuromuscular blocking agents" names a condition the patient brings (#352).
+_ACTIVE_POTENTIATE = _rx(r"potentiat(?:es?|ing)")
 _CAUSES = _rx(
     r"\b(?:caus\w*|induc\w*|produc\w*|result\w*\s+in|lead\w*\s+to|led\s+to"
     r"|associated\s+with|report\w*|occur\w*|observ\w*|develop\w*|seen|experienc\w*"
@@ -215,8 +219,7 @@ _CAUSES = _rx(
     # term is: mostly the term follows "by" and potentiates the DRUG ("action
     # ... may be potentiated by fever, hemorrhage"), which says nothing the drug
     # does. A term potentiated by something else loses the cue too (declined, the
-    # safe side). Blind to the subject, like every cue here: "hypokalemia may
-    # potentiate X" reads `causes` (no corpus reading; #352)
+    # safe side). A term that potentiates is refused by `_causal` (#352)
     r"|potentiat\w*(?!\s+by\b)"
     r"|" + _COUNTED_PATIENTS +
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")
@@ -318,7 +321,7 @@ def read_role(text: str, scope: tuple[int, int],
             history and not _CAUSES.search(history.group(1))
             and not _OUTCOME.search(history.group(1))):
         return "not_an_effect", "not_an_effect.precondition"
-    if _CAUSES.search(sentence):
+    if _causal(sentence, start - s0, end - s0):
         return "causes", "causes.verb"
     if _PRECONDITION_BEFORE.search(before) or _PRECONDITION_AFTER.search(after):
         return "not_an_effect", "not_an_effect.precondition"
@@ -364,6 +367,22 @@ def _negated(sentence: str, at: int) -> bool:
         _NEGATED.match(sentence, word.start())
         and not any(a < word.start() < b for a, b in others)
         for word in _NEGATION_WORD.finditer(sentence))
+
+
+def _causal(sentence: str, start: int, end: int) -> bool:
+    """Rule 7: a `_CAUSES` cue in `sentence` (the term at `start`..`end`).
+
+    Every cue counts, except an active "potentiate" AFTER the term in the term's
+    clause (no ";" between): there the term is the verb's subject, so it
+    potentiates something else (#352). Only that cue is set aside: "Drug X
+    causes hypokalemia, which may potentiate ..." still reads by "causes". A
+    term before a PASSIVE form ("bleeding ... may be similarly potentiated") or
+    after the verb ("diuretics may potentiate hypokalemia") keeps the cue.
+    """
+    return any(
+        not (_ACTIVE_POTENTIATE.fullmatch(cue.group()) and cue.start() >= end
+             and ";" not in sentence[end:cue.start()])
+        for cue in _CAUSES.finditer(sentence))
 
 
 def _zero_row(text: str, end: int) -> bool:

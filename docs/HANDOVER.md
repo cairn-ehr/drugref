@@ -13,10 +13,10 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-07): #304, "potentiate" is a causal cue** (PROJECT-NOTES § "Lab effects: potentiation is a
-causal cue"): 746 declined readings now read `causes`, 6 "artificially prolong PT/INR" `interferes`; "there is NO
-reason to believe ..." declines (owner ruling). **No database written**; the next SPL_LAB run: `causes` 406,776 →
-409,722. **Schema ends at `db/098`.**
+**Last round (2026-12-08): #352, a term that potentiates** (PROJECT-NOTES § "Lab effects: a term that potentiates"):
+an active "potentiate" after the term in its clause is no cue for it. **0 corpus readings move** (a guard). Also
+measured and left: residual 5 (telavancin) is cross-sentence; residual 3 (definition footnotes) waits on the owner's
+scoring call. **No database written**; the next SPL_LAB run: `causes` 406,776 → 409,722. **Schema ends at `db/098`.**
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
 holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
@@ -42,8 +42,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** **#304**'s residuals, measured first: co-medication before the term (§3 item 1), table captions (item 3),
-"artifactual…" (item 5), **#352**. **Step 4:** above. **Then:** #292. **Owner: close #311, #301.**
+**⇒ NEXT:** #304 item 1, co-medication before the term (measure with the vocabulary: a role-only read has none).
+**Step 4:** above. **Then:** #292. **⇒ OWNER:** close #311, #301; score a definition footnote how (#304 item 3)?
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing

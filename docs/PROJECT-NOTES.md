@@ -8560,10 +8560,46 @@ an unrelated "not" ("Although not studied, there is reason to believe ...") decl
 reason to ..." declines now, as its own alternative. Re-measured on the corpus (old and new reader, every reading
 compared): **0 readings moved**, so both are guards for future labels. The figures above stand. **Left open, #352:**
 a term that is the subject of an active "potentiate" ("hypokalemia may potentiate X") reads `causes`. No corpus
-reading has this shape.
+reading has this shape (done by the next section).
 
 Code map: `ingest/spl_lab_read.py` (`_CAUSES`, `_NEGATED`, `_ARTIFICIALLY`, `_NOT_ARTIFICIALLY`, rule 2 in
 `read_role`), `tests/test_spl_lab_read_potentiation.py`.
+
+## Lab effects: a term that potentiates (#352, 2026-12-08) — no migration, no ingest run, suite 4310 → 4315
+
+**An active "potentiate" after the term, in the term's clause, is no causal cue for that term.** "Hypokalemia may
+potentiate the effects of neuromuscular blocking agents" names a condition the patient brings; since #351 it read
+`causes.verb`. Rule 7 now asks `_causal` instead of `_CAUSES.search`: every `_CAUSES` match counts, except one that
+`_ACTIVE_POTENTIATE` (`potentiat(?:es?|ing)`) matches in full, starts at or after the term's end, and has no ";"
+between. Only that cue is set aside, so "Drug X causes hypokalemia, which may potentiate ..." still reads by
+"causes". A passive form ("bleeding ... may be similarly potentiated", the SSRI sentence) and a term after the verb
+("diuretics may potentiate hypokalemia") keep the cue. Such a term now reads `not_read` (`no_rule`), the safe side.
+**No database was written.**
+
+**Measured: 0 readings moved** (old and new reader over the 14 openFDA partitions, 220,448 wordings, every reading
+compared; none came, none went). The old reader reproduced the previous section's 502,619 readings and every count
+by role and reason. So this is a guard for future labels, as #352 said. The SSRI epidemiology sentence ("... upper
+gastrointestinal bleeding ... may potentiate this risk of bleeding", 1,280 readings) has its first term before an
+active "potentiate", but "association" and "occurrence" still carry it. Four mutants (each condition of `_causal`
+dropped, and `\w*` for the active forms) each fail a test.
+
+**Also measured this round and NOT changed** (tuning results §3):
+- **Residual 5, telavancin, is not an "artifactual" wording.** The corpus holds "artifactual" only in the potassium
+  labels' sampling-artefact sentence (4 readings, left alone by the previous section). Telavancin's INR reading
+  (4 readings) is "Thus, when measured shortly after completion of an infusion of VIBATIV, increases in the PT,
+  INR, aPTT, and ACT have been observed": the assay explanation is in the sentence before. A sentence-local reader
+  cannot reach it. Left as `causes`; a curator sees it under the lab-test-interactions section.
+- **Residual 3, definition footnotes** (dasatinib's CTC grade threshold, dabigatran's "fatal bleed" endpoint).
+  "fatal bleeding" sits mostly inside endpoint-criteria lists of anticoagulant trials ("classified as major bleeding
+  events if at least one of the following criteria applied: fatal bleeding, ...", 176 + 108 readings; GUSTO and
+  TIMI definitions). The drug does cause bleeding there, and the scorer marked these rows as close calls (tuning
+  results §3: scoring footnotes alike moves 3–5 rows). Not a reader defect until the owner rules how a definition
+  footnote should be scored; no rule written.
+- **Residual 1, co-medication before the term**, needs the vocabulary (a role-only read finds no co-medication), so
+  it was not measured here.
+
+Code map: `ingest/spl_lab_read.py` (`_ACTIVE_POTENTIATE`, `_causal`, rule 7 in `read_role`),
+`tests/test_spl_lab_read_potentiation.py`.
 
 ## The standing open-issue ledger
 
@@ -9011,7 +9047,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4310 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4315 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
