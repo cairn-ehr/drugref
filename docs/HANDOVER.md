@@ -14,9 +14,9 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-07): #304, "potentiate" is a causal cue** (PROJECT-NOTES § "Lab effects: potentiation is a
-causal cue"): 762 declined readings now read `causes`, 6 "artificially prolong PT/INR" `interferes`. **No database
-written**; the next SPL_LAB run: `causes` 406,776 → 409,738. **Owner's read:** "there is NO reason to believe that
-bleeding at other sites may be similarly potentiated" (16) now reads `causes`. **Schema ends at `db/098`.**
+causal cue"): 746 declined readings now read `causes`, 6 "artificially prolong PT/INR" `interferes`; "there is NO
+reason to believe ..." declines (owner ruling). **No database written**; the next SPL_LAB run: `causes` 406,776 →
+409,722. **Schema ends at `db/098`.**
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
 holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated

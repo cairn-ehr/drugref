@@ -8504,7 +8504,7 @@ Statements, the worklist and the precision sample were NOT re-measured.
 
 Code map: `ingest/spl_lab_terms.py` (`_NEGATED_BY_NON`, `_NON_REACH`, `find_terms`), `tests/test_spl_lab_terms.py`.
 
-## Lab effects: potentiation is a causal cue (#304, 2026-12-07) — no migration, no ingest run, suite 4293 → 4300
+## Lab effects: potentiation is a causal cue (#304, 2026-12-07) — no migration, no ingest run, suite 4293 → 4301
 
 **"potentiat…" is a causal cue (rule 7), and "artificially" right before a term is assay interference (rule 2).**
 Residuals 2 and 5 of the tuning results §3: gemfibrozil-style "potentiates the anticoagulant" and telavancin-style
@@ -8514,7 +8514,7 @@ the rounds before (a role-only read of the 14 openFDA partitions, 220,448 wordin
 reproduced the previous section's 502,619 readings and every count by role and reason.
 
 **Measured: 768 readings move role; none came in, none went.** 762 `not_read` (`no_rule`) → `causes.verb` (INR 318,
-bleeding 262, hypokalemia 182); 6 INR → `interferes.assay` (3 from `no_rule`, 3 from `monitoring.instruction`). A
+bleeding 262, hypokalemia 182), of which the owner's ruling below declines 16 again (`negated`); 6 INR → `interferes.assay` (3 from `no_rule`, 3 from `monitoring.instruction`). A
 further 18 keep `causes` and change rule only (`adverse_reactions_section` → `verb`: "Potentiation of Radiation
 Toxicity" in an AE list). No precondition moved, although rule 7 runs before rule 8. Every one of the 171 distinct
 "potentiat…" sentences behind the 765 `no_rule` readings was read:
@@ -8530,10 +8530,11 @@ Toxicity" in an AE list). No precondition moved, although rule 7 runs before rul
 - **A co-medication's potentiation is still the label drug's effect.** In the hypokalaemia and haemorrhagic-stroke
   forms the partner worsens what the label's drug does, so `causes` (with the partner as co-medication where the
   vocabulary finds it) is the reading a curator should see.
-- **Judgement call, for the owner's read: "there is NO reason to believe that bleeding at other sites may be
-  similarly potentiated"** (16 readings, a garbled variant of the SSRI class sentence). It now reads `causes`
-  (`_NEGATED`'s three-word reach does not cover it). The same sentence names upper GI bleeding as the studied
-  effect, and the label names the effect either way; the curator sees the quote. Not pinned by a test.
+- **Owner ruling (2026-12-07): "there is NO reason to believe that bleeding at other sites may be similarly
+  potentiated" declines** (16 readings, a variant of the SSRI class sentence). The cue made it `causes`; `_NEGATED`
+  now takes "reason to believe / expect / suspect" as a negated object, so rule 5 reads both bleeding terms of the
+  sentence `not_read` (`negated`). Re-measured: exactly those 16 moved, nothing else in the corpus. Pinned
+  (`test_304_no_reason_to_believe_declines_the_sentence`).
 - **"artificially" only right before the term.** oritavancin's "5.5 Potential Risk of Bleeding with Concomitant Use
   of Warfarin ORBACTIV has been shown to artificially prolong prothrombin time" keeps bleeding at `monitoring` (the
   risk is real: warfarin's monitoring is unreliable) and moves only the INR term. Searching the clause would have
@@ -8546,11 +8547,11 @@ Toxicity" in an AE list). No precondition moved, although rule 7 runs before rul
   "artificially prolong aPTT ..., and may prolong PT and INR" (the INR term is not right after the cue; 3 `no_rule`).
 
 **The next SPL_LAB run will differ from run 21 by this much (all eight rounds):** readings 503,425 → 502,619; `causes`
-406,776 → 409,738; `not_read` 60,029 → 56,833 (`negated` 8,836, `no_rule` 42,938, `cross_reference` 2,892);
+406,776 → 409,722; `not_read` 60,029 → 56,849 (`negated` 8,852, `no_rule` 42,938, `cross_reference` 2,892);
 `not_an_effect` 8,308 → 8,005; `monitoring` 26,178 → 25,904; `interferes` 820 → 825; `more_dangerous` 1,314.
 Statements, the worklist and the precision sample were NOT re-measured.
 
-Code map: `ingest/spl_lab_read.py` (`_CAUSES`, `_ARTIFICIALLY`, rule 2 in `read_role`),
+Code map: `ingest/spl_lab_read.py` (`_CAUSES`, `_NEGATED`, `_ARTIFICIALLY`, rule 2 in `read_role`),
 `tests/test_spl_lab_read_potentiation.py`.
 
 ## The standing open-issue ledger
@@ -8999,7 +9000,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4300 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4301 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

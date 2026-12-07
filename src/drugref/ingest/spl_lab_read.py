@@ -184,7 +184,10 @@ _HISTORY = _rx(r"\bhistory\s+of\s+((?:[\w-]+\s+){0,2})$")
 _NEGATED = _rx(
     r"\b(?:no|not|without|never)\b(?:\W+\w+){0,3}?\W+(?:caus\w*|induc\w*|produc\w*|"
     r"result\w*|lead\w*|associat\w*|report\w*|occur\w*|observ\w*|develop\w*|seen|"
-    r"cases?|episodes?|evidence)\b")
+    r"cases?|episodes?|evidence"
+    # "there is no reason to believe that bleeding ... may be similarly
+    # potentiated" disowns the claim (#304, owner ruling 2026-12-07)
+    r"|reason\s+to\s+(?:believe|expect|suspect))\b")
 #: A COUNT of patients with the term is a report about the drug: "the percent of
 #: patients with hyperkalemia was 18.6% in the irbesartan group versus 6.0% in
 #: the placebo group". It is a causal cue like "incidence", so rule 7 reads it

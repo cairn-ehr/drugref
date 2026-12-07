@@ -77,3 +77,16 @@ def test_304_not_artificially_is_no_interference():
         "prothrombin time (PT) or activated partial thromboplastin time (aPTT).",
         directions=DIRECTIONS)
     assert reading.role_read != "interferes"
+
+
+def test_304_no_reason_to_believe_declines_the_sentence():
+    # an SSRI label's variant (16 readings, owner ruling 2026-12-07): the label
+    # says it has NO reason to believe the effect, so the reader declines every
+    # term of the sentence rather than read the bleeding it names.
+    readings = r.read_wording(
+        "Although these studies focused on upper gastrointestinal bleeding, there "
+        "is no reason to believe that bleeding at other sites may be similarly "
+        "potentiated.", directions=DIRECTIONS)
+    assert len(readings) == 2
+    assert {(x.role_read, x.not_read_reason) for x in readings} == {
+        ("not_read", "negated")}
