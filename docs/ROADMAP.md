@@ -1670,6 +1670,15 @@ contraindication thresholds, 86 observed effects. Every label with a new `causes
 platelets-low another way (thrombocytopenia shares the analyte and direction), so no drug-level statement would
 change. A test pins the decision. PROJECT-NOTES § "Lab effects: "below" is not a direction word".
 
+### Lab effects: negation in another bracket (#304) ✅ DONE (2026-12-07) — no migration, no ingest run
+The negation rule searched the whole sentence, so one bracketed hedge ("(not associated with NMS)", "(but not
+necessarily causally)", "(causality not evaluated)") declined every lab term of a long adverse-reaction list. A
+negation whose negation word sits inside a closed bracket that does not hold the term is now set aside; the rule can
+only remove declines, never add one. Measured on the openFDA corpus first: 2,086 readings leave `negated` (10,922 →
+8,836), 2,084 of them now read `causes`; all 69 distinct negation contexts were read, and each un-declined term is a
+reported or observed effect of the drug. Readings stay at 503,226, with no database written. PROJECT-NOTES § "Lab
+effects: negation in another bracket".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
