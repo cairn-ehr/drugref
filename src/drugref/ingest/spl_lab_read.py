@@ -47,7 +47,9 @@ read view: the reader does not claim the opposite, it declines to read.
    arrhythmia or QT trouble with this drug (digoxin and hypokalaemia);
 4. `monitoring.instruction`          -- the sentence instructs to monitor;
 5. negation, an animal finding, or the term's own other cause ("may result
-   from diuretic therapy") -- `not_read` (blocks every rule below it);
+   from diuretic therapy") -- `not_read` (blocks every rule below it). A
+   negation inside ANOTHER item's bracket ("(not associated with NMS)") is
+   set aside (#304, `_negated`);
 6. `not_an_effect.precondition`      -- "contraindicated in ..." or "history of ..."
    before the term: these beat a causal verb;
 7. `causes.verb`                     -- a causal or reporting verb, or a count
@@ -280,7 +282,7 @@ def read_role(text: str, scope: tuple[int, int],
             return "more_dangerous", "more_dangerous.risk_factor"
     if _MONITOR.search(sentence):
         return "monitoring", "monitoring.instruction"
-    if _NEGATED.search(sentence):
+    if _negated(sentence, start - s0):
         return "not_read", "negated"
     if _ANIMAL.search(clause):
         return "not_read", "animal"
@@ -301,6 +303,45 @@ def read_role(text: str, scope: tuple[int, int],
     if _AE_HEADING.search(text):
         return "causes", "causes.adverse_reactions_section"
     return "not_read", "no_rule"
+
+
+#: Where a `_NEGATED` match can start: its negation word.
+_NEGATION_WORD = _rx(r"\b(?:no|not|without|never)\b")
+
+
+def _closed_brackets(sentence: str) -> list[tuple[int, int]]:
+    """`(open, close)` offsets of every CLOSED round or square bracket, nested ones
+    included. A closer pairs with the last open bracket of either kind; an opener
+    left unclosed, or a closer with no opener, makes no pair."""
+    pairs, opened = [], []
+    for i, ch in enumerate(sentence):
+        if ch in "([":
+            opened.append(i)
+        elif ch in ")]" and opened:
+            pairs.append((opened.pop(), i))
+    return pairs
+
+
+def _negated(sentence: str, at: int) -> bool:
+    """Rule 5: a negation in `sentence` reaches the term at offset `at`.
+
+    A match whose negation word sits inside a closed bracket that does NOT hold the
+    term is set aside (#304): "creatine phosphokinase (not associated with NMS),
+    ..., decreased platelets" or "temporally (but not necessarily causally)
+    related" is about that item or that hedge, not about the term. A negation
+    outside every bracket, or in a bracket around the term, still declines it.
+    Each candidate is tried from its own negation word, so a set-aside match
+    cannot swallow a real one after it; and the text is not changed, so this
+    only ever REMOVES declines, never invents one (blanking the bracket was
+    measured first and let "without ... compromise. (GUSTO: ...) The results"
+    reach across the gap). An unclosed bracket sets nothing aside: the old
+    whole-sentence reach, the safe direction.
+    """
+    others = [(a, b) for a, b in _closed_brackets(sentence) if not a <= at <= b]
+    return any(
+        _NEGATED.match(sentence, word.start())
+        and not any(a < word.start() < b for a, b in others)
+        for word in _NEGATION_WORD.finditer(sentence))
 
 
 def _zero_row(text: str, end: int) -> bool:
