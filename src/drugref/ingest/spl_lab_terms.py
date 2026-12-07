@@ -20,9 +20,10 @@ analyte, "creatinine clearance" is dosing text, "platelet aggregation" is the
 antiplatelet mechanism. Changes from the survey: INR now needs a direction word
 (a bare "check the INR" is monitoring advice with no effect in it), the pathway
 term "bleeding" is a term like any other (`via_pathway` in the table) but never
-"bleeding time", "creatinine phosphokinase" is refused, and a direction word
+"bleeding time", "creatinine phosphokinase" is refused, a direction word
 must start at a word start ("following" is not "low"; "RenalElevations" glues
-two words, and the capital starts one).
+two words, and the capital starts one), and a term that "non" negates is no
+mention ("Non-Hemorrhagic Adverse Reactions", #304).
 
 **A TERM NEVER SPANS A SENTENCE END** (#308): `find_terms` matches one sentence at
 a time, so neither a word-gap join nor a refusal lookahead can reach into the next.
@@ -139,6 +140,19 @@ TERM_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: "non" right before a term negates it: "Non-Hemorrhagic Adverse Reactions",
+#: "non-bleeding adverse events", "non-neutropenic patients", "non thrombocytopenic
+#: purpura" (#304). `\b` takes the hyphen for a word start, so every term pattern
+#: matched inside its own negation. MEASURED on the corpus: 607 readings, every one
+#: a non-mention (445 "non-hemorrhagic", 78 "non-bleeding", 71 "non-neutropenic",
+#: 13 "non-thrombocytopenic"); 538 of them read `causes`. The four separators the
+#: corpus holds ("-", " ", " -", "- ") and no other. A word between ("non-major
+#: bleeding") is not refused: that IS bleeding.
+_NEGATED_BY_NON = re.compile(r"\bnon(?:\s?-\s?|\s)$", re.IGNORECASE)
+#: How far back `_NEGATED_BY_NON` looks: "non" plus its longest separator.
+_NON_REACH = len("non - ")
+
+
 @functools.lru_cache(maxsize=1)
 def sentence_starts(text: str) -> tuple[int, ...]:
     """The lab reader's sentence starts for one wording, sorted, first one 0.
@@ -167,6 +181,9 @@ def find_terms(text: str) -> list[tuple[int, int, str]]:
     the sentence end the end of the text for the pattern, so "serum potassium
     measurements. Low potassium levels." is not one `serum_potassium_decreased`
     over "serum potassium measurements. Low" (#308).
+
+    A match that "non" negates is dropped (`_NEGATED_BY_NON`); the look back stops
+    at the sentence start too.
     """
     lower = text.lower()
     live = [(term, pattern) for term, pattern in TERM_PATTERNS.items()
@@ -178,4 +195,6 @@ def find_terms(text: str) -> list[tuple[int, int, str]]:
     return sorted((m.start(), m.end(), term)
                   for term, pattern in live
                   for s0, s1 in sentences
-                  for m in pattern.finditer(text, s0, s1))
+                  for m in pattern.finditer(text, s0, s1)
+                  if not _NEGATED_BY_NON.search(
+                      text, max(s0, m.start() - _NON_REACH), m.start()))

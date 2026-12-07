@@ -223,6 +223,42 @@ def test_345_below_is_not_a_direction_word(text):
     assert _terms(text) == []
 
 
+@pytest.mark.parametrize("text", [
+    # The four corpus separators, each from a corpus wording (607 readings).
+    "Table 4: Non-Hemorrhagic Treatment Emergent Adverse Events",
+    "Non-bleeding adverse reactions reported in >=5% of rivaroxaban-treated patients",
+    "Non -Bleeding Adverse Reactions",
+    "patients reporting non- hemorrhagic adverse reactions",
+    "patients with hematological malignancy or HIV and non-neutropenic patients",
+    "Hematologic: non thrombocytopenic purpura, eosinophilia",
+    # ... and every other condition-word term the same way (written for the test)
+    "non-hyperkalemic patients",
+    "non-hypokalemic, non-hyponatremic patients",
+    "non-agranulocytotic fever",
+    "non-acute renal failure",
+])
+def test_304_a_term_negated_by_non_is_refused(text):
+    """ "non-hemorrhagic" names what is NOT bleeding (#304: a "Non-Hemorrhagic"
+    table caption read `causes` in the tuned sample). `\\b` takes the hyphen for a
+    word start, so the term matched inside its own negation."""
+    assert _terms(text) == []
+
+
+@pytest.mark.parametrize("text, found", [
+    # a word BETWEEN "non" and the term: "non-major bleeding" IS bleeding
+    ("clinically relevant non-major bleeding", [("bleeding", "bleeding")]),
+    # only the negated item goes; its neighbour stays
+    ("thrombocytopenic or non-thrombocytopenic purpura",
+     [("thrombocytopenic", "thrombocytopenia")]),
+    ("separated into hemorrhagic and non-hemorrhagic events",
+     [("hemorrhagic", "bleeding")]),
+    # "non" ending the sentence before does not reach into this one
+    ("Grade 3 was seen in none. Bleeding occurred.", [("Bleeding", "bleeding")]),
+])
+def test_304_non_refuses_only_the_word_it_negates(text, found):
+    assert _terms(text) == found
+
+
 def test_308_an_abbreviation_dot_does_not_end_the_sentence():
     """The splitter's abbreviation list applies to terms too: "vs." ends nothing."""
     text = "An increase vs. Placebo in serum creatinine was seen."
