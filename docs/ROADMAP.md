@@ -1688,6 +1688,17 @@ wordings lose `bleeding` from the read view, both a cross-reference. Readings 50
 written. Also measured and left for later rounds: "potentiates" as a cue (765 `no_rule`), "artificially" as an
 interference cue (26; needs a negation guard). PROJECT-NOTES § "Lab effects: a term negated by "non"".
 
+### Lab effects: potentiation is a causal cue (#304) ✅ DONE (2026-12-07) — no migration, no ingest run
+"Simvastatin may potentiate the effect of coumarin anticoagulants and increase the INR" and "diuretics may potentiate
+hypokalemia" (in a β-agonist's label) were declined: the reader had no cue for the verb. "potentiat…" is now a causal
+cue, except in "potentiated by" (mecamylamine: "... by fever, hemorrhage", where the term potentiates the drug).
+"artificially" right before the term is now assay interference (oritavancin "artificially prolong PT/INR"), refused
+after a denial (dalbavancin "does not artificially"); "there is no reason to believe ..." declines (owner ruling). A
+term that is the subject of an active "potentiate" is #352. Measured on the openFDA corpus
+first; all 171 distinct "potentiat…" sentences were read: 746 readings `no_rule` → `causes.verb`, 6 INR readings →
+`interferes`, nothing else moved role. Readings stay at
+502,619, with no database written. PROJECT-NOTES § "Lab effects: potentiation is a causal cue".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
