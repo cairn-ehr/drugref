@@ -8592,9 +8592,12 @@ dropped, and `\w*` for the active forms) each fail a test.
 - **Residual 3, definition footnotes** (dasatinib's CTC grade threshold, dabigatran's "fatal bleed" endpoint).
   "fatal bleeding" sits mostly inside endpoint-criteria lists of anticoagulant trials ("classified as major bleeding
   events if at least one of the following criteria applied: fatal bleeding, ...", 176 + 108 readings; GUSTO and
-  TIMI definitions). The drug does cause bleeding there, and the scorer marked these rows as close calls (tuning
-  results §3: scoring footnotes alike moves 3–5 rows). Not a reader defect until the owner rules how a definition
-  footnote should be scored; no rule written.
+  TIMI definitions). **Owner ruling (2026-12-08): a definition footnote is NOT a drug effect**, so a precision
+  sample scores these readings wrong (tuning results §3: scoring footnotes alike moves 3–5 rows). **And no rule is
+  written for them:** whether a sentence defines an endpoint or reports one cannot be told by pattern ("fatal
+  bleeding (0.2%)" reports, "criteria applied: fatal bleeding" defines), and the owner judged that it would need at
+  least a competent LLM. This is a standing limit of the regex reader, not a residual to tune: the existing
+  `definition` reason ("defined as" / "Grades:" right before the term) stays as it is.
 - **Residual 1, co-medication before the term**, needs the vocabulary (a role-only read finds no co-medication), so
   it was not measured here.
 

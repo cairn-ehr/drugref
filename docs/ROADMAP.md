@@ -1704,8 +1704,9 @@ first; all 171 distinct "potentiat…" sentences were read: 746 readings `no_rul
 the verb, a condition the patient brings. An active "potentiate" after the term in its clause is no longer a causal
 cue for it; any other cue in the sentence still counts. Measured on the openFDA corpus first: 0 readings move, so it
 is a guard for future labels. Also measured and left: telavancin's INR (residual 5) states its assay artefact in the
-previous sentence, out of a sentence-local reader's reach; definition footnotes (residual 3) wait on the owner's
-scoring call. PROJECT-NOTES § "Lab effects: a term that potentiates".
+previous sentence, out of a sentence-local reader's reach. Definition footnotes (residual 3): owner ruling, they are
+not drug effects, and no pattern rule is written (telling a definition from a report needs at least an LLM); a
+standing limit of the regex reader. PROJECT-NOTES § "Lab effects: a term that potentiates".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
