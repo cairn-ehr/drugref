@@ -7398,7 +7398,8 @@ partitions in ~4 min and needs no database) and from `drugref_allergy` (MED-RT `
 comparison, the precision sample). Owner scoped the round: the ingest without quote windows.
 
 - **Modules.** `ingest/spl_lab_terms.py` (14 term patterns + a keyword prefilter), `ingest/spl_lab_read.py` (role,
-  direction, co-medication per term, sentence scope), `ingest/spl_lab.py` (corpus over the nine graded sections,
+  direction, co-medication per term, sentence scope; the co-medication rules moved to `ingest/spl_lab_comed.py` in
+  § "Lab effects: a co-medication in a heading"), `ingest/spl_lab.py` (corpus over the nine graded sections,
   subject rule, `combination`), `spl_lab_evidence.py` (COPY writers, `LAB_TABLES` clear order),
   `ingest/spl_lab_run.py` (orchestrator), `ingest/spl_lab_quote.py` (which spans earn a quote window, db/094),
   `drugref ingest spl-lab` (in `cli_spl.py`: `cli.py` is at the cap), replay adapter `spl_lab_run`, `tools/lab_effect_testset.py`, `tools/lab_effect_sample.py`.
@@ -8610,6 +8611,73 @@ dropped, `\w*` for the active forms, no "-ing" form, and offsets in the text, no
 Code map: `ingest/spl_lab_read.py` (`_ACTIVE_POTENTIATE`, `_causal`, rule 7 in `read_role`),
 `tests/test_spl_lab_read_potentiation.py`.
 
+## Lab effects: a co-medication in a heading (#304 item 1, 2026-12-08) — no migration, no ingest run, suite 4317 → 4343
+
+**When no cue names a co-medication, the sentence's heading does.** "Corticosteroids, ACTH: Intensified electrolyte
+depletion, particularly hypokalemia, may occur." has no co-administration cue, so the reader read no co-medication.
+Now, if the cue finds none (or there is no cue), the text before the sentence's FIRST colon is read the same way as
+the text after a cue (same skips: ambiguous names, the label's own drugs, a drug inside a term or a class phrase;
+the earliest wins). The cue still wins, so a heading only fills a reading that had none. **A heading must be short
+and verb-free** (`_is_heading`): at most 6 words after stripping a section number and every bracket ("(e.g.,
+NSAIDs, Aspirin, Warfarin)": its names are still read), and none of `_NOT_A_HEADING`'s verb or lab words. The
+matcher now also runs on a wording with a ":" and no cue. Tables still read no co-medication. **No database was
+written.**
+
+**The co-medication code moved to `ingest/spl_lab_comed.py`** (`CO_MED_CUE`, `_CLASS_HEAD`, `co_medication`,
+`_first_named`, the heading bound): `spl_lab_read.py` reached 509 lines. A verbatim move apart from the split into
+`_first_named`, the heading fallback, and two renames (`_CO_MED_CUE` → `CO_MED_CUE`, `_co_medication` →
+`co_medication`, which takes the term's start `at`).
+
+**Measured with the vocabulary** (the first co-medication measurement since the tuning round): a scratch read of the
+14 openFDA partitions with the drug and class vocabularies built from `drugref_quote294` (registry, UNII official
+names, class keys) and each wording's subjects from that database's run 21 (so no DailyMed scan). The reader before
+this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medication (run 20 stored 34,019 · 9,837).
+
+- **Unbounded first cut: 11,703 readings gained one; rejected.** The colon lead-ins were mostly adverse-reaction
+  lists naming the label's own drug or a component of a combination ("Voluntary reports of adverse reactions
+  temporally associated with fluoxetine ...:", "Other adverse reactions ... with hydrochlorothiazide:") and lab-test
+  headings whose analyte the registry holds as a drug ("Clinical Laboratory Test Findings Serum Potassium:" →
+  potassium; also creatinine, alanine, phosphorus).
+- **With the bound: 3,172 readings over 2,459 wordings gain one (2,437 drug, 735 class); none changed or lost one, and
+  no role moved.** 1,333 of them sit on a wording carried by a label with a resolved subject; the rest are on
+  combination or unresolved labels ("Acetaminophen:", "Tenofovir DF:"), which state nothing. Top headings: "Warfarin"
+  (593), "Drugs that Interfere with Hemostasis (e.g. warfarin, aspirin, SSRIs/SNRIs)" (NSAID and SSRI labels, 589 over its
+  spellings), "Corticosteroids, ACTH" (158), "Diuretics", "Coumarin anticoagulants", "Anticholinergic".
+- **Precision: 47 of 50** (a random 50 of the 1,333, `random.seed(352)`, read by the builder; Wilson 95% lower bound
+  ≈ 84%). Every one of the 50 names a partner, so each was a wrong null before. The three misses: a glued heading
+  ("Diuretics eplerenone Eplerenone:" reads the class, the partner is eplerenone), "Hypertension Potassium:"
+  (eplerenone; an analyte with no lab word beside it), and "Digoxin and Warfarin:" on an INR reading (the earliest
+  name wins; the INR belongs to warfarin).
+- **The `--seed 304` sample:** rows 13 (venetoclax), 51 (corticosteroids) and 69 (aspirin) are now right, so its
+  co-medication score would be 93/100 instead of 90 (not re-scored). Row 48 (spironolactone's 17-word "Angiotensin II
+  antagonists, ..., and other drugs known to cause hyperkalemia:") stays null: it is past the word limit AND holds a
+  verb word ("cause"), so recovering it needs both parts of the bound changed; the bound is the price of keeping the
+  adverse-reaction lead-ins out. The other six misses are not this pattern: vocabulary gaps (39 "digitalis
+  glycosides", 76 "ACE inhibitors or ARBs" and the label's own "NSAID", 75 "NSAIDs"), 43 a cue-less "effects of
+  warfarin and NSAIDs ... are synergistic" (its other wordings have a "Warfarin:" heading and are now read), 47 the
+  anticoagulant named in the previous sentence, and 35 a clause-scope call.
+
+**Traps.**
+- **The heading is the text before the FIRST colon, and only when that colon precedes the term.** A colon between
+  digits (a ratio "1:1", a time "8:00") is skipped, and a heading with a bracket left open ("Warfarin (see 7.2:") is
+  none (PR #354 review; neither occurred in the measured sentences, so the figures above stand). A term in the
+  heading itself ("... drugs known to cause hyperkalemia:") gets no heading co-medication.
+- **A bare analyte heading is read as the partner: #355.** "Potassium: Hyperkalemia occurred ..." reads potassium
+  (the registry holds the analyte as a drug; "Hypertension Potassium:" is one of the 3 sampled misses). Skipping it
+  also loses "Potassium supplements:" partners, so the fix waits on a measurement and an owner ruling.
+- **No bullet strip.** The sentence starts at a section number even after a bullet, and a bullet is no `\w` word,
+  so `_HEADING_LEAD` strips only the number (the bullet part was dead code, removed in the PR #354 final check).
+- **The bound's words are a measured list, not a grammar.** `_NOT_A_HEADING` holds the verb words of the rejected
+  lead-ins and the lab-section words; a new lead-in form will need its word. Each part of the bound (the bracket and
+  lead strips, the word limit, the word list, the fallback order) fails a test when removed.
+
+**Next SPL_LAB run vs run 21:** the role figures of § "Lab effects: potentiation is a causal cue" are unchanged; the
+co-medication counts rise by 2,437 drug and 735 class readings over the pre-round reader's (figures above, from the
+harness, not a run). Statements, the worklist and the precision sample were NOT re-measured.
+
+Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, `_NOT_A_HEADING`),
+`ingest/spl_lab_read.py` (`read_wording`'s matcher gate), `tests/test_spl_lab_read_heading.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -8964,7 +9032,9 @@ effects: counted patients"); its own review filed **#344** (6 true readings foun
 only through glued text are lost to the word-start rule; **done 2026-12-06**, the glue is openFDA's own and 3 came
 back, § "Lab effects: glued text") and **#345** ("platelet count falls below N" is not a term
 form; **decided 2026-12-06: not added**, no label would gain a statement, § "Lab effects: "below" is not a direction
-word") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+word") · **[#355](https://github.com/cairn-ehr/drugref/issues/355)** (filed by the PR #354 final check: a bare
+analyte heading, "Potassium:", is read as the co-medication; waits on a measurement and an owner ruling, § "Lab
+effects: a co-medication in a heading") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -9056,7 +9126,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4317 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4343 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -11,7 +11,8 @@ it, three things (design spec 6.4):
 * the **direction**: the term's own (every seeded term carries one in its wording;
   no scope override is needed yet);
 * a **co-medication**: a drug or class the same sentence names after a
-  co-administration cue ("in patients receiving warfarin").
+  co-administration cue ("in patients receiving warfarin") or in its heading
+  (`spl_lab_comed`).
 
 **A READING IS MACHINE-READ EVIDENCE, NEVER A FACT.** Every row it produces is
 `confirmed = false` in every view; only a curator's `curated_lab_effect` confirms.
@@ -75,7 +76,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from drugref.ingest import spl_lab_terms, spl_match
+from drugref.ingest import spl_lab_comed, spl_lab_terms, spl_match
 from drugref.ingest.spl_advice_scope import span_from
 
 #: The `role_read` vocabulary. db/091's CHECK on `spl_lab_effect_occurrence` is its
@@ -241,21 +242,6 @@ _PRECONDITION_BEFORE = _rx(
     + r"{0,2}"
     r"|\bcorrect(?:ed|ing)?\s+(?:any\s+)?" + _NO_OUTCOME_WORD + r"{0,3})$")
 _PRECONDITION_AFTER = _rx(r"^\W*(?:\w+\W+){0,4}?(?:should|must)\s+be\s+corrected")
-#: A co-administration cue: the drug or class named AFTER it is the co-medication.
-#: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
-#: II receptor antagonists"), which the class vocabulary may not hold (#304).
-_CLASS_HEAD = _rx(
-    r"[\s-]+(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
-_CO_MED_CUE = _rx(
-    r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
-    r"|\bpatients\s+on\b"
-    r"|\b(?:co-?administ\w*|concomitant\w*|concurrent\w*)\s+(?:\w+\s+){0,2}?with\b"
-    # "concomitant use of X and Y", "co-administration of X, including ..., with Y"
-    # (#304): the subject is skipped as the label's own drug, the partner kept
-    r"|\b(?:concomitant\w*|concurrent\w*|combined)\s+use\s+of\b"
-    r"|\bco-?administration\s+of\b"
-    r"|\bwhen\s+(?:given|used|administered|taken|combined)\s+with\b"
-    r"|\bin\s+combination\s+with\b")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -402,44 +388,6 @@ def _zero_row(text: str, end: int) -> bool:
     return bool(values) and all(_ZERO.fullmatch(v) for v in values)
 
 
-def _co_medication(text, scope, occurrences, class_occurrences, own_moieties,
-                   term_spans):
-    """`(moiety_uuid, class_uuid)` of the first drug or class named after a cue.
-
-    Only the span between the first cue and the sentence end is searched, so the
-    label's own drug named as the sentence's subject ("Lisinopril may cause ...")
-    is never taken. Skipped, in that span: an AMBIGUOUS name (the matcher's rule:
-    ambiguity is unresolved, never "pick the first"); the label's own drug; a
-    drug inside a lab term ("serum potassium" is the analyte); and a drug inside
-    a class name ("angiotensin II receptor antagonist" is the class). Of what is
-    left the EARLIEST wins, drug or class (#304: drugs-first took a drug named
-    after the class the sentence led with).
-    """
-    s0, s1 = scope
-    cue = _CO_MED_CUE.search(text, s0, s1)
-    if cue is None:
-        return None, None
-    after = cue.end()
-    classes = [o for o in class_occurrences
-               if after <= o.char_start < s1 and not o.ambiguous]
-
-    def inside(o, spans):
-        return any(a <= o.char_start and o.char_end <= b for a, b in spans)
-
-    class_spans = [(c.char_start, c.char_end) for c in classes]
-    drugs = [o for o in occurrences
-             if after <= o.char_start < s1 and not o.ambiguous
-             and o.moiety_uuid not in own_moieties
-             and not inside(o, term_spans) and not inside(o, class_spans)
-             and not _CLASS_HEAD.match(text, o.char_end)]
-    first = min(drugs + classes, key=lambda o: o.char_start, default=None)
-    if first is None:
-        return None, None
-    if isinstance(first, spl_match.ClassOccurrence):
-        return None, first.class_uuid
-    return first.moiety_uuid, None
-
-
 def read_wording(
     text: str, *, directions: Mapping[str, str],
     vocab: spl_match.Vocabulary | None = None,
@@ -453,7 +401,8 @@ def read_wording(
     `class_vocab` find co-medications; without them none is read. `own_moieties`
     are the subject drugs of the labels carrying this wording: never their own
     co-medication. The matcher runs at most once per wording, and only when a
-    term was found, because most wordings name none.
+    term was found and a co-medication can be read (a cue or a colon, and no
+    table), because most wordings name none.
     """
     terms = spl_lab_terms.find_terms(text)
     if not terms:
@@ -464,8 +413,8 @@ def read_wording(
     classes: tuple[spl_match.ClassOccurrence, ...] = ()
     # No co-medication is read from a TABLE (#304): a drug named in one is another
     # table's regimen or the subject itself more often than a partner (5 of 11
-    # wrong, 1 right).
-    if (vocab is not None and _CO_MED_CUE.search(text)
+    # wrong, 1 right). Without a cue or a colon (a heading) none can be read.
+    if (vocab is not None and (spl_lab_comed.CO_MED_CUE.search(text) or ":" in text)
             and not _TABLE.search(text)):
         drugs = spl_match.moiety_occurrences(spl_match.find_matches(text, vocab))
         if class_vocab is not None:
@@ -476,8 +425,8 @@ def read_wording(
         scope = span_from(starts, len(text), start)
         role, why = read_role(text, scope, (start, end))
         declined = role == "not_read"
-        moiety, klass = _co_medication(text, scope, drugs, classes, own_moieties,
-                                       term_spans)
+        moiety, klass = spl_lab_comed.co_medication(text, scope, start, drugs, classes,
+                                       own_moieties, term_spans)
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
             direction_read=directions[term], role_read=role,

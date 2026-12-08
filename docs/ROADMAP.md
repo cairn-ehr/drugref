@@ -1708,6 +1708,15 @@ previous sentence, out of a sentence-local reader's reach. Definition footnotes 
 not drug effects, and no pattern rule is written (telling a definition from a report needs at least an LLM); a
 standing limit of the regex reader. PROJECT-NOTES § "Lab effects: a term that potentiates".
 
+### Lab effects: a co-medication in a heading (#304 item 1) ✅ DONE (2026-12-08) — no migration, no ingest run
+"Corticosteroids, ACTH: Intensified electrolyte depletion, particularly hypokalemia, may occur." names its partner in
+a heading, with no cue, so no co-medication was read. When no cue names one, a short verb-free heading before the
+sentence's first colon now does (at most 6 words outside brackets). The co-medication rules moved to
+`spl_lab_comed.py`. Measured with the vocabulary first: 3,172 readings gain a co-medication, none changes, no role
+moves; 47 of 50 sampled are right. An unbounded heading (11,703) was rejected: mostly adverse-reaction lead-ins naming
+the label's own drug. Left on #304: vocabulary gaps (NSAIDs, ACE inhibitors, digitalis glycosides), long or verb-bearing headings,
+partners in the previous sentence. PROJECT-NOTES § "Lab effects: a co-medication in a heading".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
