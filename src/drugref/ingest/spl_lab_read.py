@@ -208,8 +208,10 @@ _NEGATED = _rx(
 _COUNTED_PATIENTS = (r"(?:numbers?|percent|percentages?|proportions?)"
                      r"(?:\s*\(%\))?\s+of\s+patients\s+with")
 #: The ACTIVE forms of "potentiate". After the term in its own clause, the term
-#: is the verb's subject: "Hypokalemia may potentiate the effects of
+#: is taken as the verb's subject: "Hypokalemia may potentiate the effects of
 #: neuromuscular blocking agents" names a condition the patient brings (#352).
+#: Not "potentiated": "has potentiated" (active) cannot be told from "may be
+#: potentiated" (passive, keeps the cue) without the auxiliary; no corpus reading.
 _ACTIVE_POTENTIATE = _rx(r"potentiat(?:es?|ing)")
 _CAUSES = _rx(
     r"\b(?:caus\w*|induc\w*|produc\w*|result\w*\s+in|lead\w*\s+to|led\s+to"
@@ -219,7 +221,7 @@ _CAUSES = _rx(
     # term is: mostly the term follows "by" and potentiates the DRUG ("action
     # ... may be potentiated by fever, hemorrhage"), which says nothing the drug
     # does. A term potentiated by something else loses the cue too (declined, the
-    # safe side). A term that potentiates is refused by `_causal` (#352)
+    # safe side). `_causal` sets this cue aside for a term that potentiates (#352)
     r"|potentiat\w*(?!\s+by\b)"
     r"|" + _COUNTED_PATIENTS +
     r"|(?:may|can|could|will)\s+(?:increase|decrease|elevate|lower|reduce|raise))\b")

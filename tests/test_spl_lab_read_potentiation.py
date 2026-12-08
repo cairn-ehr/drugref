@@ -12,8 +12,9 @@ clause: there the term is the verb's SUBJECT and potentiates something else
 (#352).
 
 Every sentence here is a corpus sentence (the 14 openFDA partitions, 2026-08-22)
-unless its comment says otherwise; the measurement is in PROJECT-NOTES § "Lab
-effects: potentiation is a causal cue".
+unless its comment says otherwise; the measurements are in PROJECT-NOTES § "Lab
+effects: potentiation is a causal cue" and § "Lab effects: a term that
+potentiates".
 
 In its own file because `test_spl_lab_read.py` is past the 500-line aim.
 """
@@ -127,11 +128,17 @@ def test_304_a_not_elsewhere_does_not_disown_reason_to_believe():
 
 
 @pytest.mark.parametrize("text", [
-    # #352's two sentences, written for the test: the term is the SUBJECT of an
-    # active "potentiate", a condition the patient brings, not the drug's effect.
+    # Written for the test: the term is taken as the SUBJECT of an active
+    # "potentiate", a condition the patient brings, not the drug's effect.
+    # #352's two sentences:
     "Hypokalemia may potentiate the effects of neuromuscular blocking agents.",
     "Hyperkalemia may potentiate the effect of the drug.",
+    # the other active forms, "potentiates" and "potentiating":
     "Hypokalemia, which potentiates the effects of the drug, should be avoided.",
+    "Hypokalemia is a risk factor, potentiating the effects of digoxin.",
+    # not the text's first sentence: `_causal` takes offsets in the SENTENCE
+    "Use with care in renal impairment. Hypokalemia may potentiate the effects "
+    "of neuromuscular blocking agents.",
 ])
 def test_352_a_term_that_potentiates_is_no_effect(text):
     (reading,) = r.read_wording(text, directions=DIRECTIONS)

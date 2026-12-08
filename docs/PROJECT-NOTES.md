@@ -8507,12 +8507,13 @@ Code map: `ingest/spl_lab_terms.py` (`_NEGATED_BY_NON`, `_NON_REACH`, `find_term
 ## Lab effects: potentiation is a causal cue (#304, 2026-12-07) — no migration, no ingest run, suite 4293 → 4310
 
 **"potentiat…" is a causal cue (rule 7), and "artificially" right before a term is assay interference (rule 2).**
-Residual 2 of the tuning results §3 (gemfibrozil-style "potentiates the anticoagulant") and the "artificially" half
-of residual 5 (oritavancin; telavancin's own "artifactually raises PT/INR" is NOT matched, so residual 5 stays open
-for "artifactual…"). `_CAUSES` now holds `potentiat\w*(?!\s+by\b)`; `_ARTIFICIALLY` (`\bartificially\s+$`, searched
-in the text before the term, refused by `_NOT_ARTIFICIALLY`) joins `_INTERFERES` in rule 2. **No database was written.** Measured the same way as
-the rounds before (a role-only read of the 14 openFDA partitions, 220,448 wordings); the reader before this round
-reproduced the previous section's 502,619 readings and every count by role and reason.
+Residual 2 of the tuning results §3 (gemfibrozil-style "potentiates the anticoagulant") and the "artificially" half of
+residual 5 (oritavancin; telavancin's own "artifactually raises PT/INR" is NOT matched, so residual 5 stays open for
+"artifactual…"; corrected by the #352 section: the corpus has no such telavancin wording). `_CAUSES` now holds
+`potentiat\w*(?!\s+by\b)`; `_ARTIFICIALLY` (`\bartificially\s+$`, searched in the text before the term, refused by
+`_NOT_ARTIFICIALLY`) joins `_INTERFERES` in rule 2. **No database was written.** Measured the same way as the rounds
+before (a role-only read of the 14 openFDA partitions, 220,448 wordings); the reader before this round reproduced the
+previous section's 502,619 readings and every count by role and reason.
 
 **Measured: 752 readings move role (746 → `causes`, 6 → `interferes`); none came in, none went.** 762 `not_read` (`no_rule`) → `causes.verb` (INR 318,
 bleeding 262, hypokalemia 182), of which the owner's ruling below declines 16 again (`negated`); 6 INR → `interferes.assay` (3 from `no_rule`, 3 from `monitoring.instruction`). A
@@ -8565,7 +8566,7 @@ reading has this shape (done by the next section).
 Code map: `ingest/spl_lab_read.py` (`_CAUSES`, `_NEGATED`, `_ARTIFICIALLY`, `_NOT_ARTIFICIALLY`, rule 2 in
 `read_role`), `tests/test_spl_lab_read_potentiation.py`.
 
-## Lab effects: a term that potentiates (#352, 2026-12-08) — no migration, no ingest run, suite 4310 → 4315
+## Lab effects: a term that potentiates (#352, 2026-12-08) — no migration, no ingest run, suite 4310 → 4317
 
 **An active "potentiate" after the term, in the term's clause, is no causal cue for that term.** "Hypokalemia may
 potentiate the effects of neuromuscular blocking agents" names a condition the patient brings; since #351 it read
@@ -8573,15 +8574,20 @@ potentiate the effects of neuromuscular blocking agents" names a condition the p
 `_ACTIVE_POTENTIATE` (`potentiat(?:es?|ing)`) matches in full, starts at or after the term's end, and has no ";"
 between. Only that cue is set aside, so "Drug X causes hypokalemia, which may potentiate ..." still reads by
 "causes". A passive form ("bleeding ... may be similarly potentiated", the SSRI sentence) and a term after the verb
-("diuretics may potentiate hypokalemia") keep the cue. Such a term now reads `not_read` (`no_rule`), the safe side.
-**No database was written.**
+("diuretics may potentiate hypokalemia") keep the cue. Without the cue the sentence falls through to the later rules
+(an adverse-reactions heading still reads `causes`, "In patients with" `not_an_effect`); with none it reads
+`not_read` (`no_rule`), the safe side. **No database was written.**
+
+**Known limit: "has potentiated" (active perfect) keeps the cue.** `_ACTIVE_POTENTIATE` leaves "potentiated" out,
+because "hypokalemia has potentiated X" cannot be told from the passive "bleeding may be potentiated" (which must
+keep it) without reading the auxiliary. No corpus reading has either the active-perfect shape or the #352 shape.
 
 **Measured: 0 readings moved** (old and new reader over the 14 openFDA partitions, 220,448 wordings, every reading
 compared; none came, none went). The old reader reproduced the previous section's 502,619 readings and every count
 by role and reason. So this is a guard for future labels, as #352 said. The SSRI epidemiology sentence ("... upper
 gastrointestinal bleeding ... may potentiate this risk of bleeding", 1,280 readings) has its first term before an
-active "potentiate", but "association" and "occurrence" still carry it. Four mutants (each condition of `_causal`
-dropped, and `\w*` for the active forms) each fail a test.
+active "potentiate", but "occurrence" and "risk of" still carry it. Six mutants (each condition of `_causal`
+dropped, `\w*` for the active forms, no "-ing" form, and offsets in the text, not the sentence) each fail a test.
 
 **Also measured this round and NOT changed** (tuning results §3):
 - **Residual 5, telavancin, is not an "artifactual" wording.** The corpus holds "artifactual" only in the potassium
@@ -8589,15 +8595,15 @@ dropped, and `\w*` for the active forms) each fail a test.
   (4 readings) is "Thus, when measured shortly after completion of an infusion of VIBATIV, increases in the PT,
   INR, aPTT, and ACT have been observed": the assay explanation is in the sentence before. A sentence-local reader
   cannot reach it. Left as `causes`; a curator sees it under the lab-test-interactions section.
-- **Residual 3, definition footnotes** (dasatinib's CTC grade threshold, dabigatran's "fatal bleed" endpoint).
-  "fatal bleeding" sits mostly inside endpoint-criteria lists of anticoagulant trials ("classified as major bleeding
-  events if at least one of the following criteria applied: fatal bleeding, ...", 176 + 108 readings; GUSTO and
-  TIMI definitions). **Owner ruling (2026-12-08): a definition footnote is NOT a drug effect**, so a precision
-  sample scores these readings wrong (tuning results §3: scoring footnotes alike moves 3–5 rows). **And no rule is
-  written for them:** whether a sentence defines an endpoint or reports one cannot be told by pattern ("fatal
-  bleeding (0.2%)" reports, "criteria applied: fatal bleeding" defines), and the owner judged that it would need at
-  least a competent LLM. This is a standing limit of the regex reader, not a residual to tune: the existing
-  `definition` reason ("defined as" / "Grades:" right before the term) stays as it is.
+- **Residual 3, definition footnotes** (dasatinib's CTC grade threshold, dabigatran's "fatal bleed" endpoint). "fatal
+  bleeding" sits mostly inside endpoint-criteria lists of anticoagulant trials ("classified as major bleeding events if
+  at least one of the following criteria applied: fatal bleeding, ...", 176 + 108 readings; GUSTO and TIMI definitions).
+  **Owner ruling (2026-12-08): a definition footnote is NOT a drug effect**, which confirms the precision sample's
+  scoring (tuning results §3 scored definition footnotes as non-effects, rows 80 and 99), so the reader's `causes` on
+  them stays scored wrong. **And no rule is written for them:** whether a sentence defines an endpoint or reports one
+  cannot be told by pattern ("fatal bleeding (0.2%)" reports, "criteria applied: fatal bleeding" defines), and the owner
+  judged that it would need at least a competent LLM. This is a standing limit of the regex reader, not a residual to
+  tune: the existing `definition` reason ("defined as" / "Grades:" right before the term) stays as it is.
 - **Residual 1, co-medication before the term**, needs the vocabulary (a role-only read finds no co-medication), so
   it was not measured here.
 
@@ -9050,7 +9056,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4315 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4317 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
