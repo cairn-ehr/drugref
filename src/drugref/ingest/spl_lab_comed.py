@@ -1,0 +1,123 @@
+# src/drugref/ingest/spl_lab_comed.py
+"""Read the CO-MEDICATION of a lab-effect term (#294 step 3, #304).
+
+PURE: no database, no I/O, standard library `re` plus the matcher's occurrence
+types. `spl_lab_read.read_wording` runs the matcher once per wording and asks
+`co_medication` for each term; it moved here from `spl_lab_read` (#304 item 1)
+when the heading fallback took that module past the 500-line aim.
+
+A co-medication is a drug or class the term's SENTENCE names after a
+co-administration cue ("in patients receiving warfarin") or, when no cue names
+one, in the sentence's heading before a colon ("Corticosteroids, ACTH: ...
+hypokalemia"). It is machine-read evidence, never a fact.
+"""
+import re
+
+from drugref.ingest import spl_match
+
+
+def _rx(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern, re.IGNORECASE)
+
+
+#: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
+#: II receptor antagonists"), which the class vocabulary may not hold (#304).
+_CLASS_HEAD = _rx(
+    r"[\s-]+(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
+#: A co-administration cue: the drug or class named AFTER it is the co-medication.
+CO_MED_CUE = _rx(
+    r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
+    r"|\bpatients\s+on\b"
+    r"|\b(?:co-?administ\w*|concomitant\w*|concurrent\w*)\s+(?:\w+\s+){0,2}?with\b"
+    # "concomitant use of X and Y", "co-administration of X, including ..., with Y"
+    # (#304): the subject is skipped as the label's own drug, the partner kept
+    r"|\b(?:concomitant\w*|concurrent\w*|combined)\s+use\s+of\b"
+    r"|\bco-?administration\s+of\b"
+    r"|\bwhen\s+(?:given|used|administered|taken|combined)\s+with\b"
+    r"|\bin\s+combination\s+with\b")
+
+#: A sentence HEADING names a partner only when it is short and verb-free (#304
+#: item 1). Measured on the 14 openFDA partitions: a longer colon lead-in is mostly
+#: an adverse-reaction list naming the label's own drug ("Other reactions reported
+#: with ...:"), and a lab-test heading names an analyte the registry also holds as
+#: a drug ("Serum Potassium:", "Creatinine, Blood Urea Nitrogen:").
+_HEADING_MAX_WORDS = 6
+#: Stripped before counting: a bullet or a section number ("• ", "7.3 ").
+_HEADING_LEAD = _rx(r"^[\s\u2022\u00b7*-]*(?:\d+(?:\.\d+)*\s+)?")
+#: Stripped before counting: a bracket, mostly an example list ("(e.g., NSAIDs,
+#: Aspirin, Warfarin)"), whose names are still read.
+_BRACKET = _rx(r"\([^()]*\)|\[[^\[\]]*\]")
+_NOT_A_HEADING = _rx(
+    r"\b(?:may|can|are|is|were|was|be|been|have|has|had|includ\w*|report\w*"
+    r"|occur\w*|observ\w*|following|identified|listed|associated|causes?|should"
+    r"|treated|experience\w*|events?|reactions?"
+    r"|serum|plasma|blood|urine|test\w*|levels?|electrolytes?|abnormalit\w*"
+    r"|laboratory)\b")
+
+
+def _is_heading(heading: str) -> bool:
+    """True when the text before a sentence's first colon can name a partner:
+    at most `_HEADING_MAX_WORDS` words outside a bracket, after any bullet or
+    section number, and none of `_NOT_A_HEADING`'s verb or lab words."""
+    bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
+    return (len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS
+            and not _NOT_A_HEADING.search(heading))
+
+
+def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
+                  term_spans):
+    """`(moiety_uuid, class_uuid)` of the co-medication of the term at `at`.
+
+    First, the first drug or class named after a cue: only the span between the
+    first cue and the sentence end is searched, so the label's own drug named as
+    the sentence's subject ("Lisinopril may cause ...") is never taken. If that
+    finds none, the sentence's HEADING (#304 item 1): the text before its first
+    colon, when that colon comes before the term and `_is_heading` accepts it
+    ("Corticosteroids, ACTH: Intensified electrolyte depletion, particularly
+    hypokalemia, may occur."). The cue wins, so a heading only fills a reading
+    that had none.
+    """
+    s0, s1 = scope
+    cue = CO_MED_CUE.search(text, s0, s1)
+    if cue is not None:
+        found = _first_named(text, cue.end(), s1, occurrences, class_occurrences,
+                             own_moieties, term_spans)
+        if found != (None, None):
+            return found
+    colon = text.find(":", s0, at)
+    if colon < 0 or not _is_heading(text[s0:colon]):
+        return None, None
+    return _first_named(text, s0, colon, occurrences, class_occurrences,
+                        own_moieties, term_spans)
+
+
+def _first_named(text, lo, hi, occurrences, class_occurrences, own_moieties,
+                 term_spans):
+    """`(moiety_uuid, class_uuid)` of the EARLIEST drug or class starting in
+    `lo`..`hi`, or `(None, None)`.
+
+    Skipped: an AMBIGUOUS name (the matcher's rule: ambiguity is unresolved,
+    never "pick the first"); the label's own drug; a drug inside a lab term
+    ("serum potassium" is the analyte); and a drug inside a class name
+    ("angiotensin II receptor antagonist" is the class) or heading a class
+    phrase. Drug or class, the earliest wins (#304: drugs-first took a drug
+    named after the class the sentence led with).
+    """
+    classes = [o for o in class_occurrences
+               if lo <= o.char_start < hi and not o.ambiguous]
+
+    def inside(o, spans):
+        return any(a <= o.char_start and o.char_end <= b for a, b in spans)
+
+    class_spans = [(c.char_start, c.char_end) for c in classes]
+    drugs = [o for o in occurrences
+             if lo <= o.char_start < hi and not o.ambiguous
+             and o.moiety_uuid not in own_moieties
+             and not inside(o, term_spans) and not inside(o, class_spans)
+             and not _CLASS_HEAD.match(text, o.char_end)]
+    first = min(drugs + classes, key=lambda o: o.char_start, default=None)
+    if first is None:
+        return None, None
+    if isinstance(first, spl_match.ClassOccurrence):
+        return None, first.class_uuid
+    return first.moiety_uuid, None
