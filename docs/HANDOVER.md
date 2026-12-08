@@ -13,18 +13,18 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-08): #304 item 1, a co-medication in a heading** (PROJECT-NOTES § of that name): a short verb-free
-heading before the colon names one when no cue does (`ingest/spl_lab_comed.py`). **+3,172 co-medications, none changed,
-no role moved; 47/50 right. No database written**; next SPL_LAB run: `causes` 406,776 → 409,722. **Schema: `db/098`.**
+**Last round (2026-12-08): #304 class aliases** (PROJECT-NOTES § of that name): "NSAIDs", "ARBs", "SSRIs" ... match
+(`CLASS_ALIASES`, **`db/099`**) in both readers; the lab reader skips the label's own CLASS. **SPL run 22: class rows
+299,374 → 430,491, floor restated.** No SPL_LAB run (next: co-med drug 36,508 → 30,822, class 10,572 → 19,343).
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
 holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route in one of the three lists of `router_validation_tests.rs`; **a live test that seeds an administrator must follow
 `live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
 
-**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "Lab effects: class rulings"). A ruling
-takes effect when SAVED, not signed. **Live Rust tests need `db/098`** (`reviewer-service/README.md`; CI runs them).
-**Not done:** biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
+**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
+SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**
+biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
 
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
@@ -41,13 +41,13 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #304 is down to class-vocabulary gaps ("NSAIDs", "ACE inhibitors", "ARBs", "digitalis glycosides"; a
-vocabulary change touches the DDI ingest too), long or verb-bearing headings, partners in the previous sentence. **Step 4:**
-above. **Then:** #292. **⇒ OWNER:** close #311, #301; close #304 or keep it for the vocabulary gaps? Rule #355.
+**⇒ NEXT:** #304 left long/verb headings, previous-sentence partners. **Then:** #292. **⇒ OWNER:** close #311, #301,
+#304? Rule #355, **#356** ("ACE inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
-with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`). No
+with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`,
+`drugref_alias304`). No
 `ruff format` here. **Never VALIDATE `db/078`'s `NOT VALID` CHECK.** **No `-p no:cacheprovider` on a full run.**
 
 **⇒ OWNER:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
@@ -107,7 +107,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
-#318, #320–#322;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+#318, #320–#322, #355, #356, #358;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
 #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
 profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
 **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**
@@ -118,9 +118,9 @@ untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run ever
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **The lab databases** (never patch any): `drugref_quote294` (`createdb -T drugref_lab304`, `db/094`, SPL_LAB
-  run 21, quotes) ← `drugref_lab304` (`-T drugref_hygiene214`, `db/093`, run 20, the tuned reader the `--seed 304`
-  sample is drawn from); `drugref_lab294` is step 3's untuned run 20.
+- **The lab databases** (never patch any): `drugref_alias304` (`createdb -T drugref_quote294`, `db/099`, SPL run 22) ←
+  `drugref_quote294` (`db/094`, SPL_LAB run 21, quotes) ← `drugref_lab304` (`db/093`, run 20, the tuned reader the
+  `--seed 304` sample is drawn from); `drugref_lab294` is step 3's untuned run 20.
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test

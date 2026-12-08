@@ -78,6 +78,7 @@ nav:
       - A bounded quoted window is bundled, not the section: decisions/bundling-a-quoted-window.md
       - An allergy group is an allow-listed root, never a structural class: decisions/allergy-groups-allow-list.md
       - A drug is matched by its US label spelling too: decisions/us-label-spellings.md
+      - A drug class is matched by its label abbreviation too: decisions/class-label-aliases.md
       - Release tag as the decision-audit anchor: decisions/release-tag-as-the-audit-anchor.md
       - A reviewed grade never vanishes silently: decisions/a-reviewed-grade-never-vanishes-silently.md
       - Lab effects are keyed to drugref's own analytes: decisions/lab-effects-keyed-to-analytes.md

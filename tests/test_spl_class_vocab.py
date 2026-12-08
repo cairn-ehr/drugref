@@ -1,7 +1,8 @@
 """Pure tests for the class match keys (no DB)."""
 from drugref.ingest import spl_match
 from drugref.ingest.spl_class_vocab import (
-    FORM_LABEL_ORDER, FORM_NUMBER, FORM_STORED, class_match_keys,
+    CLASS_ALIASES, FORM_ALIAS, FORM_LABEL_ORDER, FORM_NUMBER, FORM_STORED,
+    MATCH_FORMS, alias_entries, class_match_keys,
     fda_cyp_label_orders, is_matchable, number_variants, strip_axis_tag,
     unused_exclusions)
 
@@ -120,3 +121,92 @@ def test_unused_exclusions_names_every_named_entry_no_class_row_carries():
     assert "Antacid [PE]" in unused_exclusions([("MED-RT", "EPC", "Antacid [PE]")])
     assert unused_exclusions([]) == (
         "Antacid [PE]", "Electrolyte [EPC]", "Hormones", "Ophthalmic Solutions")
+
+
+# ---- #304: class aliases (abbreviations and label spellings) -------------------
+
+def _class(key, uuid, form=FORM_STORED):
+    return spl_match.Entry(kind=spl_match.KIND_CLASS, key=key, display=key,
+                           class_uuid=uuid, form=form)
+
+
+def _keyed(name, uuid):
+    """A class's entries as the run builds them: stored name and number variant."""
+    return [_class(key, uuid, form) for key, form in class_match_keys(name, "MeSH")]
+
+
+#: Three MAOI classes whose keys fold together, as MED-RT EPC/MoA and MeSH do.
+_MAOI = (_keyed("Monoamine Oxidase Inhibitors", "u-mesh")
+         + _keyed("Monoamine Oxidase Inhibitor [EPC]", "u-epc")
+         + _keyed("Monoamine Oxidase Inhibitors [MoA]", "u-moa"))
+
+
+def test_an_alias_reaches_every_class_its_spelled_out_form_matches():
+    """#304: "MAOIs" is a spelling of "monoamine oxidase inhibitors", so it reaches
+    exactly the classes that phrase reaches (here three, so it stays ambiguous as
+    the long form is): no class is chosen by hand."""
+    entries, unmatched = alias_entries(_MAOI, (("MAOI", "monoamine oxidase inhibitor"),))
+    assert unmatched == ()
+    assert {(e.key, e.class_uuid) for e in entries} == {
+        (k, u) for k in ("MAOI", "MAOIs") for u in ("u-mesh", "u-epc", "u-moa")}
+    assert {e.form for e in entries} == {FORM_ALIAS}
+    assert all(e.kind == spl_match.KIND_CLASS for e in entries)
+
+
+def test_an_alias_whose_spelled_out_form_matches_nothing_is_reported():
+    """A release that renames the class leaves the alias matching nothing; the run
+    names it (as `unused_exclusions` does) rather than dropping it silently."""
+    entries, unmatched = alias_entries(_MAOI, (("PPI", "proton pump inhibitor"),))
+    assert (entries, unmatched) == ([], ("PPI",))
+
+
+def test_an_alias_never_takes_a_class_matching_only_part_of_its_spelled_out_form():
+    """"serotonin and norepinephrine reuptake inhibitor" must match WHOLE: with only
+    the NRI class present, its tail "norepinephrine reuptake inhibitor" matches, and
+    taking that would make "SNRIs" an NRI mention."""
+    nri = _keyed("Norepinephrine Reuptake Inhibitor [EPC]", "u-nri")
+    entries, unmatched = alias_entries(
+        nri, (("SNRI", "serotonin and norepinephrine reuptake inhibitor"),))
+    assert (entries, unmatched) == ([], ("SNRI",))
+
+
+def test_an_snri_phrase_without_and_reads_snri_not_its_nri_tail():
+    """#304: "serotonin norepinephrine reuptake inhibitors" (no "and") was read as
+    the NRI class, because only its last three words were a key. The alias spans
+    the whole phrase and starts earlier, so longest-match takes it."""
+    classes = (_keyed("Serotonin and Norepinephrine Reuptake Inhibitor [EPC]", "u-snri")
+               + _keyed("Norepinephrine Reuptake Inhibitor [EPC]", "u-nri"))
+    aliases, _ = alias_entries(classes, CLASS_ALIASES)
+    vocab = spl_match.build_vocabulary(classes + aliases)
+    text = "in patients taking serotonin norepinephrine reuptake inhibitors"
+    occ = spl_match.class_occurrences(spl_match.find_matches(text, vocab))
+    assert [(o.class_uuid, o.form) for o in occ] == [("u-snri", FORM_ALIAS)]
+
+
+def test_a_stored_key_wins_over_an_alias_for_the_same_class():
+    """When one class reaches a span both ways, the row says the most direct form:
+    `FORM_ALIAS` is last in `MATCH_FORMS`."""
+    assert MATCH_FORMS[-1] == FORM_ALIAS
+    both = [_class("NSAIDs", "u-n"), _class("NSAIDs", "u-n", form=FORM_ALIAS)]
+    occ = spl_match.class_occurrences(spl_match.find_matches(
+        "NSAIDs", spl_match.build_vocabulary(both)))
+    assert [o.form for o in occ] == [FORM_STORED]
+
+
+def test_an_alias_equal_to_another_classs_key_is_ambiguous():
+    """When an alias and a DIFFERENT class's stored key read the same span, no form
+    priority chooses: the span is ambiguous, so it is never a co-medication."""
+    both = [_class("PPI", "u-other"), _class("PPI", "u-ppi", form=FORM_ALIAS)]
+    occ = spl_match.class_occurrences(spl_match.find_matches(
+        "PPI", spl_match.build_vocabulary(both)))
+    assert len(occ) == 2 and all(o.ambiguous for o in occ)
+
+
+def test_the_shipped_aliases_are_distinct_and_never_their_own_expansion():
+    """Each alias folds to one key, differs from what it spells out, and is
+    singular (its plural is derived, as for stored names)."""
+    folded = [spl_match.fold(a) for a, _ in CLASS_ALIASES]
+    assert len(folded) == len(set(folded))
+    for alias, expansion in CLASS_ALIASES:
+        assert spl_match.fold(alias) != spl_match.fold(expansion)
+        assert not alias.endswith("s") and not expansion.endswith("s")

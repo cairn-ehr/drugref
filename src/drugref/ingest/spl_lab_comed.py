@@ -58,6 +58,17 @@ _NOT_A_HEADING = _rx(
     r"|laboratory)\b")
 
 
+#: The words right BEFORE the label's own class that make it a partner (#304):
+#: spironolactone's "in combination with other diuretics" (42 readings), and
+#: "concomitant use of diclofenac ... with other NSAIDs" (~500 label phrases).
+#: Searched up to the class's start, so `$` anchors there; `\b` keeps "another" out.
+#: Not after a patient cue: "in patients taking other NSAIDs" is the class taken
+#: INSTEAD (56 adverse-reaction readings).
+_OTHER = _rx(r"\b(?:any\s+)?other\s+$")
+#: The cues that name patients, not a combination ("in patients receiving").
+_PATIENT_CUE = _rx(r"(?:in\s+)?patients\b")
+
+
 def _is_heading(heading: str) -> bool:
     """True when the text before a sentence's first colon can name a partner:
     at most `_HEADING_MAX_WORDS` words outside a bracket, after any section
@@ -72,8 +83,10 @@ def _is_heading(heading: str) -> bool:
 
 
 def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
-                  term_spans):
-    """`(moiety_uuid, class_uuid)` of the co-medication of the term at `at`.
+                  term_spans, own_classes=frozenset()):
+    """`(moiety_uuid, class_uuid, own_class_skipped)` for the term at `at`: its
+    co-medication, and the display name of the label's own class that was skipped
+    where it would otherwise have been read (else None; the run counts these).
 
     First, the first drug or class named after a cue: only the span between the
     first cue and the sentence end is searched, so the label's own drug named as
@@ -82,49 +95,71 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
     colon (not one between digits), when that colon comes before the term and
     `_is_heading` accepts it ("Corticosteroids, ACTH: Intensified electrolyte
     depletion, particularly hypokalemia, may occur."). The cue wins, so a
-    heading only fills a reading that had none.
+    heading only fills a reading that had none. `own_classes` are the classes
+    holding the label's own drugs, skipped as candidates (see `_first_named`).
     """
     s0, s1 = scope
     cue = CO_MED_CUE.search(text, s0, s1)
+    skipped = None
     if cue is not None:
-        found = _first_named(text, cue.end(), s1, occurrences, class_occurrences,
-                             own_moieties, term_spans)
-        if found != (None, None):
-            return found
+        *found, skipped = _first_named(
+            text, cue.end(), s1, occurrences, class_occurrences, own_moieties,
+            term_spans, own_classes,
+            other_is_partner=not _PATIENT_CUE.match(cue.group()))
+        if found != [None, None]:
+            return (*found, skipped)
     colon = _HEADING_COLON.search(text, s0, at)
     if colon is None or not _is_heading(text[s0:colon.start()]):
-        return None, None
-    return _first_named(text, s0, colon.start(), occurrences, class_occurrences,
-                        own_moieties, term_spans)
+        return None, None, skipped
+    moiety, klass, in_heading = _first_named(
+        text, s0, colon.start(), occurrences, class_occurrences, own_moieties,
+        term_spans, own_classes, other_is_partner=True)
+    return moiety, klass, skipped or in_heading
 
 
 def _first_named(text, lo, hi, occurrences, class_occurrences, own_moieties,
-                 term_spans):
-    """`(moiety_uuid, class_uuid)` of the EARLIEST drug or class starting in
-    `lo`..`hi`, or `(None, None)`.
+                 term_spans, own_classes=frozenset(), other_is_partner=False):
+    """`(moiety_uuid, class_uuid, own_class_skipped)` of the EARLIEST drug or
+    class starting in `lo`..`hi`; `(None, None, ...)` when there is none.
 
     Skipped: an AMBIGUOUS name (the matcher's rule: ambiguity is unresolved,
     never "pick the first"); the label's own drug; a drug inside a lab term
     ("serum potassium" is the analyte); and a drug inside a class name
     ("angiotensin II receptor antagonist" is the class) or heading a class
     phrase. Drug or class, the earliest wins (#304: drugs-first took a drug
-    named after the class the sentence led with).
+    named after the class the sentence led with). A class holding the label's
+    own drug is skipped like that drug, but still hides the drugs inside it: on
+    an NSAID label "patients treated with NSAIDs" is the label's own drug. Only
+    "other" right before it (`_OTHER`), when `other_is_partner`, keeps it:
+    "in combination with other diuretics" on spironolactone's label.
+    `own_class_skipped` is the display name of the earliest skipped own class
+    that came before what was read (or when nothing was): the skip changed it.
     """
-    classes = [o for o in class_occurrences
+    in_span = [o for o in class_occurrences
                if lo <= o.char_start < hi and not o.ambiguous]
+    classes, own = [], []
+    for o in in_span:
+        keep = o.class_uuid not in own_classes or (
+            other_is_partner and _OTHER.search(text, lo, o.char_start))
+        (classes if keep else own).append(o)
 
     def inside(o, spans):
         return any(a <= o.char_start and o.char_end <= b for a, b in spans)
 
-    class_spans = [(c.char_start, c.char_end) for c in classes]
+    # ALL classes in the span, own ones too: "potassium-sparing diuretics" on
+    # amiloride's label is never the drug potassium.
+    class_spans = [(c.char_start, c.char_end) for c in in_span]
     drugs = [o for o in occurrences
              if lo <= o.char_start < hi and not o.ambiguous
              and o.moiety_uuid not in own_moieties
              and not inside(o, term_spans) and not inside(o, class_spans)
              and not _CLASS_HEAD.match(text, o.char_end)]
     first = min(drugs + classes, key=lambda o: o.char_start, default=None)
+    skip = min(own, key=lambda o: o.char_start, default=None)
+    skipped = (skip.display if skip is not None
+               and (first is None or skip.char_start < first.char_start) else None)
     if first is None:
-        return None, None
+        return None, None, skipped
     if isinstance(first, spl_match.ClassOccurrence):
-        return None, first.class_uuid
-    return first.moiety_uuid, None
+        return None, first.class_uuid, skipped
+    return first.moiety_uuid, None, skipped

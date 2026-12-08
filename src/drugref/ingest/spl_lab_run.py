@@ -9,9 +9,9 @@ reasons:
 
   1. read openFDA (every ranked section of every prescription or unkeyed label)
      and refuse a corpus with no kept label;
-  2. read the registry, the class names and the term directions -- one
-     transaction, rolled back before the expensive pass (a held snapshot pins
-     `xmin` database-wide);
+  2. read the registry, the class names, the class memberships and the term
+     directions -- one transaction, rolled back before the expensive pass (a
+     held snapshot pins `xmin` database-wide);
   3. scan DailyMed once for the labels openFDA does not key, and refuse a scan
      that dropped documents for a reading reason;
   4. resolve every label's subject and READ every wording -- still before the run
@@ -34,7 +34,7 @@ from __future__ import annotations
 import collections
 import logging
 import pathlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import psycopg
@@ -72,6 +72,10 @@ class LabSummary:
     #: Quote windows written, and the distinct characters they store (db/094).
     quotes: int = 0
     quoted_chars: int = 0
+    #: own class display name -> readings where it was skipped as the label's own
+    #: and would otherwise have been read (#304). Not stored: counted so a class
+    #: wrongly held "own" (a noisy membership) shows on the run line.
+    own_class_skips: Mapping[str, int] = field(default_factory=dict)
 
     def __str__(self) -> str:
         return (f"{self.labels:,} labels of {self.records_read:,} records "
@@ -80,7 +84,10 @@ class LabSummary:
                 f"{dict(self.labels_by_resolution)}; {self.occurrences:,} readings "
                 f"{dict(self.readings_by_role)}, not_read by reason "
                 f"{dict(self.not_read_by_reason)}; {self.quotes:,} quote windows "
-                f"({self.quoted_chars:,} characters)")
+                f"({self.quoted_chars:,} characters); "
+                f"{sum(self.own_class_skips.values()):,} readings skipped the "
+                f"label's own class, most: "
+                f"{collections.Counter(self.own_class_skips).most_common(8)}")
 
 
 def subject_rows(
@@ -109,6 +116,22 @@ def own_moieties_by_wording(
             for _, key in label.sections:
                 own[key].add(subject.moiety_uuid)
     return {key: frozenset(moieties) for key, moieties in own.items()}
+
+
+def own_classes_by_wording(
+    own: Mapping[str, frozenset[str]], membership: Mapping[str, Collection[str]],
+) -> dict[str, frozenset[str]]:
+    """text_key -> every class with a direct `class_membership` row for one of
+    the wording's own drugs (#304; parents through `class_parent` are not added).
+
+    `membership` is `moiety_uuid -> class_uuids` from `class_membership`, any
+    relationship and run, as db/066's `subject_in_class` reads it. On an NSAID
+    label "NSAIDs" names the label's own drug, not a partner. Pure; a wording
+    whose drugs are in no class gets no entry.
+    """
+    out = {key: frozenset().union(*(membership.get(m, ()) for m in moieties))
+           for key, moieties in own.items()}
+    return {key: classes for key, classes in out.items() if classes}
 
 
 #: First words that name a counter-ion or a chemical prefix, not a base drug. In
@@ -150,22 +173,32 @@ def with_salt_siblings(
 def occurrence_rows(
     wordings: Mapping[str, str], *, directions: Mapping[str, str], vocab, class_vocab,
     own: Mapping[str, frozenset[str]],
+    own_classes: Mapping[str, frozenset[str]] | None = None,
     progress: Callable[[int, int], None] | None = None,
-) -> tuple[list[ev.OccurrenceRow], dict[str, int]]:
+) -> tuple[list[ev.OccurrenceRow], dict[str, int], dict[str, int]]:
     """Read every wording once, in key order (so two runs write identically).
 
     Returns the rows and, beside them, `decline reason -> count` for the
-    `not_read` readings (#307): the reason has no column, so a run reports it.
+    `not_read` readings (#307) and `own class name -> count` for the readings
+    that skipped the label's own class (#304): neither has a column, so a run
+    reports them. `own` and `own_classes` are `text_key -> ` the label's own
+    drugs and the classes holding them (`own_classes_by_wording`): never a
+    co-medication, but for "other <own class>" (`spl_lab_comed._first_named`).
     """
+    own_classes = own_classes or {}
     rows: list[ev.OccurrenceRow] = []
     declined: collections.Counter[str] = collections.Counter()
+    skipped: collections.Counter[str] = collections.Counter()
     keys = sorted(wordings)
     for done, key in enumerate(keys, 1):
         for r in spl_lab_read.read_wording(
                 wordings[key], directions=directions, vocab=vocab,
-                class_vocab=class_vocab, own_moieties=own.get(key, frozenset())):
+                class_vocab=class_vocab, own_moieties=own.get(key, frozenset()),
+                own_classes=own_classes.get(key, frozenset())):
             if r.not_read_reason is not None:
                 declined[r.not_read_reason] += 1
+            if r.own_class_skipped is not None:
+                skipped[r.own_class_skipped] += 1
             rows.append(ev.OccurrenceRow(
                 text_key=key, char_start=r.char_start, char_end=r.char_end,
                 term_id=r.term_id, direction_read=r.direction_read,
@@ -175,7 +208,7 @@ def occurrence_rows(
                 scope=r.scope, scope_start=r.scope_start, scope_end=r.scope_end))
         if progress is not None and done % 50_000 == 0:
             progress(done, len(keys))
-    return rows, dict(declined)
+    return rows, dict(declined), dict(skipped)
 
 
 def ingest_spl_lab(
@@ -225,12 +258,17 @@ def ingest_spl_lab(
                 if unii_names else None)
     adopted, adoption = spl_official_names.for_run(registry, official)
     vocab = spl_run.build_vocabulary(adopted)
-    class_vocab, _ = spl_class_evidence.class_vocabulary_for_run(
+    class_vocab, class_keys = spl_class_evidence.class_vocabulary_for_run(
         conn, registry.by_name, None if official is None else {n for n, _ in official})
     directions = dict(conn.execute(
         "SELECT term_id, direction FROM drugref.lab_effect_term").fetchall())
+    membership: dict[str, set[str]] = collections.defaultdict(set)
+    for moiety, klass in conn.execute(
+            "SELECT DISTINCT moiety_uuid, class_uuid FROM drugref.class_membership"):
+        membership[str(moiety)].add(str(klass))
     say(f"  registry: {len(registry.by_name):,} names, {len(known_uniis):,} UNIIs; "
         f"{adoption}")
+    say(f"  classes: {class_keys}")   # its WARNINGs (unmatched aliases, #304)
     conn.rollback()
 
     # ---- 3. DailyMed ---------------------------------------------------------
@@ -252,11 +290,12 @@ def ingest_spl_lab(
             "refusing to publish a projection that states nothing.")
     say(f"  subjects: {dict(by_resolution)}")
     say(f"reading {len(corpus.wordings):,} wordings")
-    occurrences, declined = occurrence_rows(
+    own = with_salt_siblings(own_moieties_by_wording(corpus.labels, subjects),
+                             {uuid: name for name, uuid in registry.by_name.items()})
+    occurrences, declined, own_skips = occurrence_rows(
         corpus.wordings, directions=directions, vocab=vocab,
-        class_vocab=class_vocab, own=with_salt_siblings(
-            own_moieties_by_wording(corpus.labels, subjects),
-            {uuid: name for name, uuid in registry.by_name.items()}),
+        class_vocab=class_vocab, own=own,
+        own_classes=own_classes_by_wording(own, membership),
         progress=((lambda done, total: say(f"  {done:,}/{total:,}"))
                   if progress else None))
     quotes = spl_lab_quote.quote_rows(
@@ -309,6 +348,7 @@ def ingest_spl_lab(
             readings_by_role=dict(
                 collections.Counter(o.role_read for o in occurrences)),
             not_read_by_reason=declined,
+            own_class_skips=own_skips,
             quotes=len(quotes),
             quoted_chars=sum(q.char_end - q.char_start for q in quotes))
         # This run feeds gap kind 21 (unconfirmed_label_lab_effect).

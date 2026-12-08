@@ -320,3 +320,30 @@ def test_the_run_counts_and_WARNS_on_class_exclusions_matching_no_class(conn):
     assert keys.summary_fields()["class_exclusions_unused"] == 3
     assert "WARNING" in str(keys) and "'Electrolyte [EPC]'" in str(keys)
     assert "WARNING" not in str(ce.ClassKeyCounts(0, [], []))
+
+
+def test_the_run_vocabulary_carries_the_class_aliases_and_names_the_unmatched(conn):
+    """#304: the run's class vocabulary adds `CLASS_ALIASES`, so "NSAIDs" in a
+    label is the NSAID class (form 'alias'), and every alias whose spelled-out form
+    matches no class in this registry is named on the progress line."""
+    nsaid = w.klass(conn, _run(conn), "Nonsteroidal Anti-inflammatory Drug [EPC]")
+    vocab, keys = ce.class_vocabulary_for_run(conn, [], [])
+    occ = spl_match.class_occurrences(spl_match.find_matches(
+        "in patients receiving NSAIDs or non-steroidal anti-inflammatory drugs", vocab))
+    assert [(o.class_uuid, o.form) for o in occ] == [
+        (str(nsaid), spl_match.FORM_ALIAS)] * 2
+    assert "NSAID" not in keys.aliases_unmatched and "PPI" in keys.aliases_unmatched
+    assert "WARNING" in str(keys) and "'PPI'" in str(keys)
+    # The aliases are keys, so the kept count includes them: the stored and number
+    # keys, "NSAID(s)", and the two "non-steroidal" spellings.
+    assert keys.kept == 6
+
+
+def test_an_alias_key_equal_to_a_drug_name_is_dropped_like_any_class_key(conn):
+    """#304 review: the alias keys pass R16(b) and R19/P1 too. A drug registered
+    as "NSAID" would otherwise be both a drug and a class at every mention."""
+    w.klass(conn, _run(conn), "Nonsteroidal Anti-inflammatory Drug [EPC]")
+    _, keys = ce.class_vocabulary_for_run(conn, ["NSAID"], ["NSAIDS"])
+    assert keys.shadowed_by_moieties == ["NSAID"]
+    assert keys.shadowed_by_official_names == ["NSAIDs"]
+    assert keys.kept == 4   # 6 in the test above, less the two shadowed aliases
