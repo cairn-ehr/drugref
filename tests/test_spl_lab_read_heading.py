@@ -13,9 +13,10 @@ label's own drug ("Voluntary reports of adverse reactions temporally associated
 with fluoxetine ...:"), and a lab-test heading names an analyte the registry also
 holds as a drug ("Serum Potassium:").
 
-Every sentence here is shortened from a row of the tuning round's precision
-sample (`--seed 304`) unless its comment says otherwise; the measurement is in
-PROJECT-NOTES § "Lab effects: a co-medication in a heading".
+A sentence is shortened from a row of the tuning round's precision sample
+(`--seed 304`), or from a corpus heading of the measurement, or constructed, as
+its comment says; the measurement is in PROJECT-NOTES § "Lab effects: a
+co-medication in a heading".
 
 In its own file because `test_spl_lab_read.py` is past the 500-line aim.
 """
@@ -57,15 +58,22 @@ def _co(text, own=frozenset()):
     ("Drugs that Interfere with Hemostasis (e.g., NSAIDs, Aspirin, Warfarin): May "
      "potentiate the risk of bleeding (7.6)", ASPIRIN),
     # constructed on the corpus's commonest heading ("Warfarin", argatroban's
-    # wording): a bullet does not count, and "Concomitant use results in" is no
+    # wording): the bullet is no word, and "Concomitant use results in" is no
     # cue (neither "of" nor "with" follows)
     ("• Warfarin: Concomitant use results in increased prolongation of PT and "
      "INR. ( 7.2 )", WARFARIN),
     # constructed: a section number does not count toward the bound, and
-    # "angiotensin II" before "antagonists" is a class phrase, not the drug
+    # "angiotensin II" before "receptor" heads a class phrase, not the drug
     # (5 words without "7.3", 7 with it)
     ("7.3 Angiotensin II receptor antagonists, corticosteroids: Monitor for "
      "hypokalemia.", CORTICOSTEROID),
+    # constructed: before a bullet's section number the sentence starts at the
+    # number, which is stripped (7 words with "7.3", 5 without)
+    ("• 7.3 Warfarin, heparin, aspirin, clopidogrel, prasugrel: Monitor for "
+     "bleeding.", WARFARIN),
+    # constructed: a ratio colon is skipped and the search goes on to the
+    # heading colon after it
+    ("Dose ratio 1:1, aspirin: Hyperkalemia.", ASPIRIN),
 ])
 def test_a_partner_named_in_a_heading_is_the_co_medication(text, expected):
     assert _co(text) == expected
@@ -98,6 +106,8 @@ def test_the_labels_own_drug_in_a_heading_is_no_co_medication():
     # as "Clinical Laboratory Test Findings Serum Potassium:" in the corpus)
     "Clinical Laboratory Test Findings Potassium: Hyperkalemia occurred in 2% of "
     "patients.",
+    # constructed: the word list is searched inside brackets too ("including")
+    "Warfarin (including aspirin): Hyperkalemia.",
 ])
 def test_a_long_verbal_or_lab_heading_is_no_heading(text):
     assert _co(text) is None
@@ -117,7 +127,7 @@ def test_only_the_sentences_own_heading_is_read(text):
 
 
 def test_a_table_reads_no_heading_co_medication():
-    """No co-medication is read from a table (#304), heading or not."""
+    """Constructed: no co-medication is read from a table (#304), heading or not."""
     assert _co("<table><tr><td>Warfarin: bleeding</td><td>5</td></tr></table>") is None
 
 
@@ -129,22 +139,24 @@ def test_a_cue_naming_no_partner_falls_back_to_the_heading():
 
 
 def test_a_six_word_heading_is_a_heading():
-    """Constructed: the bound sits exactly at 6 words (the 7-word list below is
-    the other side of it)."""
+    """Constructed: the bound sits exactly at 6 words (the 7-word list of
+    `test_a_long_verbal_or_lab_heading_is_no_heading` is the other side of it)."""
     assert _co("Warfarin, heparin, clopidogrel, ticlopidine, aspirin, prasugrel: "
                "Monitor for bleeding.") == WARFARIN
 
 
 @pytest.mark.parametrize("text", [
-    # constructed: a colon AFTER the term, before a verb-free lead-in, heads
+    # constructed: a colon AFTER the term ends a verb-free lead-in but heads
     # nothing (only the colon's position rejects it)
     "Hyperkalemia with warfarin: see section 7.",
     # constructed: a ratio or clock colon is no heading colon
     "Warfarin 1:1 dosing, hyperkalemia may occur.",
     "Patients given warfarin at 8:00 am developed hyperkalemia.",
-    # constructed: a colon inside a bracket left open is no heading colon
+    # constructed: a heading with a bracket left open (the colon is inside it)
+    # is no heading
     "Warfarin (see 7.2: Anticoagulants) and hyperkalemia.",
-    # the corpus's lab-test heading ("Serum Potassium:"), the analyte
+    # a corpus lab-test heading of the measurement ("Serum Potassium:"), the
+    # analyte
     "Serum Potassium: Hyperkalemia occurred in 2% of patients.",
 ])
 def test_a_colon_that_heads_nothing_reads_no_partner(text):

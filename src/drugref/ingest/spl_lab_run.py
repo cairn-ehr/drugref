@@ -131,8 +131,8 @@ def with_salt_siblings(
 
     shortcut: the first word stands in for #67's salt<->base link. It also joins
     "insulin glargine" to "insulin lispro"; widening only drops a CANDIDATE, but
-    the next drug or class after the cue may then be read instead. Replace with
-    that link when #67 lands.
+    the next drug or class after the cue or in the heading may then be read
+    instead. Replace with that link when #67 lands.
     """
     def stem(uuid):
         name = display.get(uuid, "")

@@ -42,8 +42,9 @@ CO_MED_CUE = _rx(
 #: with ...:"), and a lab-test heading names an analyte the registry also holds as
 #: a drug ("Serum Potassium:", "Creatinine, Blood Urea Nitrogen:").
 _HEADING_MAX_WORDS = 6
-#: Stripped before counting: a bullet or a section number ("• ", "7.3 ").
-_HEADING_LEAD = _rx(r"^[\s\u2022\u00b7*-]*(?:\d+(?:\.\d+)*\s+)?")
+#: Stripped before counting: a section number ("7.3 "). A bullet needs no strip:
+#: it is no `\w` word, and before a number the sentence already starts at the number.
+_HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?")
 #: Stripped before counting: a bracket, mostly an example list ("(e.g., NSAIDs,
 #: Aspirin, Warfarin)"), whose names are still read.
 _BRACKET = _rx(r"\([^()]*\)|\[[^\[\]]*\]")
@@ -59,8 +60,8 @@ _NOT_A_HEADING = _rx(
 
 def _is_heading(heading: str) -> bool:
     """True when the text before a sentence's first colon can name a partner:
-    at most `_HEADING_MAX_WORDS` words outside a bracket, after any bullet or
-    section number, no bracket left open (the colon is inside it: "Warfarin (see
+    at most `_HEADING_MAX_WORDS` words outside a bracket, after any section
+    number, no bracket left open (the colon is inside it: "Warfarin (see
     7.2: ..."), and none of `_NOT_A_HEADING`'s verb or lab words. The word list is
     searched in the WHOLE heading, brackets included: "(including warfarin)"
     rejects it, which loses a reading but never adds a wrong one."""

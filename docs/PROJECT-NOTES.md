@@ -8611,14 +8611,14 @@ dropped, `\w*` for the active forms, no "-ing" form, and offsets in the text, no
 Code map: `ingest/spl_lab_read.py` (`_ACTIVE_POTENTIATE`, `_causal`, rule 7 in `read_role`),
 `tests/test_spl_lab_read_potentiation.py`.
 
-## Lab effects: a co-medication in a heading (#304 item 1, 2026-12-08) — no migration, no ingest run, suite 4317 → 4340
+## Lab effects: a co-medication in a heading (#304 item 1, 2026-12-08) — no migration, no ingest run, suite 4317 → 4343
 
 **When no cue names a co-medication, the sentence's heading does.** "Corticosteroids, ACTH: Intensified electrolyte
 depletion, particularly hypokalemia, may occur." has no co-administration cue, so the reader read no co-medication.
 Now, if the cue finds none (or there is no cue), the text before the sentence's FIRST colon is read the same way as
 the text after a cue (same skips: ambiguous names, the label's own drugs, a drug inside a term or a class phrase;
 the earliest wins). The cue still wins, so a heading only fills a reading that had none. **A heading must be short
-and verb-free** (`_is_heading`): at most 6 words after stripping a bullet or section number and every bracket ("(e.g.,
+and verb-free** (`_is_heading`): at most 6 words after stripping a section number and every bracket ("(e.g.,
 NSAIDs, Aspirin, Warfarin)": its names are still read), and none of `_NOT_A_HEADING`'s verb or lab words. The
 matcher now also runs on a wording with a ":" and no cue. Tables still read no co-medication. **No database was
 written.**
@@ -8662,6 +8662,11 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
   digits (a ratio "1:1", a time "8:00") is skipped, and a heading with a bracket left open ("Warfarin (see 7.2:") is
   none (PR #354 review; neither occurred in the measured sentences, so the figures above stand). A term in the
   heading itself ("... drugs known to cause hyperkalemia:") gets no heading co-medication.
+- **A bare analyte heading is read as the partner: #355.** "Potassium: Hyperkalemia occurred ..." reads potassium
+  (the registry holds the analyte as a drug; "Hypertension Potassium:" is one of the 3 sampled misses). Skipping it
+  also loses "Potassium supplements:" partners, so the fix waits on a measurement and an owner ruling.
+- **No bullet strip.** The sentence starts at a section number even after a bullet, and a bullet is no `\w` word,
+  so `_HEADING_LEAD` strips only the number (the bullet part was dead code, removed in the PR #354 final check).
 - **The bound's words are a measured list, not a grammar.** `_NOT_A_HEADING` holds the verb words of the rejected
   lead-ins and the lab-section words; a new lead-in form will need its word. Each part of the bound (the bracket and
   lead strips, the word limit, the word list, the fallback order) fails a test when removed.
@@ -9027,7 +9032,9 @@ effects: counted patients"); its own review filed **#344** (6 true readings foun
 only through glued text are lost to the word-start rule; **done 2026-12-06**, the glue is openFDA's own and 3 came
 back, § "Lab effects: glued text") and **#345** ("platelet count falls below N" is not a term
 form; **decided 2026-12-06: not added**, no label would gain a statement, § "Lab effects: "below" is not a direction
-word") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+word") · **[#355](https://github.com/cairn-ehr/drugref/issues/355)** (filed by the PR #354 final check: a bare
+analyte heading, "Potassium:", is read as the co-medication; waits on a measurement and an owner ruling, § "Lab
+effects: a co-medication in a heading") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -9119,7 +9126,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4340 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4343 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

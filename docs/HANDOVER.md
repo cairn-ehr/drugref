@@ -43,7 +43,7 @@ not the term, none for `not_an_effect`, none for any wording a label carries in 
 
 **⇒ NEXT:** #304 is down to class-vocabulary gaps ("NSAIDs", "ACE inhibitors", "ARBs", "digitalis glycosides"; a
 vocabulary change touches the DDI ingest too), long or verb-bearing headings, partners in the previous sentence. **Step 4:**
-above. **Then:** #292. **⇒ OWNER:** close #311, #301; close #304 or keep it for the vocabulary gaps?
+above. **Then:** #292. **⇒ OWNER:** close #311, #301; close #304 or keep it for the vocabulary gaps? Rule #355.
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
