@@ -1699,6 +1699,15 @@ first; all 171 distinct "potentiat…" sentences were read: 746 readings `no_rul
 `interferes`, nothing else moved role. Readings stay at
 502,619, with no database written. PROJECT-NOTES § "Lab effects: potentiation is a causal cue".
 
+### Lab effects: a term that potentiates (#352) ✅ DONE (2026-12-08) — no migration, no ingest run
+"Hypokalemia may potentiate the effects of neuromuscular blocking agents" read `causes`: the term is the subject of
+the verb, a condition the patient brings. An active "potentiate" after the term in its clause is no longer a causal
+cue for it; any other cue in the sentence still counts. Measured on the openFDA corpus first: 0 readings move, so it
+is a guard for future labels. Also measured and left: telavancin's INR (residual 5) states its assay artefact in the
+previous sentence, out of a sentence-local reader's reach. Definition footnotes (residual 3): owner ruling, they are
+not drug effects, and no pattern rule is written (telling a definition from a report needs at least an LLM); a
+standing limit of the regex reader. PROJECT-NOTES § "Lab effects: a term that potentiates".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
