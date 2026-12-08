@@ -41,8 +41,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #304 has left long or verb-bearing headings, partners in the previous sentence. **Then:** #292. **⇒ OWNER:**
-close #311, #301; close #304 or keep it? Rule #355 and **#356** (which class should "ACE inhibitors" reach?).
+**⇒ NEXT:** #304 left long/verb headings, previous-sentence partners. **Then:** #292. **⇒ OWNER:** close #311, #301,
+#304? Rule #355, **#356** ("ACE inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
@@ -107,7 +107,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
-#318, #320–#322, #355, #356;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+#318, #320–#322, #355, #356, #358;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
 #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
 profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
 **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**

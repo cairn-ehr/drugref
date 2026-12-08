@@ -52,8 +52,8 @@ MEASURED_NOVEL_FLOOR = 27_194
 #: RESTATED by #304 (2026-12-08) to 430,491, SPL run 22's output once
 #: `spl_class_vocab.CLASS_ALIASES` match ("NSAIDs", "ACE inhibitors", ...; the
 #: scratch harness predicted the same figure). The code just before it wrote
-#: 299,197, which the old floor refused: the 177 "non-" spans with a typeset dash
-#: that the PR #247 review dropped after run 19 set 299,374.
+#: 299,197, which the old floor would have refused: the 177 "non-" spans with a
+#: typeset dash that the PR #247 review dropped after run 19 set 299,374.
 MEASURED_CLASS_FLOOR = 430_491
 
 #: The summary fields that are measured only when a UNII_Names file was given

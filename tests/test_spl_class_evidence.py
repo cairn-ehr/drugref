@@ -337,3 +337,13 @@ def test_the_run_vocabulary_carries_the_class_aliases_and_names_the_unmatched(co
     # The aliases are keys, so the kept count includes them: the stored and number
     # keys, "NSAID(s)", and the two "non-steroidal" spellings.
     assert keys.kept == 6
+
+
+def test_an_alias_key_equal_to_a_drug_name_is_dropped_like_any_class_key(conn):
+    """#304 review: the alias keys pass R16(b) and R19/P1 too. A drug registered
+    as "NSAID" would otherwise be both a drug and a class at every mention."""
+    w.klass(conn, _run(conn), "Nonsteroidal Anti-inflammatory Drug [EPC]")
+    _, keys = ce.class_vocabulary_for_run(conn, ["NSAID"], ["NSAIDS"])
+    assert keys.shadowed_by_moieties == ["NSAID"]
+    assert keys.shadowed_by_official_names == ["NSAIDs"]
+    assert keys.kept == 4   # 6 in the test above, less the two shadowed aliases

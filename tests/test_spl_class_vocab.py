@@ -170,7 +170,7 @@ def test_an_alias_never_takes_a_class_matching_only_part_of_its_spelled_out_form
     assert (entries, unmatched) == ([], ("SNRI",))
 
 
-def test_an_unhyphenated_snri_phrase_reads_snri_not_its_nri_tail():
+def test_an_snri_phrase_without_and_reads_snri_not_its_nri_tail():
     """#304: "serotonin norepinephrine reuptake inhibitors" (no "and") was read as
     the NRI class, because only its last three words were a key. The alias spans
     the whole phrase and starts earlier, so longest-match takes it."""
@@ -191,6 +191,15 @@ def test_a_stored_key_wins_over_an_alias_for_the_same_class():
     occ = spl_match.class_occurrences(spl_match.find_matches(
         "NSAIDs", spl_match.build_vocabulary(both)))
     assert [o.form for o in occ] == [FORM_STORED]
+
+
+def test_an_alias_equal_to_another_classs_key_is_ambiguous():
+    """When an alias and a DIFFERENT class's stored key read the same span, no form
+    priority chooses: the span is ambiguous, so it is never a co-medication."""
+    both = [_class("PPI", "u-other"), _class("PPI", "u-ppi", form=FORM_ALIAS)]
+    occ = spl_match.class_occurrences(spl_match.find_matches(
+        "PPI", spl_match.build_vocabulary(both)))
+    assert len(occ) == 2 and all(o.ambiguous for o in occ)
 
 
 def test_the_shipped_aliases_are_distinct_and_never_their_own_expansion():

@@ -13,7 +13,7 @@ import zipfile
 import psycopg
 import pytest
 
-from drugref.ingest import spl, spl_lab_run
+from drugref.ingest import spl, spl_lab_run, spl_match
 from tests import class_profile_world as w
 from tests.test_spl_run import (
     LABELS, WARFARIN, _dailymed_part, _fixture_uniis, _seed_registry)
@@ -76,13 +76,30 @@ def _ingest(conn, corpus):
 def test_307_occurrence_rows_counts_each_decline_reason():
     """Pure (no database). The reason is counted for the run summary and NOT
     stored: db/091's CHECK keeps `role_rule` NULL on a `not_read` row."""
-    rows, declined = spl_lab_run.occurrence_rows(
+    rows, declined, skipped = spl_lab_run.occurrence_rows(
         {"k1": "Hyperkalemia.", "k2": "No cases of neutropenia were reported.",
          "k3": "Hyperkalemia may occur. Neutropenia."},
         directions={"hyperkalemia": "high", "neutropenia": "low"},
         vocab=None, class_vocab=None, own={})
     assert declined == {"no_rule": 2, "negated": 1}
+    assert skipped == {}
     assert [row.role_rule for row in rows] == [None, None, "causes.verb", None]
+
+
+def test_occurrence_rows_hands_each_wording_its_own_classes_and_counts_skips():
+    """Pure. `own_classes` is keyed by wording: "NSAIDs" is skipped (and counted,
+    by class name) only in the wording whose labels hold an NSAID."""
+    nsaid = "c-nsaid"
+    class_vocab = spl_match.build_vocabulary([spl_match.Entry(
+        kind=spl_match.KIND_CLASS, key="NSAIDs", display="NSAIDs", class_uuid=nsaid)])
+    text = "Bleeding may occur in patients receiving NSAIDs."
+    rows, _, skipped = spl_lab_run.occurrence_rows(
+        {"own": text, "other": text}, directions={"bleeding": "low"},
+        vocab=spl_match.build_vocabulary([]), class_vocab=class_vocab, own={},
+        own_classes={"own": frozenset({nsaid})})
+    assert {row.text_key: row.co_medication_class_uuid for row in rows} == {
+        "own": None, "other": nsaid}
+    assert skipped == {"NSAIDs": 1}
 
 
 @pytest.mark.usefixtures("_clean")
@@ -124,15 +141,16 @@ def test_the_whole_path(conn, corpus):
 
 
 @pytest.mark.usefixtures("_clean")
-@pytest.mark.usefixtures("_clean")
 def test_a_class_holding_the_subject_is_not_the_co_medication(conn, tmp_path):
     """#304, end to end: the orchestrator reads `class_membership` and hands the
-    reader each wording's own classes. Every registry drug is made an NSAID here,
-    so "NSAIDs" is the labels' own class and the partner is warfarin."""
+    reader each wording's own classes. Every registry drug but warfarin is made an
+    NSAID here, so "NSAIDs" is the labels' own class; warfarin, no label's
+    subject, is the only anticoagulant, so that class stays a partner (a run
+    handing every wording EVERY class would skip it too)."""
     openfda = tmp_path / "OPENFDA"
     openfda.mkdir()
     _partition(openfda / "drug-label-0001-of-0001.json.zip", warnings=(
-        "Hyperkalemia may occur in patients receiving NSAIDs and warfarin."))
+        "Hyperkalemia may occur in patients receiving NSAIDs and anticoagulants."))
     part = tmp_path / "dm_spl_release_human_rx_part1.zip"
     _dailymed_part(part, [label["set_id"] for label in LABELS])
     _registry(conn)
@@ -141,16 +159,27 @@ def test_a_class_holding_the_subject_is_not_the_co_medication(conn, tmp_path):
         "writer) VALUES (%s, 'x', 'x', %s) RETURNING ingest_run_id",
         (spl.SOURCE, spl.WRITER)).fetchone()[0]
     nsaid = w.klass(conn, run, "Nonsteroidal Anti-inflammatory Drug [EPC]")
+    anticoagulant = w.klass(conn, run, "Anticoagulant [EPC]")
     conn.execute("INSERT INTO drugref.class_membership "
                  "(moiety_uuid, class_uuid, relationship, ingest_run) "
-                 "SELECT moiety_uuid, %s, 'has_EPC', %s FROM drugref.substance_moiety",
-                 (nsaid, run))
+                 "SELECT moiety_uuid, %s, 'has_EPC', %s FROM drugref.substance_moiety "
+                 "WHERE moiety_uuid <> %s", (nsaid, run, WARFARIN))
+    w.member(conn, run, WARFARIN, anticoagulant)
     conn.commit()
-    _ingest(conn, (openfda, [part]))
+    said = []
+    summary = spl_lab_run.ingest_spl_lab(
+        conn, openfda_dir=openfda, dailymed_parts=[part], release="fixture",
+        progress=said.append)
     assert conn.execute(
         "SELECT co_medication_moiety_uuid, co_medication_class_uuid "
         "FROM drugref.spl_lab_effect_occurrence WHERE term_id = 'hyperkalemia'"
-    ).fetchall() == [(WARFARIN, None)]
+    ).fetchall() == [(None, anticoagulant)]
+    # The skip is counted, by class name, and said on the summary line.
+    assert summary.own_class_skips == {"Nonsteroidal Anti-inflammatory Drug [EPC]": 1}
+    assert "own class" in str(summary)
+    # The class keys (aliases unmatched in this tiny registry) reach the progress
+    # line, as on the SPL ingest.
+    assert any("class match keys" in line and "PPI" in line for line in said)
 
 
 @pytest.mark.usefixtures("_clean")

@@ -4,7 +4,8 @@ drugref stores a class as 'CYP1A2 strong inhibitor [FDA-CYP]' or 'Diuretics';
 a label says 'strong CYP1A2 inhibitors' or 'diuretic'. This module derives the
 spellings worth offering to the matcher, each tagged with HOW it was derived
 (`FORM_*`) so a later reader can tell a stored-name hit from a rewritten one.
-No DB, no I/O.
+It also keeps `CLASS_ALIASES`, label abbreviations no stored name produces
+("NSAIDs"), and `alias_entries`, which ties each to its classes. No DB, no I/O.
 """
 from __future__ import annotations
 
@@ -133,16 +134,20 @@ def class_match_keys(class_name: str, source: str) -> tuple[tuple[str, str], ...
     return tuple(seen.values())
 
 
-#: #304: label spellings the stored names never produce, as (alias, the phrase it
-#: spells out). Both SINGULAR: `number_variants` adds the plural, as for a stored
-#: name. An alias reaches EVERY class its spelled-out phrase matches whole
-#: (`alias_entries`), so this table maps spellings to spellings and never chooses
-#: a class: "MAOIs" is as ambiguous as "monoamine oxidase inhibitors" (three
-#: classes). Counted in the 220,448 lab wordings of the 14 openFDA partitions
-#: (2026-12-08, case-sensitive for the abbreviations): NSAID(s) 15,396, SSRI(s)
+#: #304: label spellings the stored names never produce, as (alias, the phrase
+#: it spells out). Both SINGULAR: `number_variants` adds the plural, as for a
+#: stored name. An alias reaches EVERY class its spelled-out phrase matches
+#: whole (`alias_entries`), so this table maps spellings to spellings and never
+#: chooses a class: "MAOIs" is as ambiguous as "monoamine oxidase inhibitors"
+#: (three classes). Counted in the 220,448 lab wordings of the 14 openFDA
+#: partitions (2026-12-08, case-sensitive for the abbreviations; MATCHING is
+#: not, as `fold` lower-cases every key and text): NSAID(s) 15,396, SSRI(s)
 #: 11,984, MAOI(s) 10,155, ACE inhibitor(s) 8,699, SNRI(s) 8,470, ARB(s) 2,612,
-#: digitalis glycoside(s) 2,117, angiotensin II receptor blocker/antagonist 2,066,
-#: PPI(s) 1,727 (all proton pump inhibitor in a context sample), ACEI(s) 72.
+#: digitalis glycoside(s) 2,117, angiotensin II receptor blocker/antagonist
+#: 2,066, PPI(s) 1,727 (all proton pump inhibitor in a context sample), ACEI(s)
+#: 72. Not counted: the three spelling variants of a counted phrase
+#: ("non-steroidal", "angiotensin receptor blocker", the SNRI phrase without
+#: "and").
 #: Left out: "TCA" (also the TCA cycle and trichloroacetic acid) and a bare
 #: "digitalis" (also the plant and "digitalis toxicity").
 CLASS_ALIASES: tuple[tuple[str, str], ...] = (

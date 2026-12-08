@@ -35,7 +35,8 @@ The table maps spellings to spellings. It never names a class:
 - a match through an alias is stored with `match_form = 'alias'` (`db/099`), so a reviewer can tell a spelling
   drugref chose from one the source published. When a class is reached both ways, the more direct form is recorded;
 - an alias whose phrase reaches no class (a renamed class, or a source not ingested) is named in a warning on the
-  ingest's progress line;
+  progress line of both ingests (SPL and SPL_LAB);
+- an alias key that equals a drug name is dropped, as any class key is;
 - left out: *TCA* (also the TCA cycle and trichloroacetic acid) and a bare *digitalis* (also the plant, and
   *digitalis toxicity*).
 
@@ -54,15 +55,20 @@ All spellings are drugref's own words, so the table raises no licensing question
   three classes, so the reader skips them, as it already skips their spelled-out forms
   ([#356](https://github.com/cairn-ehr/drugref/issues/356)).
 - **A class that holds the label's own drug is not its co-medication**, just as the drug itself is not: on an NSAID
-  label, "patients on long-term NSAID treatment" names the drug the label is about. The exception is "other" right
-  after a combination cue (*administered in combination with other diuretics* on spironolactone's label). Without
-  this rule about half the new lab co-medications were wrong. With it, measured on the 2026-08-22 corpus, 3,219
-  readings gain a class co-medication, 6,544 change partner and 268 lose one, and 49 of 50 sampled changes were
-  right.
-- "Non-" before an alias names the complement group and is dropped, as for any class: *non-NSAID analgesics* is
-  not an NSAID mention.
+  label, "patients on long-term NSAID treatment" names the drug the label is about. The exception is "other"
+  right before the class, after any cue but a patient cue (*administered in combination with other diuretics* on
+  spironolactone's label, *concomitant use of diclofenac ... with other NSAIDs*). After a patient cue, *in patients
+  taking other NSAIDs* is the class taken instead. Without this rule, 12-row samples found 6 of 12 changed and about
+  9 of 12 gained lab co-medications wrong. With it, measured on the 2026-08-22 corpus, 3,219 readings gain a class
+  co-medication, 6,544 change partner and 268 lose one, and 49 of 50 sampled changes were right. Those figures
+  predate the final review's widening of "other" from "right after the cue" to "right before the class", which
+  only turns skips into partners and was not re-measured. Every skip is counted by class on the SPL_LAB run line;
+  whether a broad grouping (MeSH) should make a class "own" is
+  [#358](https://github.com/cairn-ehr/drugref/issues/358).
+- In the **SPL class pass**, "non-" before an alias names the complement group and is dropped, as for any class:
+  *non-NSAID analgesics* is not an NSAID mention. The lab reader has no "non-" rule.
 - Adding an entry changes both readers at once. Each entry needs its corpus count beside it, the same rule as the
-  class exclusions and the drug-name exclusions.
+  class exclusions and the drug-name exclusions (the three plain spelling variants of a counted entry excepted).
 
 ## Related
 

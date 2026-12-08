@@ -222,18 +222,27 @@ def class_vocabulary_for_run(
     whose `str` warns). The vocabulary also holds the `CLASS_ALIASES` keys (#304),
     counted in `kept`; an alias reaching no class is named in `aliases_unmatched`.
     """
+    moiety_names, official_names = list(moiety_names), list(official or ())
     kept, counts = drop_shadowed_class_keys(
         load_class_entries(conn), moiety_names=moiety_names,
-        official_names=official or ())
+        official_names=official_names)
     # #304: the aliases ("NSAIDs") reach the classes their spelled-out phrase
-    # matches among the KEPT keys, so a shadowed key is never reached this way.
+    # matches among the KEPT keys, so a shadowed key is never reached this way;
+    # and the alias keys themselves pass the same two drops ("NSAID" as a drug).
     aliases, unmatched = alias_entries(kept)
+    aliases, alias_counts = drop_shadowed_class_keys(
+        aliases, moiety_names=moiety_names, official_names=official_names)
     skipped = official is None
     unused = unused_exclusions(conn.execute(
         "SELECT source, concept_type, class_name FROM drugref.substance_class"))
     return class_vocabulary(kept + aliases), counts._replace(
-        kept=counts.kept + len(aliases), official_names_skipped=skipped,
-        exclusions_unused=unused, aliases_unmatched=unmatched)
+        kept=counts.kept + alias_counts.kept,
+        shadowed_by_moieties=(counts.shadowed_by_moieties
+                              + alias_counts.shadowed_by_moieties),
+        shadowed_by_official_names=(counts.shadowed_by_official_names
+                                    + alias_counts.shadowed_by_official_names),
+        official_names_skipped=skipped, exclusions_unused=unused,
+        aliases_unmatched=unmatched)
 
 
 def load_class_entries(conn: psycopg.Connection) -> list[spl_match.Entry]:

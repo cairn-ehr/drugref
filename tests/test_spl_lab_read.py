@@ -378,7 +378,77 @@ def test_other_members_of_the_labels_own_class_right_after_the_cue_are_a_partner
     # A patient cue: "adverse experiences reported in patients taking other NSAIDs"
     # on an NSAID label is the class taken INSTEAD, not with it (56 readings).
     assert co("Bleeding was reported in patients taking other NSAIDs.") is None
-    assert co("Bleeding may occur in patients receiving another of the NSAIDs.") is None
+    # "another" is not "other" (`\b`), after a combination cue too.
+    assert co("Bleeding may occur in combination with another of the NSAIDs.") is None
+
+
+IBUPROFEN = "u-ibuprofen"
+VOCAB_IBU = spl_match.build_vocabulary([
+    spl_match.Entry(kind=spl_match.KIND_MOIETY, key=name, display=name,
+                    moiety_uuid=uuid)
+    for name, uuid in (("warfarin", WARFARIN), ("ibuprofen", IBUPROFEN))])
+
+
+@pytest.mark.parametrize("text, expected", [
+    # The own drug sits between the cue and "other" (~500 such label phrases:
+    # "concomitant use of diclofenac potassium tablets with other NSAIDs").
+    ("Bleeding may occur with concomitant use of ibuprofen and other NSAIDs.", NSAID),
+    ("Bleeding may occur with concomitant use of ibuprofen tablets with other NSAIDs.",
+     NSAID),
+    ("Bleeding may occur when used with any other NSAIDs.", NSAID),
+    # A heading names partners: "Other NSAIDs:" in an NSAID label's interactions.
+    ("Other NSAIDs: bleeding may occur.", NSAID),
+    # The earliest name still wins.
+    ("Bleeding may occur in combination with warfarin or other NSAIDs.", WARFARIN),
+])
+def test_other_right_before_the_labels_own_class_is_a_partner(text, expected):
+    """#304 review: "other" counts where it STANDS -- right before the class --
+    not only right after the cue, which lost every phrase naming the own drug
+    first."""
+    reading = _one(text, vocab=VOCAB_IBU, class_vocab=CLASS_VOCAB,
+                   own_moieties=frozenset({IBUPROFEN}), own_classes=frozenset({NSAID}))
+    assert (reading.co_medication_moiety_uuid
+            or reading.co_medication_class_uuid) == expected
+
+
+def test_the_labels_own_class_still_hides_the_drugs_inside_it():
+    """#304 review: skipped as the label's own, a class span still covers its
+    words. On amiloride's label "potassium-sparing diuretics" is not the drug
+    potassium (a false hyperkalemia-with-potassium statement)."""
+    psd = "c-psd"
+    classes = spl_match.build_vocabulary([spl_match.Entry(
+        kind=spl_match.KIND_CLASS, key="potassium-sparing diuretics",
+        display="potassium-sparing diuretics", class_uuid=psd)])
+
+    def co(text):
+        reading = _one(text, vocab=VOCAB_304, class_vocab=classes,
+                       own_classes=frozenset({psd}))
+        return reading.co_medication_moiety_uuid or reading.co_medication_class_uuid
+    assert co("Hyperkalemia may occur in patients receiving potassium-sparing "
+              "diuretics.") is None
+    assert co("Hyperkalemia may occur in patients receiving potassium-sparing "
+              "diuretics or warfarin.") == WARFARIN
+
+
+@pytest.mark.parametrize("text, skipped", [
+    # The own class was all the sentence named.
+    ("Bleeding may occur in patients receiving NSAIDs.", "NSAIDs"),
+    # It came first, so warfarin was read only because it was skipped.
+    ("Concomitant use of NSAIDs and warfarin may increase the risk of bleeding.",
+     "NSAIDs"),
+    # Warfarin comes first: the skip changed nothing.
+    ("Bleeding may occur in patients receiving warfarin or NSAIDs.", None),
+    # "other": read, not skipped.
+    ("Bleeding may occur in combination with other NSAIDs.", None),
+])
+def test_a_reading_says_which_own_class_it_skipped(text, skipped):
+    """#304 review: an own-class skip changes what is read, so the reading says
+    so (by the class's display name) and the run counts it -- otherwise a wrongly
+    excluded class leaves no trace."""
+    reading = _one(text, vocab=VOCAB, class_vocab=CLASS_VOCAB,
+                   own_classes=frozenset({NSAID}))
+    assert reading.own_class_skipped == skipped
+    assert _one(text, vocab=VOCAB, class_vocab=CLASS_VOCAB).own_class_skipped is None
 
 
 def test_the_labels_own_class_is_skipped_in_a_heading_too():

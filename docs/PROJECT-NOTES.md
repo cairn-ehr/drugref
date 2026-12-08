@@ -8678,7 +8678,7 @@ harness, not a run). Statements, the worklist and the precision sample were NOT 
 Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, `_NOT_A_HEADING`),
 `ingest/spl_lab_read.py` (`read_wording`'s matcher gate), `tests/test_spl_lab_read_heading.py`.
 
-## Lab effects: class aliases (#304, 2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`, suite 4343 → 4355
+## Lab effects: class aliases (#304, 2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`, suite 4343 → 4368
 
 **Labels name classes by abbreviation, and the class vocabulary had none.** Class keys come from stored names
 (stored, other number, FDA-CYP label order), so "NSAIDs" (15,396 of the 220,448 lab wordings), "SSRIs", "MAOIs",
@@ -8721,10 +8721,14 @@ the label's own drug by its class. The reader skipped the own DRUG (`own_moietie
   `with_salt_siblings`), from `class_membership`, any relationship or run, as db/066's `subject_in_class` reads it.
   `read_wording(own_classes=)` → `co_medication` → `_first_named` skip them; an own class still hides the drugs
   inside its span.
-- **Except "other" right after a COMBINATION cue**: spironolactone's "administered in combination with other
-  diuretics" names a partner (42 readings; skipping it made the reader take "water" further on). After a PATIENT cue
-  ("in patients taking other NSAIDs", 56 adverse-reaction readings on NSAID labels) it is the class taken instead,
-  so the exception does not apply (`_PATIENT_CUE`). Measured both ways on the corpus.
+- **Except "other" right BEFORE the class, after any cue but a patient cue** (`_OTHER`, searched to the class's
+  start; and in a heading, "Other NSAIDs:"): spironolactone's "administered in combination with other diuretics"
+  names a partner (42 readings; skipping it made the reader take "water" further on). After a PATIENT cue ("in
+  patients taking other NSAIDs", 56 adverse-reaction readings on NSAID labels) it is the class taken instead, so the
+  exception does not apply (`_PATIENT_CUE`). Measured both ways on the corpus. **The final review (PR #357) moved
+  the test from "right after the cue" to "right before the class"**: the old anchor lost "concomitant use of
+  diclofenac potassium tablets with other NSAIDs" and every such phrase naming the own drug first (~500 label
+  phrases, lab-term share not counted). It only turns skips into partners; the harness figures below predate it.
 
 **Measured on the lab reader** (scratch harness, as § "a co-medication in a heading": the 14 openFDA partitions,
 vocabularies from `drugref_quote294`, own drugs from its run 21; **no SPL_LAB run, no database written**). Against
@@ -8752,6 +8756,14 @@ After: drug 30,822, class 19,343. 4,066 of the changes sit on wordings carried b
   fails if a partial match is taken (the NRI tail).
 - **`own_classes` is per wording, from every label carrying it**, like `own_moieties`: on a shared wording, one NSAID
   label makes "NSAIDs" own for all its labels.
+- **Own classes come from ANY membership, MeSH `has_PA` included: #358.** The SSRI alias reaches only MeSH's SSRI
+  class, whose PA members include clomipramine and olanzapine, so "SSRIs" is never a partner on their labels. Every
+  skip is now counted: `Reading.own_class_skipped` (the class's display name, when the skip changed what was read)
+  → `LabSummary.own_class_skips`, printed on the run line. Rank it after the next SPL_LAB run to rule #358.
+- **The alias keys pass R16(b) and R19/P1 too** (PR #357 review): `class_vocabulary_for_run` drops an alias key
+  equal to a moiety or official name and counts it with the other shadowed keys. None collides today.
+- **SPL_LAB prints its `ClassKeyCounts`** (`classes: ...`), so its unmatched-alias and exclusion WARNINGs show as on
+  the SPL ingest; before the review it discarded them.
 
 **Next SPL_LAB run vs run 21:** co-medication drug 36,508 → 30,822 and class 10,572 → 19,343 over the pre-round
 reader (harness figures). Statements, the worklist and the precision sample were NOT re-measured.
@@ -9212,7 +9224,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4355 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4368 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

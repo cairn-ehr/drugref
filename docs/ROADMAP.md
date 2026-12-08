@@ -1726,9 +1726,11 @@ norepinephrine reuptake inhibitors" being read as the NRI class. The SPL class p
 299,374 → 430,491 (the floor restated; the code before this round would have refused on the old one), statements
 13,875 → 14,908, worklist 4,565 → 4,966, mention precision 50/50. The lab reader first needed the label's own CLASS
 skipped as a co-medication, as its own drug already was ("patients on long-term NSAID treatment" on an NSAID label),
-except "other" after a combination cue. Harness: 3,219 readings gain a class, 6,544 change partner, 268 lose one; 49 of
+except "other" right before the class after a non-patient cue (widened by the PR #357 review). Harness: 3,219 readings gain a class, 6,544 change partner, 268 lose one; 49 of
 50 sampled right, the miss then fixed. Filed **#356**: ACE inhibitors, MAOIs and PPIs reach three classes each, so the
-lab reader skips them as ambiguous (owner decision). Left on #304: long or verb-bearing headings, partners in the
+lab reader skips them as ambiguous (owner decision). Filed **#358**: own classes come from any membership (MeSH
+`has_PA`: "SSRIs" is never a partner on clomipramine's label); every skip is now counted per class on the SPL_LAB run
+line, to rank before ruling. Left on #304: long or verb-bearing headings, partners in the
 previous sentence. PROJECT-NOTES § "Lab effects: class aliases"; docs-site record "A drug class is matched by its
 label abbreviation too".
 

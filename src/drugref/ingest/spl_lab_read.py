@@ -263,6 +263,10 @@ class Reading:
     scope: str
     scope_start: int
     scope_end: int
+    #: Display name of the label's own class skipped where it would otherwise have
+    #: been read (`spl_lab_comed.co_medication`). Not a column: the orchestrator
+    #: counts it (`LabSummary.own_class_skips`), so a wrong skip leaves a trace.
+    own_class_skipped: str | None = None
 
 
 def read_role(text: str, scope: tuple[int, int],
@@ -401,7 +405,8 @@ def read_wording(
     `lab_effect_term` (db/089) so the direction has one home. `vocab` /
     `class_vocab` find co-medications; without them none is read. `own_moieties`
     are the subject drugs of the labels carrying this wording: never their own
-    co-medication, and nor are `own_classes`, the classes holding them (#304).
+    co-medication. Nor are `own_classes`, the classes holding them (#304), except
+    after "other" (`spl_lab_comed._first_named`).
     The matcher runs at most once per wording, and only when a term was found and
     a co-medication can be read (a cue or a colon, and no table), because most
     wordings name none.
@@ -427,8 +432,8 @@ def read_wording(
         scope = span_from(starts, len(text), start)
         role, why = read_role(text, scope, (start, end))
         declined = role == "not_read"
-        moiety, klass = spl_lab_comed.co_medication(text, scope, start, drugs, classes,
-                                       own_moieties, term_spans, own_classes)
+        moiety, klass, skipped = spl_lab_comed.co_medication(
+            text, scope, start, drugs, classes, own_moieties, term_spans, own_classes)
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
             direction_read=directions[term], role_read=role,
@@ -436,5 +441,6 @@ def read_wording(
             not_read_reason=why if declined else None,
             co_medication_moiety_uuid=moiety, co_medication_class_uuid=klass,
             # `find_terms` matches inside one sentence, so the scope holds the term.
-            scope=SCOPE_SENTENCE, scope_start=scope[0], scope_end=scope[1]))
+            scope=SCOPE_SENTENCE, scope_start=scope[0], scope_end=scope[1],
+            own_class_skipped=skipped))
     return readings
