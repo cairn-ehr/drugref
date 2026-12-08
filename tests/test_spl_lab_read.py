@@ -350,6 +350,44 @@ def test_the_labels_own_drug_is_never_its_co_medication():
     assert reading.co_medication_moiety_uuid is None
 
 
+def test_a_class_holding_the_labels_own_drug_is_never_its_co_medication():
+    """#304: on an NSAID label, "Concomitant use of NSAIDs and warfarin" names the
+    label's OWN class first; the partner is warfarin. Without the label's classes
+    the earliest name, the class, is read (the reader cannot know it is its own)."""
+    text = "Concomitant use of NSAIDs and warfarin may increase the risk of bleeding."
+    own = _one(text, vocab=VOCAB, class_vocab=CLASS_VOCAB,
+               own_classes=frozenset({NSAID}))
+    assert (own.co_medication_moiety_uuid, own.co_medication_class_uuid) == (
+        WARFARIN, None)
+    other = _one(text, vocab=VOCAB, class_vocab=CLASS_VOCAB)
+    assert (other.co_medication_moiety_uuid, other.co_medication_class_uuid) == (
+        None, NSAID)
+
+
+def test_other_members_of_the_labels_own_class_right_after_the_cue_are_a_partner():
+    """#304: spironolactone's "administered in combination with other diuretics"
+    names a partner of the label's own class (42 readings; skipping it made the
+    reader take "water" further on). "Other" must directly follow a COMBINATION
+    cue, not a patient cue."""
+    def co(text):
+        reading = _one(text, vocab=VOCAB, class_vocab=CLASS_VOCAB,
+                       own_classes=frozenset({NSAID}))
+        return reading.co_medication_moiety_uuid or reading.co_medication_class_uuid
+    assert co("Bleeding may occur when used in combination with other NSAIDs.") == NSAID
+    assert co("Bleeding may occur in patients receiving NSAIDs.") is None
+    # A patient cue: "adverse experiences reported in patients taking other NSAIDs"
+    # on an NSAID label is the class taken INSTEAD, not with it (56 readings).
+    assert co("Bleeding was reported in patients taking other NSAIDs.") is None
+    assert co("Bleeding may occur in patients receiving another of the NSAIDs.") is None
+
+
+def test_the_labels_own_class_is_skipped_in_a_heading_too():
+    """The heading fallback reads names the same way as a cue does."""
+    reading = _one("NSAIDs: Bleeding may occur.", vocab=VOCAB, class_vocab=CLASS_VOCAB,
+                   own_classes=frozenset({NSAID}))
+    assert reading.co_medication_class_uuid is None
+
+
 def test_a_drug_in_another_sentence_is_not_the_co_medication():
     reading = _one("Hyperkalemia may occur. Use with warfarin is common.",
                    vocab=VOCAB, class_vocab=CLASS_VOCAB)

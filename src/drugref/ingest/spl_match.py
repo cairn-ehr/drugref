@@ -79,7 +79,10 @@ KIND_CLASS = "class"
 FORM_STORED = "stored"            # the stored name, axis tag removed
 FORM_NUMBER = "number"            # the same name in the other grammatical number
 FORM_LABEL_ORDER = "label_order"  # FDA-CYP only: label word order
-MATCH_FORMS = (FORM_STORED, FORM_NUMBER, FORM_LABEL_ORDER)
+#: A hand-kept label spelling ("NSAIDs") of a phrase the stored keys match (#304).
+#: Last, so a class reached both ways is recorded by its more direct form.
+FORM_ALIAS = "alias"
+MATCH_FORMS = (FORM_STORED, FORM_NUMBER, FORM_LABEL_ORDER, FORM_ALIAS)
 
 #: Every kind `Entry` admits. Only `KIND_MOIETY` carries a `moiety_uuid`.
 ENTRY_KINDS = (KIND_MOIETY, KIND_SUPPRESS, KIND_CLASS)

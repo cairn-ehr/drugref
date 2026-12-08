@@ -393,6 +393,7 @@ def read_wording(
     vocab: spl_match.Vocabulary | None = None,
     class_vocab: spl_match.Vocabulary | None = None,
     own_moieties: frozenset[str] = frozenset(),
+    own_classes: frozenset[str] = frozenset(),
 ) -> list[Reading]:
     """Every term reading in one NORMALISED wording, in document order.
 
@@ -400,9 +401,10 @@ def read_wording(
     `lab_effect_term` (db/089) so the direction has one home. `vocab` /
     `class_vocab` find co-medications; without them none is read. `own_moieties`
     are the subject drugs of the labels carrying this wording: never their own
-    co-medication. The matcher runs at most once per wording, and only when a
-    term was found and a co-medication can be read (a cue or a colon, and no
-    table), because most wordings name none.
+    co-medication, and nor are `own_classes`, the classes holding them (#304).
+    The matcher runs at most once per wording, and only when a term was found and
+    a co-medication can be read (a cue or a colon, and no table), because most
+    wordings name none.
     """
     terms = spl_lab_terms.find_terms(text)
     if not terms:
@@ -426,7 +428,7 @@ def read_wording(
         role, why = read_role(text, scope, (start, end))
         declined = role == "not_read"
         moiety, klass = spl_lab_comed.co_medication(text, scope, start, drugs, classes,
-                                       own_moieties, term_spans)
+                                       own_moieties, term_spans, own_classes)
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
             direction_read=directions[term], role_read=role,

@@ -8678,6 +8678,90 @@ harness, not a run). Statements, the worklist and the precision sample were NOT 
 Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, `_NOT_A_HEADING`),
 `ingest/spl_lab_read.py` (`read_wording`'s matcher gate), `tests/test_spl_lab_read_heading.py`.
 
+## Lab effects: class aliases (#304, 2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`, suite 4343 → 4355
+
+**Labels name classes by abbreviation, and the class vocabulary had none.** Class keys come from stored names
+(stored, other number, FDA-CYP label order), so "NSAIDs" (15,396 of the 220,448 lab wordings), "SSRIs", "MAOIs",
+"ACE inhibitors", "SNRIs", "ARBs", "PPIs", "non-steroidal", "angiotensin II receptor blockers" (MED-RT writes
+"Angiotensin 2") and "digitalis glycosides" never matched. Owner's call (2026-12-08): the wide alias table, shared by
+both readers. Living record: docs-site *Design decisions* → "A drug class is matched by its label abbreviation too".
+
+- **`spl_class_vocab.CLASS_ALIASES`**: 14 `(alias, spelled-out phrase)` pairs, singular (the plural is derived).
+  `alias_entries` gives an alias every class its phrase matches WHOLE among the kept class keys, so no class is
+  chosen by hand: "MAOIs" reaches MED-RT EPC, MED-RT MoA and MeSH, exactly as "monoamine oxidase inhibitors" does.
+  `class_vocabulary_for_run` adds them (counted in `kept`); an alias reaching no class is named in a progress-line
+  WARNING (`ClassKeyCounts.aliases_unmatched`, not stored). Left out: "TCA" (TCA cycle, trichloroacetic acid), a bare
+  "digitalis" (the plant, "digitalis toxicity").
+- **`spl_match.FORM_ALIAS = "alias"`**, last in `MATCH_FORMS`, so a class reached both ways records the more direct
+  form. **`db/099`** widens `spl_class_occurrence_match_form` to it (the schema pin test fails without it).
+- **A wrong class fixed on the way:** "serotonin norepinephrine reuptake inhibitors" (no "and") matched only its last
+  three words, the NRI class. The alias is longer and starts earlier, so it wins: all 51 NRI statements of run 19
+  were this misreading, and run 22 has none.
+
+**The SPL class pass** (`drugref_alias304` = `createdb -T drugref_quote294`, migrated to `db/099`, SPL run 22, release
+tag `alias304`; against run 19 on the same corpus): class rows 299,374 → 430,491 (the scratch harness predicted
+430,491), spans 222,683 → 303,874, 1,171 NRI spans gone, none changed. Gained spans' readings: 59,809 `not_read`,
+10,106 monitor, 5,629 avoid, 4,892 contraindicated, 2,103 adjust_dose; 24,963 of 82,539 are ambiguous (ACE
+inhibitors, MAOIs and PPIs reach three classes each). **Mention precision 50/50** (random 50 gained spans,
+`random.seed(304)`, read by the builder: each names its class; the advice reading itself was not re-sampled).
+Statements 13,875 → 14,908 (contraindicated 939 → 1,099, avoid 968 → 990, monitor 936 → 1,105, adjust_dose
+1,722 → 1,772, not_read 9,310 → 9,942); ARB statements 0 → 99, NSAID 125 → 292, ACE 39 → 205;
+`unconfirmed_label_class_statement` worklist 4,565 → 4,966. Drug pairs unchanged (30,624 / 27,194). "non-" drops
+755 → 896: all 141 "non-NSAID analgesics", the complement group, dropped as #214 intends.
+**`MEASURED_CLASS_FLOOR` restated 299,374 → 430,491.** The code just before this round wrote 299,197, which the
+old floor would have REFUSED: the 177 "non–" spans with a typeset dash the PR #247 review dropped after run 19
+(§ "Lab effects: reader debt round 2" saw the 177 but nobody restated the floor).
+
+**The lab reader needed a second fix first: the label's own CLASS is not its co-medication.** With the aliases
+alone, a 12-row sample of changed readings was 6/12 wrong and of gained ones about 9/12: on an NSAID label
+"Concomitant use of NSAIDs and methotrexate ... thrombocytopenia" and "patients on long-term NSAID treatment" name
+the label's own drug by its class. The reader skipped the own DRUG (`own_moieties`), never its class; the spelled-out
+"nonsteroidal anti-inflammatory drugs" had the same fault, the aliases multiplied it.
+- `spl_lab_run.own_classes_by_wording(own, membership)`: every class holding one of a wording's own drugs (after
+  `with_salt_siblings`), from `class_membership`, any relationship or run, as db/066's `subject_in_class` reads it.
+  `read_wording(own_classes=)` → `co_medication` → `_first_named` skip them; an own class still hides the drugs
+  inside its span.
+- **Except "other" right after a COMBINATION cue**: spironolactone's "administered in combination with other
+  diuretics" names a partner (42 readings; skipping it made the reader take "water" further on). After a PATIENT cue
+  ("in patients taking other NSAIDs", 56 adverse-reaction readings on NSAID labels) it is the class taken instead,
+  so the exception does not apply (`_PATIENT_CUE`). Measured both ways on the corpus.
+
+**Measured on the lab reader** (scratch harness, as § "a co-medication in a heading": the 14 openFDA partitions,
+vocabularies from `drugref_quote294`, own drugs from its run 21; **no SPL_LAB run, no database written**). Against
+the reader before this round (502,619 readings, co-medication drug 36,508, class 10,572, which reproduces that
+section's figures): **3,219 readings gain a class, 6,544 change partner, 268 lose one; no role or direction moves.**
+After: drug 30,822, class 19,343. 4,066 of the changes sit on wordings carried by a label with a resolved subject.
+- The own-class skip alone moves 338: 270 lose an own class (GLP-1 Receptor Agonist 71 on GLP-1 labels,
+  Anticoagulants 44, Psychotropic Drugs 14, ...) and 68 change.
+- Changes are "earliest named wins" meeting a newly matched name: aspirin → NSAID 3,735 (SSRI/SNRI labels: "the
+  concomitant use of duloxetine and NSAIDs, aspirin, or other drugs": both right, the reading holds one), corticosteroid
+  → NSAID 752, methotrexate → NSAID 668, ACE inhibitors/ARBs → NSAID on ARB and ACE labels' "coadministration of
+  NSAIDs with ...".
+- **Precision 49/50** (random 50 of the 4,107 changed readings on resolved-subject wordings before the
+  combination-cue rule, `random.seed(355)`, read by the builder; Wilson 95% lower bound ≈ 89.5%). The one miss was
+  spironolactone's "other diuretics", which that rule then fixed.
+- **Not reached:** ACE inhibitors, MAOIs and PPIs reach three classes each, so the reader skips them as ambiguous,
+  exactly as it already skipped their spelled-out forms: **#356**. Residual wrong partners measured and left: 13
+  "oral bisphosphonates including alendronate sodium" (the own class skipped, its example drug read instead; the class
+  was just as wrong), 8 flurbiprofen table rows (NSAID → iron, both wrong).
+
+**Traps.**
+- **An alias changes BOTH readers.** Add an entry only with its corpus count beside it (the exclusions' rule), and
+  re-measure the class floor: it has no headroom.
+- **The expansion must match whole.** `alias_entries` keeps only a match spanning the whole phrase; the SNRI test
+  fails if a partial match is taken (the NRI tail).
+- **`own_classes` is per wording, from every label carrying it**, like `own_moieties`: on a shared wording, one NSAID
+  label makes "NSAIDs" own for all its labels.
+
+**Next SPL_LAB run vs run 21:** co-medication drug 36,508 → 30,822 and class 10,572 → 19,343 over the pre-round
+reader (harness figures). Statements, the worklist and the precision sample were NOT re-measured.
+
+Code map: `ingest/spl_class_vocab.py` (`CLASS_ALIASES`, `alias_entries`), `spl_class_evidence.py`
+(`class_vocabulary_for_run`), `ingest/spl_match.py` (`FORM_ALIAS`), `ingest/spl_checks.py`
+(`MEASURED_CLASS_FLOOR`), `ingest/spl_lab_comed.py` (`_first_named`'s own classes, `_OTHER`, `_PATIENT_CUE`),
+`ingest/spl_lab_run.py` (`own_classes_by_wording`), `db/099`; tests in `test_spl_class_vocab.py`,
+`test_spl_class_evidence.py`, `test_spl_lab_read.py`, `test_spl_lab_run.py`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9034,7 +9118,9 @@ back, § "Lab effects: glued text") and **#345** ("platelet count falls below N"
 form; **decided 2026-12-06: not added**, no label would gain a statement, § "Lab effects: "below" is not a direction
 word") · **[#355](https://github.com/cairn-ehr/drugref/issues/355)** (filed by the PR #354 final check: a bare
 analyte heading, "Potassium:", is read as the co-medication; waits on a measurement and an owner ruling, § "Lab
-effects: a co-medication in a heading") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+effects: a co-medication in a heading") · **[#356](https://github.com/cairn-ehr/drugref/issues/356)** (filed by the
+class-aliases round: a class stored on three axes, "ACE inhibitors", "MAOIs", "PPIs", is ambiguous and never read as
+a lab co-medication; owner decision, § "Lab effects: class aliases") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -9126,7 +9212,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4343 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4355 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -9681,6 +9767,9 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
   drugref_lab304`, migrated to `db/094`, one `ingest spl-lab` (SPL_LAB run 21: quotes, and the first full run of
   the reader with PR #306's review fixes). The `--seed 304` sample was drawn from run 20, not from this. **Never
   patch it.**
+- **`drugref_alias304` is the class-aliases round's measurement database** (2026-12-08, #304): `createdb -T
+  drugref_quote294`, migrated to `db/099`, one `ingest spl` (SPL run 22, release tag `alias304`: the class aliases;
+  430,491 class rows, the restated floor). Its SPL_LAB rows are still run 21's. **Never patch it.**
 - **`drugref_excl248` is the class-exclusion census's check database** (2026-11-15, #248/#249): `createdb -T
   drugref_hygiene214`, migrated to `db/078`, no ingest. It shows `db/078`'s `NOT VALID` CHECK standing over run 19,
   which `VALIDATE` rejects. `drugref_test_excl248` was this branch's test DB. **Never patch it.**

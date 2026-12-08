@@ -34,7 +34,7 @@ from __future__ import annotations
 import collections
 import logging
 import pathlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import psycopg
@@ -111,6 +111,21 @@ def own_moieties_by_wording(
     return {key: frozenset(moieties) for key, moieties in own.items()}
 
 
+def own_classes_by_wording(
+    own: Mapping[str, frozenset[str]], membership: Mapping[str, Collection[str]],
+) -> dict[str, frozenset[str]]:
+    """text_key -> every class holding one of the wording's own drugs (#304).
+
+    `membership` is `moiety_uuid -> class_uuids` from `class_membership`, any
+    relationship and run, as db/066's `subject_in_class` reads it. On an NSAID
+    label "NSAIDs" names the label's own drug, not a partner. Pure; a wording
+    whose drugs are in no class gets no entry.
+    """
+    out = {key: frozenset().union(*(membership.get(m, ()) for m in moieties))
+           for key, moieties in own.items()}
+    return {key: classes for key, classes in out.items() if classes}
+
+
 #: First words that name a counter-ion or a chemical prefix, not a base drug. In
 #: the #304 registry "sodium" alone heads 227 moieties, "potassium" 75.
 _NOT_A_STEM = frozenset({
@@ -150,20 +165,25 @@ def with_salt_siblings(
 def occurrence_rows(
     wordings: Mapping[str, str], *, directions: Mapping[str, str], vocab, class_vocab,
     own: Mapping[str, frozenset[str]],
+    own_classes: Mapping[str, frozenset[str]] | None = None,
     progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[ev.OccurrenceRow], dict[str, int]]:
     """Read every wording once, in key order (so two runs write identically).
 
     Returns the rows and, beside them, `decline reason -> count` for the
     `not_read` readings (#307): the reason has no column, so a run reports it.
+    `own` and `own_classes` are `text_key -> ` the label's own drugs and the
+    classes holding them (`own_classes_by_wording`), never a co-medication.
     """
+    own_classes = own_classes or {}
     rows: list[ev.OccurrenceRow] = []
     declined: collections.Counter[str] = collections.Counter()
     keys = sorted(wordings)
     for done, key in enumerate(keys, 1):
         for r in spl_lab_read.read_wording(
                 wordings[key], directions=directions, vocab=vocab,
-                class_vocab=class_vocab, own_moieties=own.get(key, frozenset())):
+                class_vocab=class_vocab, own_moieties=own.get(key, frozenset()),
+                own_classes=own_classes.get(key, frozenset())):
             if r.not_read_reason is not None:
                 declined[r.not_read_reason] += 1
             rows.append(ev.OccurrenceRow(
@@ -229,6 +249,10 @@ def ingest_spl_lab(
         conn, registry.by_name, None if official is None else {n for n, _ in official})
     directions = dict(conn.execute(
         "SELECT term_id, direction FROM drugref.lab_effect_term").fetchall())
+    membership: dict[str, set[str]] = collections.defaultdict(set)
+    for moiety, klass in conn.execute(
+            "SELECT DISTINCT moiety_uuid, class_uuid FROM drugref.class_membership"):
+        membership[str(moiety)].add(str(klass))
     say(f"  registry: {len(registry.by_name):,} names, {len(known_uniis):,} UNIIs; "
         f"{adoption}")
     conn.rollback()
@@ -252,11 +276,12 @@ def ingest_spl_lab(
             "refusing to publish a projection that states nothing.")
     say(f"  subjects: {dict(by_resolution)}")
     say(f"reading {len(corpus.wordings):,} wordings")
+    own = with_salt_siblings(own_moieties_by_wording(corpus.labels, subjects),
+                             {uuid: name for name, uuid in registry.by_name.items()})
     occurrences, declined = occurrence_rows(
         corpus.wordings, directions=directions, vocab=vocab,
-        class_vocab=class_vocab, own=with_salt_siblings(
-            own_moieties_by_wording(corpus.labels, subjects),
-            {uuid: name for name, uuid in registry.by_name.items()}),
+        class_vocab=class_vocab, own=own,
+        own_classes=own_classes_by_wording(own, membership),
         progress=((lambda done, total: say(f"  {done:,}/{total:,}"))
                   if progress else None))
     quotes = spl_lab_quote.quote_rows(

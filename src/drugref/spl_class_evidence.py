@@ -23,7 +23,7 @@ import psycopg
 
 from drugref.ingest import spl_advice, spl_advice_scope, spl_match
 from drugref.ingest.spl_class_vocab import (
-    class_match_keys, is_matchable, unused_exclusions)
+    alias_entries, class_match_keys, is_matchable, unused_exclusions)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -156,6 +156,9 @@ class ClassKeyCounts(NamedTuple):
     official_names_skipped: bool = False
     #: Named class exclusions no class row carries (#248; `unused_exclusions`).
     exclusions_unused: tuple[str, ...] = ()
+    #: `CLASS_ALIASES` whose spelled-out phrase matches no class (#304). Warned,
+    #: not stored: a test registry holds few classes, a real one should hold all.
+    aliases_unmatched: tuple[str, ...] = ()
 
     def summary_fields(self) -> dict[str, int | None]:
         """The three counts as `SplSummary` keyword arguments (same names).
@@ -181,7 +184,11 @@ class ClassKeyCounts(NamedTuple):
                 + (f" -- WARNING: class exclusion(s) matching no class -- renamed, "
                    f"mistyped, or its source (MED-RT/MeSH) not ingested (#248): "
                    f"{list(self.exclusions_unused)}"
-                   if self.exclusions_unused else ""))
+                   if self.exclusions_unused else "")
+                + (f" -- WARNING: class alias(es) whose spelled-out class matches no "
+                   f"class -- renamed, or its source not ingested (#304): "
+                   f"{list(self.aliases_unmatched)}"
+                   if self.aliases_unmatched else ""))
 
 
 def drop_shadowed_class_keys(
@@ -212,16 +219,21 @@ def class_vocabulary_for_run(
     the run's official names (the name column of `read_official_name_rows`);
     None means no UNII names file, which skips P1 (the CLI requires the file;
     the count then says 0 and the returned counts carry `official_names_skipped`,
-    whose `str` warns).
+    whose `str` warns). The vocabulary also holds the `CLASS_ALIASES` keys (#304),
+    counted in `kept`; an alias reaching no class is named in `aliases_unmatched`.
     """
     kept, counts = drop_shadowed_class_keys(
         load_class_entries(conn), moiety_names=moiety_names,
         official_names=official or ())
+    # #304: the aliases ("NSAIDs") reach the classes their spelled-out phrase
+    # matches among the KEPT keys, so a shadowed key is never reached this way.
+    aliases, unmatched = alias_entries(kept)
     skipped = official is None
     unused = unused_exclusions(conn.execute(
         "SELECT source, concept_type, class_name FROM drugref.substance_class"))
-    return class_vocabulary(kept), counts._replace(
-        official_names_skipped=skipped, exclusions_unused=unused)
+    return class_vocabulary(kept + aliases), counts._replace(
+        kept=counts.kept + len(aliases), official_names_skipped=skipped,
+        exclusions_unused=unused, aliases_unmatched=unmatched)
 
 
 def load_class_entries(conn: psycopg.Connection) -> list[spl_match.Entry]:

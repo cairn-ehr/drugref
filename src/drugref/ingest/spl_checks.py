@@ -49,7 +49,12 @@ MEASURED_NOVEL_FLOOR = 27_194
 #: 304,682 to the shipped ingest's own output once the MED-RT PE axis, Electrolyte
 #: [EPC], Ophthalmic Solutions and 'non-' spans are dropped (predicted 5,309 fewer
 #: rows, measured 5,308). No headroom, as above: re-measure, never lower to pass.
-MEASURED_CLASS_FLOOR = 299_374
+#: RESTATED by #304 (2026-12-08) to 430,491, SPL run 22's output once
+#: `spl_class_vocab.CLASS_ALIASES` match ("NSAIDs", "ACE inhibitors", ...; the
+#: scratch harness predicted the same figure). The code just before it wrote
+#: 299,197, which the old floor refused: the 177 "non-" spans with a typeset dash
+#: that the PR #247 review dropped after run 19 set 299,374.
+MEASURED_CLASS_FLOOR = 430_491
 
 #: The summary fields that are measured only when a UNII_Names file was given
 #: (#213's adoption and R19/P1): all None or none None, as db/072's

@@ -13,7 +13,8 @@ import zipfile
 import psycopg
 import pytest
 
-from drugref.ingest import spl_lab_run
+from drugref.ingest import spl, spl_lab_run
+from tests import class_profile_world as w
 from tests.test_spl_run import (
     LABELS, WARFARIN, _dailymed_part, _fixture_uniis, _seed_registry)
 
@@ -21,12 +22,12 @@ WARNINGS = "Hyperkalemia may occur in patients receiving warfarin."
 ADVERSE = "6 ADVERSE REACTIONS Hematologic: thrombocytopenia."
 
 
-def _partition(path, extra=()):
+def _partition(path, extra=(), warnings=WARNINGS):
     records = [
         {"set_id": label["set_id"], "version": label["version"],
          "effective_time": label["effective_time"],
          "openfda": {"unii": label["uniis"], "product_type": [label["product_type"]]},
-         "warnings": [WARNINGS], "adverse_reactions": [ADVERSE]}
+         "warnings": [warnings], "adverse_reactions": [ADVERSE]}
         for label in LABELS]
     records += [
         {"set_id": "otc-1", "version": "1",
@@ -120,6 +121,36 @@ def test_the_whole_path(conn, corpus):
     assert conn.execute(
         "SELECT count(*) FROM drugref.open_question "
         "WHERE gap_kind = 'unconfirmed_label_lab_effect'").fetchone()[0] >= resolved
+
+
+@pytest.mark.usefixtures("_clean")
+@pytest.mark.usefixtures("_clean")
+def test_a_class_holding_the_subject_is_not_the_co_medication(conn, tmp_path):
+    """#304, end to end: the orchestrator reads `class_membership` and hands the
+    reader each wording's own classes. Every registry drug is made an NSAID here,
+    so "NSAIDs" is the labels' own class and the partner is warfarin."""
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip", warnings=(
+        "Hyperkalemia may occur in patients receiving NSAIDs and warfarin."))
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    _registry(conn)
+    run = conn.execute(
+        "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, "
+        "writer) VALUES (%s, 'x', 'x', %s) RETURNING ingest_run_id",
+        (spl.SOURCE, spl.WRITER)).fetchone()[0]
+    nsaid = w.klass(conn, run, "Nonsteroidal Anti-inflammatory Drug [EPC]")
+    conn.execute("INSERT INTO drugref.class_membership "
+                 "(moiety_uuid, class_uuid, relationship, ingest_run) "
+                 "SELECT moiety_uuid, %s, 'has_EPC', %s FROM drugref.substance_moiety",
+                 (nsaid, run))
+    conn.commit()
+    _ingest(conn, (openfda, [part]))
+    assert conn.execute(
+        "SELECT co_medication_moiety_uuid, co_medication_class_uuid "
+        "FROM drugref.spl_lab_effect_occurrence WHERE term_id = 'hyperkalemia'"
+    ).fetchall() == [(WARFARIN, None)]
 
 
 @pytest.mark.usefixtures("_clean")
@@ -227,6 +258,16 @@ def test_own_moieties_take_in_the_subjects_salt_name_siblings():
     assert spl_lab_run.with_salt_siblings(
         {"k1": frozenset({"m-dic"}), "k2": frozenset({"m-war"})}, display) == {
         "k1": frozenset({"m-dic", "m-dicna", "m-dicK"}), "k2": frozenset({"m-war"})}
+
+
+def test_own_classes_are_the_classes_holding_a_wordings_own_drugs():
+    """#304: a wording's own classes are every class one of its own drugs is a
+    member of, so "patients treated with NSAIDs" on an NSAID label names no
+    partner. A wording whose drugs belong to no class gets no entry."""
+    membership = {"m-ibu": {"c-nsaid", "c-cox"}, "m-dic": {"c-nsaid"}}
+    assert spl_lab_run.own_classes_by_wording(
+        {"k1": frozenset({"m-ibu", "m-dic"}), "k2": frozenset({"m-war"})},
+        membership) == {"k1": frozenset({"c-nsaid", "c-cox"})}
 
 
 def test_a_counter_ion_first_word_is_not_a_salt_stem():

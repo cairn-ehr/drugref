@@ -1717,6 +1717,21 @@ moves; 47 of 50 sampled are right. An unbounded heading (11,703) was rejected: m
 the label's own drug. Left on #304: vocabulary gaps (NSAIDs, ACE inhibitors, digitalis glycosides), long or verb-bearing headings,
 partners in the previous sentence. PROJECT-NOTES § "Lab effects: a co-medication in a heading".
 
+### Lab effects: class aliases (#304) ✅ DONE (2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`
+Labels name classes by abbreviation ("NSAIDs", "ACE inhibitors", "ARBs", "SSRIs", "MAOIs", "PPIs") or a spelling no
+stored name has ("angiotensin II receptor blockers", "digitalis glycosides"). A hand-kept table of 14 aliases now maps
+each to the phrase it spells out, and the alias reaches every class that phrase matches whole (owner's call: the wide
+table, shared by the SPL class pass and the lab reader; match form `alias`, `db/099`). It also fixes "serotonin
+norepinephrine reuptake inhibitors" being read as the NRI class. The SPL class pass, measured on a real run: class rows
+299,374 → 430,491 (the floor restated; the code before this round would have refused on the old one), statements
+13,875 → 14,908, worklist 4,565 → 4,966, mention precision 50/50. The lab reader first needed the label's own CLASS
+skipped as a co-medication, as its own drug already was ("patients on long-term NSAID treatment" on an NSAID label),
+except "other" after a combination cue. Harness: 3,219 readings gain a class, 6,544 change partner, 268 lose one; 49 of
+50 sampled right, the miss then fixed. Filed **#356**: ACE inhibitors, MAOIs and PPIs reach three classes each, so the
+lab reader skips them as ambiguous (owner decision). Left on #304: long or verb-bearing headings, partners in the
+previous sentence. PROJECT-NOTES § "Lab effects: class aliases"; docs-site record "A drug class is matched by its
+label abbreviation too".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

@@ -11,8 +11,9 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from drugref.ingest import spl_match
 from drugref.ingest.spl_match import (  # noqa: F401  (re-exported)
-    FORM_LABEL_ORDER, FORM_NUMBER, FORM_STORED, MATCH_FORMS, fold)
+    FORM_ALIAS, FORM_LABEL_ORDER, FORM_NUMBER, FORM_STORED, MATCH_FORMS, fold)
 
 #: MED-RT and drugref tag a class with its axis ('... Inhibitors [MoA]'). That
 #: tag never appears on a drug label, so it is stripped before matching.
@@ -130,3 +131,68 @@ def class_match_keys(class_name: str, source: str) -> tuple[tuple[str, str], ...
         if key and fold(key) not in seen:
             seen[fold(key)] = (key, form)
     return tuple(seen.values())
+
+
+#: #304: label spellings the stored names never produce, as (alias, the phrase it
+#: spells out). Both SINGULAR: `number_variants` adds the plural, as for a stored
+#: name. An alias reaches EVERY class its spelled-out phrase matches whole
+#: (`alias_entries`), so this table maps spellings to spellings and never chooses
+#: a class: "MAOIs" is as ambiguous as "monoamine oxidase inhibitors" (three
+#: classes). Counted in the 220,448 lab wordings of the 14 openFDA partitions
+#: (2026-12-08, case-sensitive for the abbreviations): NSAID(s) 15,396, SSRI(s)
+#: 11,984, MAOI(s) 10,155, ACE inhibitor(s) 8,699, SNRI(s) 8,470, ARB(s) 2,612,
+#: digitalis glycoside(s) 2,117, angiotensin II receptor blocker/antagonist 2,066,
+#: PPI(s) 1,727 (all proton pump inhibitor in a context sample), ACEI(s) 72.
+#: Left out: "TCA" (also the TCA cycle and trichloroacetic acid) and a bare
+#: "digitalis" (also the plant and "digitalis toxicity").
+CLASS_ALIASES: tuple[tuple[str, str], ...] = (
+    ("NSAID", "nonsteroidal anti-inflammatory drug"),
+    ("non-steroidal anti-inflammatory drug", "nonsteroidal anti-inflammatory drug"),
+    ("ACE inhibitor", "angiotensin converting enzyme inhibitor"),
+    ("ACEI", "angiotensin converting enzyme inhibitor"),
+    # MED-RT spells the class "Angiotensin 2"; labels write "II" or leave it out.
+    ("ARB", "angiotensin 2 receptor blocker"),
+    ("angiotensin II receptor blocker", "angiotensin 2 receptor blocker"),
+    ("angiotensin receptor blocker", "angiotensin 2 receptor blocker"),
+    ("angiotensin II receptor antagonist", "angiotensin 2 receptor antagonist"),
+    # Digitalis glycosides (digoxin, digitoxin) are the cardiac glycosides labels mean.
+    ("digitalis glycoside", "cardiac glycoside"),
+    ("SSRI", "selective serotonin reuptake inhibitor"),
+    ("SNRI", "serotonin and norepinephrine reuptake inhibitor"),
+    # Without "and", only the tail "norepinephrine reuptake inhibitors" matched: the
+    # NRI class, a wrong one. The alias is longer and starts earlier, so it wins.
+    ("serotonin norepinephrine reuptake inhibitor",
+     "serotonin and norepinephrine reuptake inhibitor"),
+    ("MAOI", "monoamine oxidase inhibitor"),
+    ("PPI", "proton pump inhibitor"),
+)
+
+
+def alias_entries(
+    entries: Iterable[spl_match.Entry],
+    aliases: Iterable[tuple[str, str]] = CLASS_ALIASES,
+) -> tuple[list[spl_match.Entry], tuple[str, ...]]:
+    """Class entries for each alias and its plural, and the aliases that reach none.
+
+    An alias gets one entry per class whose key matches its spelled-out phrase
+    WHOLE (one span from first to last character): a class matching only part of
+    it ("norepinephrine reuptake inhibitor" inside the SNRI phrase) is not what
+    the alias means. `entries` are the run's class entries, after the shadowed
+    keys are dropped. An alias reaching no class (a release renamed it, or the
+    source is not ingested) is returned by name so the run can warn.
+    """
+    vocab = spl_match.build_vocabulary(entries)
+    out: list[spl_match.Entry] = []
+    unmatched: list[str] = []
+    for alias, expansion in aliases:
+        whole = [m for m in spl_match.find_matches(expansion, vocab)
+                 if m.char_start == 0 and m.char_end == len(expansion)]
+        classes = spl_match.class_occurrences(whole)
+        if not classes:
+            unmatched.append(alias)
+            continue
+        out += [spl_match.Entry(kind=spl_match.KIND_CLASS, key=key,
+                                display=c.display, class_uuid=c.class_uuid,
+                                form=FORM_ALIAS)
+                for key in (alias, *number_variants(alias)) for c in classes]
+    return out, tuple(unmatched)
