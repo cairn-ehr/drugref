@@ -8611,7 +8611,7 @@ dropped, `\w*` for the active forms, no "-ing" form, and offsets in the text, no
 Code map: `ingest/spl_lab_read.py` (`_ACTIVE_POTENTIATE`, `_causal`, rule 7 in `read_role`),
 `tests/test_spl_lab_read_potentiation.py`.
 
-## Lab effects: a co-medication in a heading (#304 item 1, 2026-12-08) — no migration, no ingest run, suite 4317 → 4332
+## Lab effects: a co-medication in a heading (#304 item 1, 2026-12-08) — no migration, no ingest run, suite 4317 → 4340
 
 **When no cue names a co-medication, the sentence's heading does.** "Corticosteroids, ACTH: Intensified electrolyte
 depletion, particularly hypokalemia, may occur." has no co-administration cue, so the reader read no co-medication.
@@ -8625,7 +8625,8 @@ written.**
 
 **The co-medication code moved to `ingest/spl_lab_comed.py`** (`CO_MED_CUE`, `_CLASS_HEAD`, `co_medication`,
 `_first_named`, the heading bound): `spl_lab_read.py` reached 509 lines. A verbatim move apart from the split into
-`_first_named` and the heading fallback.
+`_first_named`, the heading fallback, and two renames (`_CO_MED_CUE` → `CO_MED_CUE`, `_co_medication` →
+`co_medication`, which takes the term's start `at`).
 
 **Measured with the vocabulary** (the first co-medication measurement since the tuning round): a scratch read of the
 14 openFDA partitions with the drug and class vocabularies built from `drugref_quote294` (registry, UNII official
@@ -8648,15 +8649,18 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
   (eplerenone; an analyte with no lab word beside it), and "Digoxin and Warfarin:" on an INR reading (the earliest
   name wins; the INR belongs to warfarin).
 - **The `--seed 304` sample:** rows 13 (venetoclax), 51 (corticosteroids) and 69 (aspirin) are now right, so its
-  co-medication score would be 93/100 instead of 90 (not re-scored). Row 48 (spironolactone's 13-word "Angiotensin II
-  antagonists, ..., and other drugs known to cause hyperkalemia:") stays null: the bound is the price of keeping the
+  co-medication score would be 93/100 instead of 90 (not re-scored). Row 48 (spironolactone's 17-word "Angiotensin II
+  antagonists, ..., and other drugs known to cause hyperkalemia:") stays null: it is past the word limit AND holds a
+  verb word ("cause"), so recovering it needs both parts of the bound changed; the bound is the price of keeping the
   adverse-reaction lead-ins out. The other six misses are not this pattern: vocabulary gaps (39 "digitalis
   glycosides", 76 "ACE inhibitors or ARBs" and the label's own "NSAID", 75 "NSAIDs"), 43 a cue-less "effects of
   warfarin and NSAIDs ... are synergistic" (its other wordings have a "Warfarin:" heading and are now read), 47 the
   anticoagulant named in the previous sentence, and 35 a clause-scope call.
 
 **Traps.**
-- **The heading is the text before the FIRST colon, and only when that colon precedes the term.** A term in the
+- **The heading is the text before the FIRST colon, and only when that colon precedes the term.** A colon between
+  digits (a ratio "1:1", a time "8:00") is skipped, and a heading with a bracket left open ("Warfarin (see 7.2:") is
+  none (PR #354 review; neither occurred in the measured sentences, so the figures above stand). A term in the
   heading itself ("... drugs known to cause hyperkalemia:") gets no heading co-medication.
 - **The bound's words are a measured list, not a grammar.** `_NOT_A_HEADING` holds the verb words of the rejected
   lead-ins and the lab-section words; a new lead-in form will need its word. Each part of the bound (the bracket and
@@ -9115,7 +9119,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4332 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4340 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -47,6 +47,8 @@ _HEADING_LEAD = _rx(r"^[\s\u2022\u00b7*-]*(?:\d+(?:\.\d+)*\s+)?")
 #: Stripped before counting: a bracket, mostly an example list ("(e.g., NSAIDs,
 #: Aspirin, Warfarin)"), whose names are still read.
 _BRACKET = _rx(r"\([^()]*\)|\[[^\[\]]*\]")
+#: A heading colon: any colon but one between digits (a ratio "1:1", a time "8:00").
+_HEADING_COLON = _rx(r"(?<!\d):|:(?!\d)")
 _NOT_A_HEADING = _rx(
     r"\b(?:may|can|are|is|were|was|be|been|have|has|had|includ\w*|report\w*"
     r"|occur\w*|observ\w*|following|identified|listed|associated|causes?|should"
@@ -58,9 +60,13 @@ _NOT_A_HEADING = _rx(
 def _is_heading(heading: str) -> bool:
     """True when the text before a sentence's first colon can name a partner:
     at most `_HEADING_MAX_WORDS` words outside a bracket, after any bullet or
-    section number, and none of `_NOT_A_HEADING`'s verb or lab words."""
+    section number, no bracket left open (the colon is inside it: "Warfarin (see
+    7.2: ..."), and none of `_NOT_A_HEADING`'s verb or lab words. The word list is
+    searched in the WHOLE heading, brackets included: "(including warfarin)"
+    rejects it, which loses a reading but never adds a wrong one."""
     bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
     return (len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS
+            and "(" not in bare and "[" not in bare
             and not _NOT_A_HEADING.search(heading))
 
 
@@ -72,10 +78,10 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
     first cue and the sentence end is searched, so the label's own drug named as
     the sentence's subject ("Lisinopril may cause ...") is never taken. If that
     finds none, the sentence's HEADING (#304 item 1): the text before its first
-    colon, when that colon comes before the term and `_is_heading` accepts it
-    ("Corticosteroids, ACTH: Intensified electrolyte depletion, particularly
-    hypokalemia, may occur."). The cue wins, so a heading only fills a reading
-    that had none.
+    colon (not one between digits), when that colon comes before the term and
+    `_is_heading` accepts it ("Corticosteroids, ACTH: Intensified electrolyte
+    depletion, particularly hypokalemia, may occur."). The cue wins, so a
+    heading only fills a reading that had none.
     """
     s0, s1 = scope
     cue = CO_MED_CUE.search(text, s0, s1)
@@ -84,10 +90,10 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
                              own_moieties, term_spans)
         if found != (None, None):
             return found
-    colon = text.find(":", s0, at)
-    if colon < 0 or not _is_heading(text[s0:colon]):
+    colon = _HEADING_COLON.search(text, s0, at)
+    if colon is None or not _is_heading(text[s0:colon.start()]):
         return None, None
-    return _first_named(text, s0, colon, occurrences, class_occurrences,
+    return _first_named(text, s0, colon.start(), occurrences, class_occurrences,
                         own_moieties, term_spans)
 
 

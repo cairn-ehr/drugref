@@ -401,7 +401,8 @@ def read_wording(
     `class_vocab` find co-medications; without them none is read. `own_moieties`
     are the subject drugs of the labels carrying this wording: never their own
     co-medication. The matcher runs at most once per wording, and only when a
-    term was found, because most wordings name none.
+    term was found and a co-medication can be read (a cue or a colon, and no
+    table), because most wordings name none.
     """
     terms = spl_lab_terms.find_terms(text)
     if not terms:
