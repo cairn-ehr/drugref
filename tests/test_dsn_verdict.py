@@ -13,11 +13,12 @@ fires -- one level up, in the fixture that decides whether any of the other chec
 at all. Hence a test per branch, DB-free, driving the pure predicate directly.
 """
 import os
+import signal
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from tests.conftest import dsn_verdict, session_dsn
+from tests.conftest import _exit_on_sigterm, dsn_verdict, session_dsn
 
 DSN = "host=localhost port=5532 dbname=drugref_test user=postgres"
 
@@ -106,3 +107,28 @@ def test_the_suite_runs_in_its_own_database_not_the_configured_one(conn, _dsn, _
     assert current != conninfo_to_dict(_dsn).get("dbname")
     assert current == conninfo_to_dict(_migrated)["dbname"]
     assert f"_pid{os.getpid()}_" in current
+
+
+def test_sigterm_ends_the_session_the_way_ctrl_c_does():
+    """A killed run must still drop its database. `kill` sends SIGTERM, which Python
+    does not turn into an exception, so pytest used to die on the spot and leave a
+    `drugref_test_pid...` database behind -- one per gate run the tech-debt loop's
+    driver timed out. `pytest.exit` is what makes pytest stop AND tear its session
+    fixtures down. 143 is the exit status a shell reports for a SIGTERM death
+    (128 + 15), so callers that test for it still see it."""
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(pytest.exit.Exception) as stopped:
+            _exit_on_sigterm(signal.SIGTERM, None)
+        assert stopped.value.returncode == 143
+        # One `kill` can arrive twice (the process group, and `uv run` forwarding
+        # it). A second one during teardown would abort the DROP DATABASE.
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, before)   # this test must not disarm the session
+
+
+def test_the_sigterm_handler_is_installed_while_the_session_database_exists(_migrated):
+    """The handler above does nothing unless it is installed. It lives exactly as long
+    as the database it protects: `_migrated` installs it and puts the old one back."""
+    assert signal.getsignal(signal.SIGTERM) is _exit_on_sigterm

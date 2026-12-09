@@ -27,8 +27,10 @@ JSON object:
 {"outcome": "<token>", "issue": <n|null>, "pr": <n|null>, "step": "<step>", "detail": "<text>"}
 ```
 
-(`issue` may be null for most tokens; it is MANDATORY for `merge-pending` —
-see that token below.)
+(`issue` is MANDATORY for `merged`, `skipped` and `merge-pending`, and may
+be null for the other tokens. The driver stops the run when a `merged` or
+`skipped` issue comes back a second time, and it scopes its adoption of a
+`merge-pending` cycle to that issue.)
 
 Outcome tokens: `merged` (cycle completed), `skipped` (relabeled without
 attempting), `dry` (no eligible issue), `failed` (cycle failed),
@@ -67,6 +69,8 @@ denied, do NOT improvise around it with different commands. Roll back
 nothing, write outcome `failed-permission` with the denied command in
 `detail`, and end your turn. The operator extends the allowlist and
 re-runs; the issue's labels must be left exactly as you found them.
+(A block by the loop guard hook, whose message starts `techdebt-loop
+guard:`, is NOT a permission denial. See the merge rule under Hard rules.)
 
 **Failed commands are not empty answers:** a non-zero exit from `gh` or
 `git` (network, rate limit, auth) tells you nothing about GitHub's state.
@@ -75,7 +79,8 @@ once. If it fails again, that is a cycle failure when you hold an issue;
 when you hold none yet, write outcome `failed` with the error in `detail`
 and end your turn. In particular, NEVER write `dry` on the strength of
 a failed command: only a `gh` call that exited 0 can show there is
-nothing to do.
+nothing to do. (The driver asks GitHub again after a `dry` and counts the
+cycle failed when the queue is not empty.)
 
 ## Smoke mode
 
@@ -167,7 +172,7 @@ multiple PRs or a design decision (a new decision record or a spec
 change), do NOT
 attempt it: relabel (`--add-label "loop:epic"` or `"loop:needs-human"`,
 `--remove-label "loop:in-progress"`), comment one paragraph explaining why,
-write outcome `skipped`, stop.
+write outcome `skipped` (issue number filled in), stop.
 
 ## Step 2 — worktree
 
@@ -246,10 +251,13 @@ is a cycle failure.
 - `docs-site/` touched: `uv run --group docs mkdocs build --strict -f docs-site/mkdocs.yml`
   (the `docs` workflow's own command). That workflow is NOT a required
   check, so auto-merge would land a broken docs build; this is its gate.
-- `scripts/techdebt-loop.sh`, its test file or either `techdebt-*` skill
-  touched: `bash scripts/tests/techdebt-loop-test.sh` and
-  `shellcheck scripts/techdebt-loop.sh scripts/tests/techdebt-loop-test.sh`.
-  CI runs neither, so this is their only gate.
+- `scripts/techdebt-loop.sh`, `scripts/techdebt-loop-guard.sh`, their test
+  file, `.claude/settings.json` or either `techdebt-*` skill touched:
+  `bash scripts/tests/techdebt-loop-test.sh` and
+  `shellcheck scripts/*.sh scripts/tests/*.sh`. CI runs only the test
+  suite (its `loop-driver` job, no shellcheck), and that job is NOT a
+  required check, so auto-merge would land a broken driver; this is their
+  gate.
 - Rust touched (`reviewer-domain/`, `reviewer-service/`,
   `reviewer-app/src-tauri/`): in EACH touched crate directory, CI's three
   steps: `cargo fmt --check`,
@@ -393,7 +401,8 @@ git fetch origin main
 
 Verify the issue auto-closed (`gh issue view <n> --json state`); if not,
 close it with a comment linking the PR. Remove `loop:in-progress`. Write
-outcome `merged` (step "cleanup", pr number filled in). End your turn.
+outcome `merged` (step "cleanup", issue and pr numbers filled in). End your
+turn.
 
 ## Cycle failure (any step irrecoverable)
 
@@ -427,7 +436,12 @@ outcome `merged` (step "cleanup", pr number filled in). End your turn.
 - Never `git push --force`, never rewrite main, never merge a red PR.
 - The ONLY merge command is `gh pr merge <pr> --auto --merge`. Never
   `--admin`, and never a merge without `--auto`: the operator's login can
-  bypass the ruleset, so either one merges before CI has finished.
+  bypass the ruleset, so either one merges before CI has finished. A hook
+  (`scripts/techdebt-loop-guard.sh`) blocks both, and any `git push` to
+  `main`, in a driver-spawned session. If it blocks a command you meant
+  to run, do not look for another way: that is a cycle failure. If it
+  only tripped over text inside a commit message, comment or PR body,
+  reword the text and run the command again.
 - Never background anything; never end a turn while ANY task is still
   running. Headless sessions die at turn end and background work never
   re-invokes them (cairn-ehr#320). Every wait is foreground, inside the turn; the

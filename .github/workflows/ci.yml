@@ -166,6 +166,24 @@ jobs:
       - name: Tests
         run: cargo test --locked
 
+  # Issue 364. The tech-debt loop's driver (scripts/techdebt-loop.sh) and its guard
+  # hook decide, unattended, what merges into main. Their test suite ran only on a
+  # developer's Mac, and only when someone remembered. The suite stubs claude, gh and
+  # git, so it needs no token and no network.
+  #
+  # shellcheck is NOT run here, on purpose. shellcheck 0.9 and 0.10 report SC2218 on
+  # the test file's early run_with_timeout calls, a false positive that 0.11 no longer
+  # raises, and Ubuntu 24.04 packages 0.9. Running it here would take either a
+  # suppression or a pinned newer shellcheck; until one is chosen it stays a local
+  # gate (the worker skill's Step 5 runs it).
+  loop-driver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Driver tests
+        run: bash scripts/tests/techdebt-loop-test.sh
+
   pytest:
     runs-on: ubuntu-latest
 

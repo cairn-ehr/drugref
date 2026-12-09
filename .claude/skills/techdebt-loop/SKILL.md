@@ -54,11 +54,18 @@ yourself (triage only, no launch).
   Fewer rows, or `no required checks reported` → the ruleset changed:
   tell the user and stop. Merging unattended without required checks
   would put red code on `main`. `gh ruleset check main` shows the same
-  rule directly, with its `strict_required_status_checks_policy`.
+  rule directly, with its `strict_required_status_checks_policy`. The
+  driver runs a coarser form of this probe itself and refuses to start
+  (exit 3) when it finds NO required check at all; counting the five is
+  still your job here.
 - **Two things this probe cannot show.** (1) The operator's login can
   bypass the ruleset: it has merged a PR here with `pytest` still
   pending. So the checks only gate a worker that merges with `--auto`
-  and never with `--admin` (the worker skill's hard rule). (2) The
+  and never with `--admin`. That is the worker skill's hard rule, and
+  `scripts/techdebt-loop-guard.sh` (a PreToolUse hook in
+  `.claude/settings.json`) blocks the other forms in a driver-spawned
+  session. The hook reads the command as text: it stops a mistake, it is
+  not a sandbox. (2) The
   ruleset also has a CodeQL `code_scanning` rule, which needs
   code-scanning results on every PR. It blocked every non-bypass merge
   until CodeQL default setup was enabled on 2026-12-09, and on that date
@@ -203,16 +210,18 @@ mkdir -p ~/.drugref-loop
 nohup scripts/techdebt-loop.sh <flags> >> ~/.drugref-loop/run.log 2>&1 &
 DRIVER_PID=$!
 disown
-sleep 3
+sleep 10
 kill -0 "$DRIVER_PID" 2>/dev/null || { tail -5 ~/.drugref-loop/run.log; }
 ```
 
-If the driver died within those 3 seconds, report the log tail as a failed
-launch instead of handing the user monitoring instructions. Otherwise tell
-the user:
+If the driver died within those 10 seconds (its own preflight asks GitHub
+for the required checks, which takes two or three), report the log tail as
+a failed launch instead of handing the user monitoring instructions.
+Otherwise tell the user:
 - how to watch: `tail -f ~/.drugref-loop/run.log` (driver log) and the
   per-iteration transcripts under `~/.drugref-loop/run-<timestamp>/`;
 - how to stop: `kill <pid>` (report the PID) — the driver exits promptly
+  (within about 40 s if it is retrying a failed GitHub query)
   and its EXIT trap releases the lock. The in-flight worker session keeps
   running to its own completion (the per-iteration timeout guard dies with
   the driver — deliberate, so a dead driver's watcher can never signal a
