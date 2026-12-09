@@ -19,4 +19,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DRUGREF_TEST_DSN="${DRUGREF_TEST_DSN:-host=localhost port=5532 dbname=drugref_test user=postgres}"
-exec uv run pytest -q -m "not livepage" "$@"
+# Say WHICH tree is under test: the script tests the checkout it lives in,
+# so a relative path run from the wrong directory would gate the wrong code.
+echo "gate: testing $(pwd) at $(git rev-parse --short HEAD)"
+# --locked, like CI's `uv sync --locked`: a stale uv.lock fails here instead
+# of being silently re-resolved into an environment CI will not have.
+exec uv run --locked pytest -q -m "not livepage" "$@"

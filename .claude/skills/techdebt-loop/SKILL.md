@@ -30,8 +30,9 @@ yourself (triage only, no launch).
 
   A recent hit **proves the setting was on at that timestamp**. (When this
   skill was ported, 2026-12-09, no drugref PR had ever used auto-merge, so
-  the first run has no hit to find: ask.) It cannot prove the setting is on *now* — someone may have flipped it
-  since — so treat a recent hit as "satisfied, say so and proceed", and
+  the first run has no hit to find: ask.) It cannot prove the setting is
+  on *now* — someone may have flipped it since — so treat a recent hit as
+  "satisfied, say so and proceed", and
   NO hit (or only stale ones) as "ask the user to confirm 'Allow
   auto-merge' is enabled in the repository settings, and stop until they
   do". Report which of the two you got rather than asking blind. The
@@ -48,9 +49,20 @@ yourself (triage only, no launch).
   gh pr checks "$(gh pr list --state merged --limit 1 --json number --jq '.[0].number')" --required
   ```
 
-  Five rows → proceed. Fewer rows, or `no required checks reported` →
-  the ruleset changed: tell the user and stop. Merging unattended without
-  required checks would put red code on `main`.
+  Five rows → proceed (the command exits non-zero when one of them is
+  still pending or failed; count the rows, do not read the exit code).
+  Fewer rows, or `no required checks reported` → the ruleset changed:
+  tell the user and stop. Merging unattended without required checks
+  would put red code on `main`. `gh ruleset check main` shows the same
+  rule directly, with its `strict_required_status_checks_policy`.
+- **Two things this probe cannot show.** (1) The operator's login can
+  bypass the ruleset: it has merged a PR here with `pytest` still
+  pending. So the checks only gate a worker that merges with `--auto`
+  and never with `--admin` (the worker skill's hard rule). (2) The
+  ruleset also carries a `code_quality` and a CodeQL `code_scanning`
+  rule, and as of 2026-12-09 no drugref PR had merged by auto-merge, so
+  whether those two let it fire is untested. On a first run, say both
+  to the user and recommend `--max-issues 1`, watched.
 - `scripts/techdebt-loop.sh --setup-labels` (idempotent).
 - **Inspect the head of the queue before launching unpinned.** The worker
   takes the LOWEST-numbered open `loop:ready` issue, and §2 triage never
@@ -58,7 +70,7 @@ yourself (triage only, no launch).
   ready label sits at the front of the queue indefinitely:
 
   ```bash
-  gh issue list --state open --label "loop:ready" --limit 60 \
+  gh issue list --state open --label "loop:ready" --limit 500 \
     --json number,title --jq 'sort_by(.number) | .[] | "#\(.number)  \(.title[0:78])"'
   ```
 
@@ -79,6 +91,14 @@ yourself (triage only, no launch).
 
 Collect issues to classify: every OPEN issue with NO `loop:*` label, plus
 every `loop:blocked` issue (re-check whether its blocker has cleared).
+Always pass `--limit`: `gh issue list` returns 30 by default and nothing
+says the list was cut.
+
+```bash
+gh issue list --state open --limit 500 --json number,labels \
+  --jq '.[] | select(any(.labels[].name; startswith("loop:")) | not) | .number'
+gh issue list --state open --label "loop:blocked" --limit 500 --json number --jq '.[].number'
+```
 
 Classify in parallel: dispatch Explore subagents in batches of ~8 issues.
 Each subagent's prompt MUST state: "Read-only triage: do not run any
@@ -101,7 +121,7 @@ one-sentence justification:
 - **needs-human** — requires a design decision, a spec change (the specs
   under `docs/superpowers/specs/` are immutable per slice), an owner
   clinical ruling, or a licensing judgment (a new dependency or data
-  source: CLAUDE.md rule 6 makes licensing a blocker); also anything
+  source: CLAUDE.md coding rule 6 makes licensing a blocker); also anything
   explicitly labeled a design session.
 - **epic** — legitimate work but multiple PRs / a feature slice.
 

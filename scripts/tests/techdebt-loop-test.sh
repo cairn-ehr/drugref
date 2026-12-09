@@ -268,6 +268,9 @@ t_teardown
 # Any new test of the REAL run_with_timeout must go ABOVE this line, or it
 # will silently pass against the stub instead of the function under test.
 run_with_timeout() {
+  # The seconds are recorded (when a test asks) so the budget spawn_worker
+  # passes is observed, not just discarded.
+  if [ -n "${TIMEOUT_SECS_LOG:-}" ]; then echo "$1" >> "$TIMEOUT_SECS_LOG"; fi
   shift
   "$@" &
   local child_pid=$!
@@ -281,6 +284,7 @@ run_with_timeout() {
 #   merge-pending-noissue -> same, but with "issue": null (protocol violation)
 #   rate-limit:EPOCH -> prints the CLI limit error, writes nothing
 #   crash            -> writes nothing, exits 1
+#   timeout          -> writes nothing, exits 124 (run_with_timeout's timeout code)
 # Also stubs: `sleep` (records requested seconds instead of sleeping),
 # `osascript` (no-op), `gh` (records argv, exits 0).
 make_stub_env() {
@@ -308,6 +312,9 @@ case "$line" in
   crash)
     echo "unexpected death"
     exit 1 ;;
+  timeout)
+    # What run_with_timeout returns when its watcher killed the worker.
+    exit 124 ;;
   merge-pending-noissue)
     # Schema-compliant but protocol-violating: outcome JSON permits
     # "issue": null, and the driver must fail CLOSED on it (an unscoped
@@ -440,6 +447,66 @@ t_assert_eq "single-shot merged exits 0" "0" "$MAIN_RC"
 t_assert_ok "--issue 11 passes force=11 to the worker" grep -q "force=11" "$CLAUDE_CALLS"
 t_teardown
 
+# An outcome token the driver does not know is a failed attempt, and the
+# single-shot exit code must say so: `--issue N` exiting 0 reads as "fixed".
+t_setup; make_stub_env no-such-token
+run_main --issue 11
+t_assert_eq "single-shot off-vocabulary outcome exits 1" "1" "$MAIN_RC"
+t_assert_ok "off-vocabulary outcome counted failed" grep -q "failed: 1" "$T_TMP/main-out"
+t_teardown
+
+# A smoke worker has exactly one honest success token. One that reports
+# `merged`, `skipped` or `dry` did something other than the plumbing check.
+for SMOKE_TOKEN in merged skipped dry; do
+  t_setup; make_stub_env "$SMOKE_TOKEN"
+  run_main --smoke
+  t_assert_eq "--smoke exits 1 when the worker reports $SMOKE_TOKEN" "1" "$MAIN_RC"
+  t_teardown
+done
+
+# ---- a timed-out worker is NAMED in the log ----
+# Without this line a 4-hour hang and an instant crash look identical
+# ("outcome=crashed"), and the operator cannot tell which budget to raise.
+t_setup; make_stub_env timeout dry
+run_main
+t_assert_ok "a timed-out worker is logged as timed out" \
+  grep -q "timed out" "$T_TMP/main-out"
+t_teardown
+
+t_setup; make_stub_env crash dry
+run_main
+t_assert_fail "an ordinary crash is not logged as a timeout" \
+  grep -q "timed out" "$T_TMP/main-out"
+t_teardown
+
+# ---- the two time budgets fit THIS repo's CI ----
+# drugref's CI takes up to 75 min (the pytest job). cairn-ehr's values (3 h,
+# 1800 s) pass every other test here, so a re-sync from that repo would
+# silently count every slow-but-green run as a failure. Pin the requirement.
+t_assert_eq "default worker timeout is 4 h" "4" "$TIMEOUT_HOURS"
+t_assert_ok "adopted CI watch covers a 75-minute CI run" \
+  [ "$ADOPT_WAIT_SECS" -ge 4500 ]
+t_setup; make_stub_env merged dry
+export TIMEOUT_SECS_LOG="$T_TMP/timeout-secs"
+run_main --timeout 5
+t_assert_eq "--timeout 5 gives the worker 18000 s" "18000" "$(head -1 "$TIMEOUT_SECS_LOG")"
+unset TIMEOUT_SECS_LOG
+t_teardown
+
+# ---- numeric flags are validated ----
+# `[ three -gt 0 ]` is an ERROR in bash, not false: the --max-issues cap
+# silently vanished and the run went unbounded. A value that is not a whole
+# number must stop the driver (exit 3) before any worker is spawned.
+for BAD_FLAGS in "--max-issues three" "--max-issues --bypass" "--timeout 4h" \
+                 "--max-wait soon" "--issue abc"; do
+  t_setup; make_stub_env merged dry
+  # shellcheck disable=SC2086 # BAD_FLAGS is deliberately word-split into argv
+  run_main $BAD_FLAGS
+  t_assert_eq "[$BAD_FLAGS] is refused (exit 3)" "3" "$MAIN_RC"
+  t_assert_ok "[$BAD_FLAGS] spawned no worker" grep -q "^0$" "$COUNTER"
+  t_teardown
+done
+
 # ---- driver-contract fidelity (review finding 2): assert on the fake
 # claude's recorded argv/env, not just on the outcome it produces, so a
 # wrong flag name or wrong env var would fail these tests. ----
@@ -483,11 +550,11 @@ t_assert_eq "parse_args sets MAX_ISSUES" "3" "$MAX_ISSUES"
 # Reset config globals to their script defaults: this call runs in the
 # top-level test shell (not inside a run_main subshell), so leaving these
 # mutated would leak into later scenarios that rely on the defaults.
-TIMEOUT_HOURS=3; MAX_WAIT_HOURS=6; MAX_ISSUES=0
+TIMEOUT_HOURS=4; MAX_WAIT_HOURS=6; MAX_ISSUES=0
 t_teardown
 
 # ---- main --setup-labels dispatch (review finding 3b): exits 0, creates
-# all 7 labels via the stubbed gh, and never takes the run lock. ----
+# all 8 labels via the stubbed gh, and never takes the run lock. ----
 t_setup
 STUB="$T_TMP/bin"
 mkdir -p "$STUB"
@@ -512,6 +579,27 @@ t_assert_eq "main --setup-labels creates exactly 8 labels" "8" \
   "$(grep -c "label create" "$GH_CALLS")"
 t_assert_fail "main --setup-labels never takes the run lock" \
   [ -d "$SETUP_LOOP_HOME/lock" ]
+t_teardown
+
+# A label that could not be created must fail the preflight: a worker's
+# `gh issue edit --add-label` on a missing label fails mid-cycle, after it
+# has already claimed the issue.
+t_setup
+STUB="$T_TMP/bin"
+mkdir -p "$STUB"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in *"loop:needs-human"*) exit 1 ;; esac
+exit 0
+EOF
+cat > "$STUB/claude" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod +x "$STUB/gh" "$STUB/claude"
+( PATH="$STUB:$PATH" LOOP_HOME="$T_TMP/loophome-setup" main --setup-labels ) \
+  > "$T_TMP/setup-labels-out" 2>&1
+t_assert_eq "main --setup-labels exits 3 when a label create fails" "3" "$?"
 t_teardown
 
 # ---- TERM/INT must actually terminate the loop (review finding, task 7) ----
@@ -611,6 +699,7 @@ case "$*" in
   *"issue list"*"--state closed"*) echo "424242" ;;
   *"pr list"*"--state merged"*)
     printf '[{"headRefName":"loop/424242-fix-slug","mergedAt":"2999-01-01T00:00:00Z"}]' ;;
+  *"issue view 424242"*) echo "CLOSED" ;;
   *) exit 0 ;;
 esac
 EOF
@@ -668,6 +757,88 @@ t_assert_ok "the keyword-less issue is closed by the post-mortem" \
   grep -q "issue close 424242" "$GH_CALLS"
 t_assert_ok "claim label removed from the adopted issue" \
   grep -q "issue edit 424242 --remove-label loop:in-progress" "$GH_CALLS"
+# The close comment is posted on a drugref issue. A `owner/repo#N` reference
+# in it is a live cross-link: every adopted crash would add a "mentioned
+# this" event to an unrelated issue in the cairn-ehr repo.
+t_assert_fail "the close comment cross-references no other repo's issue" \
+  grep -q "cairn-ehr/cairn-ehr#" "$GH_CALLS"
+t_teardown
+
+# (A3) LANDED, but the issue could NOT be confirmed closed: either its state
+# could not be read (gh failed) or the close itself failed. Stripping the
+# claim label then would leave an OPEN issue with no loop:* label and its fix
+# already in main: triage would relabel it and a worker would redo it. The
+# label must stay, so the next worker's Step-0 recovery finishes the job.
+for A3_CASE in view-fails close-fails; do
+  t_setup; make_stub_env crash dry
+  GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+  export A3_CASE
+  cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+case "$*" in
+  *"issue list"*"--state closed"*) : ;;
+  *"issue list"*"--state open"*) echo "424242" ;;
+  *"pr list"*"--state merged"*)
+    printf '[{"headRefName":"loop/424242-fix-slug","mergedAt":"2999-01-01T00:00:00Z"}]' ;;
+  *"issue view 424242"*)
+    if [ "${A3_CASE:?}" = "view-fails" ]; then exit 1; fi
+    echo "OPEN" ;;
+  *"issue close 424242"*) exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+  chmod +x "$STUB/gh"
+  run_main
+  t_assert_ok "[$A3_CASE] the landed merge still counts as merged" \
+    grep -q "merged: 1" "$T_TMP/main-out"
+  t_assert_fail "[$A3_CASE] claim label kept on an issue not confirmed closed" \
+    grep -q "issue edit 424242 --remove-label loop:in-progress" "$GH_CALLS"
+  t_assert_ok "[$A3_CASE] the operator is told the label was left" \
+    grep -q "leaving loop:in-progress on #424242" "$T_TMP/main-out"
+  t_teardown
+done
+
+# (A3b) The mirror case: the issue came off the CLOSED list, and only the
+# state re-read failed. It IS closed, so the label must still come off. A
+# closed issue that keeps loop:in-progress is never revisited (worker Step 0
+# lists open issues only).
+t_setup; make_stub_env crash dry
+GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+case "$*" in
+  *"issue list"*"--state closed"*) echo "424242" ;;
+  *"pr list"*"--state merged"*)
+    printf '[{"headRefName":"loop/424242-fix-slug","mergedAt":"2999-01-01T00:00:00Z"}]' ;;
+  *"issue view 424242"*) exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+run_main
+t_assert_ok "a listed-closed issue loses its claim label even if the re-read fails" \
+  grep -q "issue edit 424242 --remove-label loop:in-progress" "$GH_CALLS"
+t_assert_fail "a listed-closed issue is not closed a second time" \
+  grep -q "issue close 424242" "$GH_CALLS"
+t_teardown
+
+# (A4) The post-mortem could not ASK GitHub. An empty answer from a failed
+# `gh` is not "no merge landed", and the log must say which one it was, or a
+# network blip reads as a real failure (two of those halt the whole run).
+t_setup; make_stub_env crash dry
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"pr list"*"--state merged"*) exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+run_main
+t_assert_ok "a failed merged-PR query is logged, not read as 'no merge'" \
+  grep -q "post-mortem could not query GitHub" "$T_TMP/main-out"
 t_teardown
 
 # (B) PENDING: the dead worker armed auto-merge and died waiting for CI.
@@ -728,6 +899,36 @@ t_assert_ok "unlanded crash counted failed" grep -q "failed: 1" "$T_TMP/main-out
 # Pins the watch budget: exactly ADOPT_WAIT_SECS / ADOPT_POLL_SECS polls.
 t_assert_eq "watch gave up after exactly the adopt budget (ADOPT_WAIT_SECS/ADOPT_POLL_SECS polls)" "$((ADOPT_WAIT_SECS / ADOPT_POLL_SECS))" \
   "$(grep -c '^60$' "$SLEEP_CALLS")"
+t_teardown
+
+# (C2) PENDING, then the PR is CLOSED without merging: a failure, at once,
+# and NONE of the adopted-merge cleanup may run. Counting it merged would
+# close the issue with "the fix merged" and delete the branch holding the
+# only copy of the work.
+t_setup; make_stub_env crash dry
+GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+case "$*" in
+  *"issue list"*"--state closed"*) : ;;
+  *"issue list"*"--state open"*) echo "424242" ;;
+  *"pr list"*"--state open"*)
+    printf '[{"number":9999,"headRefName":"loop/424242-fix-slug","autoMergeRequest":{"enabledAt":"2026-01-01T00:00:00Z"}}]' ;;
+  *"pr view 9999"*) echo "CLOSED" ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+run_main
+t_assert_ok "closed-unmerged PR counted failed" grep -q "failed: 1" "$T_TMP/main-out"
+t_assert_ok "closed-unmerged PR adds no merge" grep -q "merged: 0" "$T_TMP/main-out"
+t_assert_eq "the watch stopped at the first CLOSED answer" "1" \
+  "$(grep -c '^60$' "$SLEEP_CALLS")"
+t_assert_fail "closed-unmerged PR: the issue is not closed" \
+  grep -q "issue close" "$GH_CALLS"
+t_assert_fail "closed-unmerged PR: no branch is deleted" \
+  grep -q "push origin --delete" "$GIT_CALLS"
 t_teardown
 
 # (D) An adopted crash RESETS the consecutive-failure breaker: an honest
@@ -813,7 +1014,7 @@ t_assert_ok "second crash counted failed, not merged again" \
 t_teardown
 
 # (H) A watch that gave up is not re-armed: the abandoned issue goes on the
-# same once-only list, so a second crash fails FAST (no second 30-minute
+# same once-only list, so a second crash fails FAST (no second adopted
 # watch) and the two-failure breaker still fires.
 t_setup; make_stub_env crash crash dry
 cat > "$STUB/gh" <<'EOF'
@@ -1050,10 +1251,18 @@ t_assert_eq "every loop:* label the skills name is created by the driver" "" \
 # The gate is only real if the WORKER refuses to claim such an issue — triage
 # is an LLM judgment call, the claim step is mechanical. Pin both skills'
 # prose so the rule cannot be dropped by a later edit without a red test.
+# Each pin greps the gate's OWN sentence. The bare label also appears in the
+# "label every issue you file" rules, so a pin on the label alone stayed
+# green with the whole gate paragraph deleted.
+# shellcheck disable=SC2016 # literal backticks: the skill's own markdown
 t_assert_ok "worker skill refuses to claim a loop:agent-filed issue" \
-  grep -q "loop:agent-filed" "$SKILLS_DIR/techdebt-next/SKILL.md"
+  grep -q 'must NOT contain `loop:agent-filed`' "$SKILLS_DIR/techdebt-next/SKILL.md"
 t_assert_ok "triage skill withholds eligibility from loop:agent-filed" \
-  grep -q "loop:agent-filed" "$SKILLS_DIR/techdebt-loop/SKILL.md"
+  grep -q "NEVER receives an eligibility label" "$SKILLS_DIR/techdebt-loop/SKILL.md"
+# Auto-merge with no required checks merges BEFORE CI runs. The preflight
+# that checks for them is prose in the entry skill, so pin that it is there.
+t_assert_ok "entry skill probes for required checks before launching" \
+  grep -q -- '--required' "$SKILLS_DIR/techdebt-loop/SKILL.md"
 t_teardown
 
 t_summary

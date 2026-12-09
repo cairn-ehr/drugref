@@ -305,27 +305,49 @@ pending_automerge_pr() {
   return 1
 }
 
-# finish_adopted_cycle N — the Step-9 bookkeeping the dead worker never ran:
-# drop the stale claim label, remove its worktree and branches. All
-# best-effort — the merge has already landed; nothing here can un-land it.
+# finish_adopted_cycle N LISTED_AS — the Step-9 bookkeeping the dead worker
+# never ran: drop the stale claim label, remove its worktree and branches.
+# All best-effort — the merge has already landed; nothing here can un-land it.
+# LISTED_AS (closed|open) is the issue list the caller found N on; it is the
+# fallback when the state re-read below fails.
 # (The worker skill's worktree path is ~/.drugref-loop/wt; LOOP_HOME defaults
 # to the same place and the tests point it at scratch.)
 finish_adopted_cycle() {
-  local n="$1" b state
+  local n="$1" listed_as="${2:-}" b state
   # A PR without a closing keyword merges without closing its issue; the
   # worker's own Step 9 verifies-and-closes, so the post-mortem must too.
   # Stripping the claim label from a still-open issue would leave it with
   # NO loop:* label at all — invisible to triage, untouchable by every
   # future worker — with its fix already sitting in main.
+  # So the label comes off only once the issue is known to be closed. An
+  # open issue whose close fails keeps the claim, and the next worker's
+  # Step-0 recovery finds the merged PR and finishes the job. The opposite
+  # mistake is as bad: a CLOSED issue that keeps the label is never
+  # revisited (Step 0 lists open issues only), hence the LISTED_AS fallback.
+  # (No `owner/repo#N` in the comment: it is posted on a drugref issue, and
+  # GitHub would cross-link every adopted crash onto that other repo's issue.)
   state="$(gh issue view "$n" --json state --jq .state 2>/dev/null)"
-  if [ "$state" = "OPEN" ]; then
-    gh issue close "$n" \
-      --comment "techdebt-loop: closing — the fix merged (cycle adopted from a crashed worker by the driver post-mortem, cairn-ehr/cairn-ehr#320)." \
-      >/dev/null 2>&1 \
-      || log "warning: could not close adopted issue #$n — close it manually"
+  if [ -z "$state" ]; then
+    case "$listed_as" in
+      closed) state="CLOSED" ;;
+      open)   state="OPEN" ;;
+    esac
   fi
-  gh issue edit "$n" --remove-label "loop:in-progress" >/dev/null 2>&1 \
-    || log "warning: could not remove loop:in-progress from #$n — remove it manually"
+  if [ "$state" = "OPEN" ]; then
+    if gh issue close "$n" \
+         --comment "techdebt-loop: closing — the fix merged (cycle adopted from a crashed worker by the driver post-mortem)." \
+         >/dev/null 2>&1; then
+      state="CLOSED"
+    else
+      log "warning: could not close adopted issue #$n — close it manually"
+    fi
+  fi
+  if [ "$state" = "CLOSED" ]; then
+    gh issue edit "$n" --remove-label "loop:in-progress" >/dev/null 2>&1 \
+      || log "warning: could not remove loop:in-progress from #$n — remove it manually"
+  else
+    log "warning: issue #$n is not closed (state: ${state:-unreadable}) — leaving loop:in-progress on #$n for the next worker's crash recovery"
+  fi
   git worktree remove "$LOOP_HOME/wt/issue-$n" --force >/dev/null 2>&1 || true
   # The dead session chose the branch slug — discover it, never guess.
   for b in $(git branch --list "loop/$n-*" --format='%(refname:short)' 2>/dev/null); do
@@ -356,19 +378,24 @@ finish_adopted_cycle() {
 # driver's TERM/INT traps for the whole adopted watch (the same deferral
 # interruptible_sleep exists to avoid) and swallow these log lines besides.
 adopt_crashed_merge() {
-  local start="$1" scope="${2:-}" issue_state n pending pr waited=0 state merged_prs
+  local start="$1" scope="${2:-}" issue_state n pending pr waited=0 state="" merged_prs issues
   ADOPTED_ISSUE=""
   # One merged-PR fetch serves every candidate below — see merged_loop_pr_after.
+  # A FAILED gh is not "nothing merged": say so, or a network blip reads in
+  # the log as a real failure (and two of those halt the run).
   merged_prs="$(gh pr list --state merged --limit 50 \
-                  --json headRefName,mergedAt 2>/dev/null)"
+                  --json headRefName,mergedAt 2>/dev/null)" \
+    || log "post-mortem could not query GitHub (gh pr list failed) — a landed merge may go unseen"
   for issue_state in closed open; do
-    for n in $(gh issue list --state "$issue_state" --label "loop:in-progress" \
-                 --json number --jq '.[].number' 2>/dev/null); do
+    issues="$(gh issue list --state "$issue_state" --label "loop:in-progress" \
+                --json number --jq '.[].number' 2>/dev/null)" \
+      || log "post-mortem could not query GitHub (gh issue list --state $issue_state failed)"
+    for n in $issues; do
       adoption_candidate "$n" "$scope" || continue
       if merged_loop_pr_after "$n" "$start" "$merged_prs"; then
         ADOPTED_ISSUE="$n"
         ADOPT_SEEN="${ADOPT_SEEN:-} $n"
-        finish_adopted_cycle "$n"
+        finish_adopted_cycle "$n" "$issue_state"
         return 0
       fi
     done
@@ -385,7 +412,7 @@ adopt_crashed_merge() {
       MERGED)
         ADOPTED_ISSUE="$n"
         ADOPT_SEEN="${ADOPT_SEEN:-} $n"
-        finish_adopted_cycle "$n"
+        finish_adopted_cycle "$n" open   # pending_automerge_pr lists open issues
         return 0 ;;
       CLOSED)
         log "post-mortem: PR #$pr closed without merging — the cycle really failed"
@@ -393,7 +420,7 @@ adopt_crashed_merge() {
         return 1 ;;
     esac
   done
-  log "post-mortem: PR #$pr still unmerged after ${ADOPT_WAIT_SECS}s — counting the cycle failed"
+  log "post-mortem: PR #$pr not seen merged after ${ADOPT_WAIT_SECS}s (last state read: ${state:-none — gh failed}) — counting the cycle failed"
   ADOPT_SEEN="${ADOPT_SEEN:-} $n"
   return 1
 }
@@ -461,21 +488,25 @@ release_lock() {
 # ---- label taxonomy ----
 # Idempotent: --force updates color/description on an existing label instead
 # of failing, so every run may call this safely.
+# Returns non-zero if ANY label could not be created (all eight are still
+# attempted): a worker's `gh issue edit --add-label` on a missing label fails
+# mid-cycle, after it has claimed the issue.
 setup_labels() {
+  local rc=0
   gh label create "loop:ready"       --force --color "0E8A16" \
-    --description "techdebt-loop: bounded, autonomously fixable, deps met"
+    --description "techdebt-loop: bounded, autonomously fixable, deps met" || rc=1
   gh label create "loop:blocked"     --force --color "D93F0B" \
-    --description "techdebt-loop: blocked; comment records what unblocks it"
+    --description "techdebt-loop: blocked; comment records what unblocks it" || rc=1
   gh label create "loop:needs-human" --force --color "5319E7" \
-    --description "techdebt-loop: needs human judgment"
+    --description "techdebt-loop: needs human judgment" || rc=1
   gh label create "loop:epic"        --force --color "1D76DB" \
-    --description "techdebt-loop: multi-PR slice (only with --include-epics)"
+    --description "techdebt-loop: multi-PR slice (only with --include-epics)" || rc=1
   gh label create "loop:in-progress" --force --color "FBCA04" \
-    --description "techdebt-loop: a worker session owns this issue"
+    --description "techdebt-loop: a worker session owns this issue" || rc=1
   gh label create "loop:retry"       --force --color "F9D0C4" \
-    --description "techdebt-loop: first cycle failed; one retry allowed"
+    --description "techdebt-loop: first cycle failed; one retry allowed" || rc=1
   gh label create "loop:failed"      --force --color "B60205" \
-    --description "techdebt-loop: parked after second failure; human triage"
+    --description "techdebt-loop: parked after second failure; human triage" || rc=1
   # Provenance, not classification — it coexists with any of the labels above.
   # The author gate in both skills admits issues authored by the operator, but
   # a worker session runs under the operator's OWN gh credentials, so issues a
@@ -484,7 +515,8 @@ setup_labels() {
   # green CI as the only gate. Cleared by a deliberate operator act (removing
   # the label), which GitHub records in the issue's timeline.
   gh label create "loop:agent-filed" --force --color "C5DEF5" \
-    --description "techdebt-loop: filed by a worker, not the operator; needs sign-off"
+    --description "techdebt-loop: filed by a worker, not the operator; needs sign-off" || rc=1
+  return "$rc"
 }
 
 # ---- argument parsing ----
@@ -503,6 +535,19 @@ parse_args() {
       *) die "unknown flag: $1" ;;
     esac
   done
+  # `[ three -gt 0 ]` is an error in bash, not false, so a non-numeric value
+  # used to switch its limit OFF without a word. Refuse it here instead.
+  require_whole_number --max-issues "$MAX_ISSUES"
+  require_whole_number --max-wait "$MAX_WAIT_HOURS"
+  require_whole_number --timeout "$TIMEOUT_HOURS"
+  if [ -n "$FORCE_ISSUE" ]; then require_whole_number --issue "$FORCE_ISSUE"; fi
+}
+
+# require_whole_number FLAG VALUE — die unless VALUE is digits only.
+require_whole_number() {
+  case "$2" in
+    ''|*[!0-9]*) die "$1 needs a whole number, got: '$2'" ;;
+  esac
 }
 
 # spawn_worker ITER — run one fresh worker session. The env vars are the
@@ -551,7 +596,7 @@ main() {
   cd "$(cd "$(dirname "$0")/.." && pwd)" || die "cannot cd to repo root"
   mkdir -p "$LOOP_HOME"
   if [ "$SETUP_LABELS_ONLY" = "1" ]; then
-    setup_labels
+    setup_labels || die "could not create every loop:* label (see the gh errors above)"
     exit 0
   fi
   acquire_lock || die "another techdebt-loop is already running"
@@ -582,9 +627,25 @@ main() {
     ITER=$((ITER + 1))
     ITER_START="$(date +%s)"   # the crash post-mortem's freshness floor
     log "iteration $ITER: spawning worker"
-    spawn_worker "$ITER" || true   # exit code is informational; outcome rules
+    # The exit code is informational (the outcome file rules), except that a
+    # timeout is worth NAMING: otherwise a 4-hour hang and an instant crash
+    # both read "outcome=crashed" and the operator cannot tell them apart.
+    local worker_rc=0
+    spawn_worker "$ITER" || worker_rc=$?
+    if [ "$worker_rc" = "124" ]; then
+      log "iteration $ITER: worker timed out after ${TIMEOUT_HOURS}h and was killed"
+    fi
     OUTCOME="$(classify_result "$OUTCOME_FILE" "$TRANSCRIPT")"
     log "iteration $ITER: outcome=$OUTCOME"
+    # A smoke worker has exactly ONE honest success token. If it reports a
+    # real cycle instead, the plumbing check did not do what it claims.
+    if [ "$SMOKE" = "1" ]; then
+      case "$OUTCOME" in
+        merged|skipped|dry)
+          log "smoke worker reported '$OUTCOME' instead of smoke-ok — counting the smoke test failed"
+          OUTCOME="failed" ;;
+      esac
+    fi
     case "$OUTCOME" in
       merged)
         N_MERGED=$((N_MERGED + 1)); CONSEC_FAIL=0 ;;
@@ -675,6 +736,9 @@ main() {
           fail_cycle
         fi ;;
       failed|*)
+        # An off-vocabulary token (a typo, a new token this driver predates)
+        # is a failure, and the single-shot exit code below keys off this.
+        OUTCOME="failed"
         fail_cycle ;;
     esac
     if [ -n "$FORCE_ISSUE" ] || [ "$SMOKE" = "1" ]; then
