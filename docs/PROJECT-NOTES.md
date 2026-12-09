@@ -9951,6 +9951,30 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
   `fda-cyp` + `drugcentral`, no SPL), migrated to `db/065`, `curated_property_ruling` empty. **Its builds and figures are in the
   [results record](superpowers/specs/2026-11-07-drugref-class-profiles-results.md)**; re-measure #203 there (#202's figures: its §6 `db/065` addendum).
 
+## The tech-debt loop (ported from cairn-ehr, 2026-12-09)
+
+`/techdebt-loop` triages every open issue into `loop:*` labels, then launches `scripts/techdebt-loop.sh` detached. The
+driver spawns one fresh headless `claude -p "/techdebt-next"` session per `loop:ready` issue. Each worker plans, does
+TDD, runs the local gate, reviews twice, opens a PR, arms auto-merge and waits for it to land. State lives in GitHub
+labels and PRs, so re-running after any interruption is safe. Logs and worktrees live in `~/.drugref-loop/`. Driver
+tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any driver edit). Design rationale: the
+cairn-ehr repo's `docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.md`.
+
+- **Three things must be true before the first run.** (1) "Allow auto-merge" is on in the repo settings. (2) The
+  `protect_main` ruleset still requires all five CI jobs. Without required checks, `--auto` merges at once, before CI
+  runs. Rulesets do not show in the branch-protection API (`repos/…/branches/main/protection` returns 404); probe
+  with `gh pr checks <merged-pr> --required`. (3) A project `.claude/settings.json` allowlist exists. A headless
+  worker cannot answer a permission prompt, so any command outside the allowlist ends the run as
+  `failed-permission`.
+- **The local gate is `scripts/run-db-gated-tests.sh`, never a bare `uv run pytest`.** Without `DRUGREF_TEST_DSN`
+  most of the suite skips and pytest exits 0. A worker cannot write `VAR=… cmd`, because permission rules match
+  command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must follow it.
+- **Budgets are sized for this repo's 50-75 min CI**: a 4 h per-worker timeout, a ~100 min CI watch in the worker,
+  and a 90 min adopted watch in the driver (`ADOPT_WAIT_SECS`). cairn-ehr's 3 h / 40 min / 30 min would count every
+  slow-but-green run as a failure. Two failures in a row stop the whole run.
+- **`loop:agent-filed` is the provenance gate.** Workers run under the operator's gh login, so the issues they file
+  pass the author gate. Neither skill makes such an issue eligible until the operator removes the label.
+
 ## Repo facts
 
 - GitHub `cairn-ehr/drugref` · default branch `main` · **AGPL-3.0** · attribution in `NOTICE`, whose MED-RT/MeSH *scope*
