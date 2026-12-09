@@ -9968,7 +9968,8 @@ cairn-ehr repo's `docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.m
   `failed-permission`.
 - **The local gate is `scripts/run-db-gated-tests.sh`, never a bare `uv run pytest`.** Without `DRUGREF_TEST_DSN`
   most of the suite skips and pytest exits 0. A worker cannot write `VAR=… cmd`, because permission rules match
-  command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must follow it.
+  command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must follow it. Measured 2026-12-09: 4382 passed in
+  8 min 14 s, inside the 10 min Bash cap a worker has, but not by much.
 - **Budgets are sized for this repo's 50-75 min CI**: a 4 h per-worker timeout, a ~100 min CI watch in the worker,
   and a 90 min adopted watch in the driver (`ADOPT_WAIT_SECS`). cairn-ehr's 3 h / 40 min / 30 min would count every
   slow-but-green run as a failure. Two failures in a row stop the whole run.

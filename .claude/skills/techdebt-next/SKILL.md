@@ -193,12 +193,14 @@ is a cycle failure.
   matches on the command string, a leading `VAR=value` can never be
   allowlisted, and the denial stops the whole run. Every env the gate needs
   is baked into `scripts/run-db-gated-tests.sh`.
-- Run the gate in the FOREGROUND and stay in the turn while it runs. A run
-  that hits the Bash timeout cap is simply re-run, never backgrounded:
-  ending the turn with a background gate pending kills this headless
-  session before the outcome write (cairn-ehr#320). If it hits the cap
-  every time, re-run it in parts (`scripts/run-db-gated-tests.sh tests/a
-  tests/b …`) until every test file has run once.
+- Run the gate in the FOREGROUND, with the Bash timeout at its 600000ms
+  cap, and stay in the turn while it runs; never background it: ending the
+  turn with a background gate pending kills this headless session before
+  the outcome write (cairn-ehr#320). The full run took 8 min 14 s locally
+  (2026-12-09), close to that cap. If it hits the cap, do NOT re-run it
+  whole (pytest is not incremental; it would hit the cap again): split it
+  into two halves of the test files (`scripts/run-db-gated-tests.sh
+  tests/test_a*.py …`) until every test file has run once.
 - `uv run ruff check .` (CI's lint job). Also
   `uv run ruff format --check <the .py files you changed>`: only your
   files, because `main` is not fully formatted and a repo-wide check fails
