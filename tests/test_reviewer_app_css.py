@@ -31,8 +31,8 @@ def _declarations(css, selector):
 def _media_block(css, query):
     """Return the body of the ``@media`` block opened by ``query``.
 
-    The block ends at the first line that holds only ``}``; the rules inside it
-    are indented, one per line, so none of them ends that way.
+    The block ends at the first line that starts with ``}``; the rules inside it
+    are indented, one per line, so none of them starts that way.
     """
     match = re.search(r"^@media " + re.escape(query) + r" \{\n(.*?)^\}", css, re.M | re.S)
     assert match, f"no @media {query} block in {CSS.name}"
