@@ -1746,9 +1746,9 @@ headings".
 ### Debt round 4 (#312, #320) ✅ DONE (2026-12-09) — no migration, no Python change
 Two reviewer-side items that needed no owner ruling. The GUI-kind → worklist-question mapping (`gap_kind`) has one
 copy instead of two. A ruling form no longer recognises a stale form, or a write whose outcome is unknown, by
-matching message text: the service's error body carries `code: "stale_form"` on the five "changed since this form
-was loaded" refusals, and the two ruling commands hand the GUI `{ message, code, unconfirmed }`. Another 409 ("no
-label readings left") no longer could be mistaken for a stale form. PROJECT-NOTES § "Debt round 4".
+matching message text: the service's error body carries `code: "stale_form"` on the five "changed since this
+form/record was loaded" refusals, and the two ruling commands hand the GUI `{ message, code, unconfirmed }`, which both
+ruling forms branch on. Another 409 ("no label readings left") is told apart by code, not by luck of wording. PROJECT-NOTES § "Debt round 4".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

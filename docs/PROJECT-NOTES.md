@@ -8836,27 +8836,31 @@ Code map: `ingest/spl_lab_comed.py` (`_HEADING_LEAD`, `_OTHER_DRUGS_TAIL`, `_hea
 
 Two reviewer-side items that needed no owner ruling. No schema change, no Python change, no figure moved. Rust test
 counts: `reviewer-domain` 49 → 50, `reviewer-service` 30 → 31 database-free (the 53 live ones unchanged in number, run
-on a `drugref_test` copy migrated to `db/099`), `reviewer-app/src-tauri` 11 → 15.
+on a `drugref_test` copy migrated to `db/099`), `reviewer-app/src-tauri` 11 → 18.
 
 - **One `gap_kind` (#312).** The GUI-kind → `open_question.gap_kind` mapping lived in `records.rs` and
   `decision_targets.rs`, one returning `Option`, the other `Result`. Now `decision_targets.rs` holds it once
   (`gap_kind`, `None` for a class lab-effect ruling) plus `required_gap_kind`, the 400 for a caller that must name a
-  question; `records.rs` and `resolve_question` both use the latter. A new `ReviewKind` is added in one place.
+  question; `records.rs` and `decision_targets::resolve_question` both use the latter. A new `ReviewKind` is added in
+  one place.
 - **A stale form is a code, not a wording (#320).** `reviewer_domain::ApiErrorBody` gained an optional `code`
   (`ApiErrorCode`, wire form `"stale_form"`; absent otherwise, and an old body without it still decodes).
   `AppError::stale(message)` is the 409 that sets it, used at every "changed since this form/record was loaded"
   refusal: the drug ruling's live-revision check (`lab_effects.rs`) and the supersede race (`lab_effect_rows.rs`), the
   class ruling's membership digest and live-revision checks (`class_lab_effect_write.rs`), and the curated decision
   (`decisions.rs`; its GUI does not branch on it yet). **Other 409s carry no code**: "no label readings left" and
-  "no member has a label reading" were caught by the old drug-form substring only because their wording differed,
-  and the live tests now pin `code() == None` on them.
-- **The shell passes the code through.** `reviewer-app/src-tauri/src/command_error.rs`: `CommandError { message,
-  code, unconfirmed }`. `unconfirmed` is set when the request or its reply was lost, or a 2xx reply could not be
-  decoded: the service commits before it replies, so the write may be live. A non-2xx is never unconfirmed, even with
-  an unreadable body. Only `create_lab_effect_ruling` and `create_class_lab_effect_ruling` return it; every other
-  command still returns a `String` (`response_json` / `send_json` wrap the new functions and keep only the message),
-  because no other screen branches on why a request failed. **A screen that starts to branch moves its command to
-  `send_json_checked` rather than matching text.**
+  "no member has a label reading" were told apart from a stale form only by their wording, and the live tests now pin
+  `code() == None` on them (the curated decision's stale `code()` is pinned too).
+- **The shell passes the code through.** `reviewer-app/src-tauri/src/command_error.rs`:
+  `CommandError { message, code, unconfirmed }`. `unconfirmed` is set when the request or its reply was lost, or a 2xx
+  reply could not be decoded: the service commits before it replies, so the write may be live. A non-2xx in the
+  service's envelope is a refusal; one whose body is not that envelope came from something in front of the service, so a
+  5xx (a proxy's 502/504, which can follow a commit) is unconfirmed and a 4xx (axum's plain-text extractor rejection) is
+  a refusal. `code` is decoded leniently: a code this build does not know (a newer service) is dropped, never the
+  message. Only `create_lab_effect_ruling` and `create_class_lab_effect_ruling` return it; every other command still
+  returns a `String` (`response_json` / `send_json` wrap the new functions and keep only the message), because no other
+  screen branches on why a request failed. **A screen that starts to branch moves its command to `send_json_checked`
+  rather than matching text.**
 - **The GUI.** `reviewer-app/src/lib/commandError.ts` mirrors the Rust type: `invokeChecked` rethrows a rejection as a
   `CommandError`; the forms call `isStaleForm` / `isUnconfirmed` and show `errorText(error)` (`String(error)` on an
   `Error` would prefix its name). The browser preview's stale refusal throws a `CommandError` with the code, so the

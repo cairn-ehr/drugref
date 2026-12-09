@@ -164,7 +164,7 @@ pub(super) async fn resolve_question(
 
 /// Return the open-question vocabulary associated with a GUI review kind; `None` for a
 /// class lab-effect ruling, which no worklist question asks for. The ONLY copy of this
-/// mapping (#312): a new `ReviewKind` is added here and nowhere else.
+/// mapping (#312): a new `ReviewKind`'s `gap_kind` is added here and nowhere else.
 fn gap_kind(kind: ReviewKind) -> Option<&'static str> {
     match kind {
         ReviewKind::InteractionRule => Some("uncurated_interaction_rule"),

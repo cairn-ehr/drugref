@@ -46,6 +46,17 @@ impl AccountClient {
         }
     }
 
+    /// A client against `service_url`, optionally already signed in, for transport tests.
+    #[cfg(test)]
+    pub(crate) fn for_tests(service_url: &str, token: Option<&str>) -> Self {
+        Self {
+            http: Client::new(),
+            service_url: Ok(service_url.to_string()),
+            session_token: Mutex::new(token.map(str::to_string)),
+            current_reviewer: Mutex::new(None),
+        }
+    }
+
     /// Join a service-relative API path to the validated base URL.
     pub(crate) fn endpoint(&self, path: &str) -> Result<String, String> {
         self.service_url
@@ -133,7 +144,7 @@ fn configured_service_url() -> Result<String, String> {
 }
 
 /// Decode a successful JSON response or return the service's safe error message. Commands
-/// whose GUI branches on the failure use `command_error::decode_response` directly.
+/// whose GUI branches on the failure use `command_error::send_json_checked` instead.
 pub(crate) async fn response_json<T: DeserializeOwned>(
     response: reqwest::Response,
 ) -> Result<T, String> {

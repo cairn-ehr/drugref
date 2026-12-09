@@ -15,12 +15,12 @@
 
 **Last round (2026-12-09): Debt round 4** (PROJECT-NOTES § of that name): #312 one `gap_kind`; #320 the ruling forms
 branch on the service's `code: "stale_form"` and the shell's `unconfirmed`, never on wording. Before: #304 long headings
-(owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). No SPL_LAB run since run 21. **Service `lib.rs` and
+(owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). Last SPL_LAB: run 21. **Service `lib.rs` and
 `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`).** **A screen that
-branches on why a request failed: `invokeChecked` and a code, never text.** **Standing (§ "Debt round 3"):** a new
-reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which
-states nothing); a new authenticated route in one of the three lists of `router_validation_tests.rs`; **a live test that
-seeds an administrator must follow `live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
+branches on why a request failed: `invokeChecked` over `send_json_checked`, and a code, never text.** **Standing (§ Debt
+round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be
+`withdrawn`: it states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`;
+**a live test seeding an admin follows `live_accounts.rs`**. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
 SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**

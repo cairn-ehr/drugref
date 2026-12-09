@@ -37,7 +37,8 @@ impl AppError {
         Self::new(StatusCode::FORBIDDEN, message)
     }
 
-    /// Construct a client-visible uniqueness or state conflict.
+    /// Construct a client-visible uniqueness or state conflict. For a form loaded against
+    /// something that changed meanwhile, use [`Self::stale`] so clients can branch on it.
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(StatusCode::CONFLICT, message)
     }

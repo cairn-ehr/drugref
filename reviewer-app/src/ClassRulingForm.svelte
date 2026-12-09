@@ -29,7 +29,8 @@
   import type { LabEffectRuling } from "./lib/labEffectTypes";
   // A stale form (the key's live revision or the class's membership moved meanwhile) and an
   // unconfirmed write (request or reply lost: the ruling may already be live for every member)
-  // come as flags on the native shell's CommandError, not as wording to match (#320).
+  // come as the service's `code` and the shell's `unconfirmed` flag on CommandError, not as
+  // wording to match (#320).
   import { errorText, isStaleForm, isUnconfirmed } from "./lib/commandError";
 
   /** Copy fixed by the design spec (§5.3), shown verbatim in the preview. */

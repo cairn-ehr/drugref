@@ -6,13 +6,14 @@
 //!
 //! - `code == Some(StaleForm)`: the service refused because the record changed since the form
 //!   was loaded. The service sets this code; the GUI reloads and lets the reviewer decide again.
-//! - `unconfirmed == true`: the request or its reply was lost, or the reply could not be read.
-//!   The service commits before it replies, so the ruling MAY already be live: the GUI must
-//!   say "not confirmed", never "refused".
+//! - `unconfirmed == true`: the request or its reply was lost, a success reply could not be
+//!   read, or a 5xx came from something other than the service (a proxy). The service commits
+//!   before it replies, so the ruling MAY already be live: the GUI must say "not confirmed",
+//!   never "refused".
 
 use reqwest::Method;
-use reviewer_domain::{ApiErrorBody, ApiErrorCode};
-use serde::{de::DeserializeOwned, Serialize};
+use reviewer_domain::ApiErrorCode;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use crate::accounts::AccountClient;
 
@@ -37,16 +38,21 @@ impl CommandError {
             unconfirmed: true,
         }
     }
-}
 
-/// A local failure (no service URL, not signed in): nothing was sent, nothing committed.
-impl From<String> for CommandError {
-    fn from(message: String) -> Self {
+    /// A failure that certainly wrote nothing, with no code to branch on.
+    fn refused(message: String) -> Self {
         Self {
             message,
             code: None,
             unconfirmed: false,
         }
+    }
+}
+
+/// A local failure (no service URL, not signed in): nothing was sent, nothing committed.
+impl From<String> for CommandError {
+    fn from(message: String) -> Self {
+        Self::refused(message)
     }
 }
 
@@ -61,18 +67,35 @@ pub(crate) async fn decode_response<T: DeserializeOwned>(
             CommandError::unconfirmed(format!("review service returned invalid JSON: {error}"))
         });
     }
-    // A non-2xx is a refusal: the service wrote nothing, whatever its body says.
-    Err(match response.json::<ApiErrorBody>().await {
+    Err(match response.json::<RefusalBody>().await {
+        // The service's own envelope: it refused and wrote nothing.
         Ok(body) => CommandError {
             message: body.error,
-            code: body.code,
+            // A code this build does not know (a newer service) is dropped, not the message.
+            code: body.code.and_then(|code| serde_json::from_value(code).ok()),
             unconfirmed: false,
         },
-        Err(_) => format!("review service request failed ({status})").into(),
+        // Not the service's envelope, so something in front of it answered. A 5xx (a proxy's
+        // 502/504) can follow a commit; a 4xx (e.g. axum's plain-text extractor rejection)
+        // was refused before any handler ran.
+        Err(_) if status.is_server_error() => CommandError::unconfirmed(format!(
+            "review service request failed ({status}); its outcome is unknown"
+        )),
+        Err(_) => CommandError::refused(format!("review service request failed ({status})")),
     })
 }
 
-/// Send one authenticated JSON request and decode its reply into a [`CommandError`] on failure.
+/// [`reviewer_domain::ApiErrorBody`] with its code left undecoded, so an unknown code cannot
+/// cost the message.
+#[derive(Deserialize)]
+struct RefusalBody {
+    error: String,
+    #[serde(default)]
+    code: Option<serde_json::Value>,
+}
+
+/// Send one JSON request (bearer-authenticated when `authenticated`) and decode its reply into a
+/// [`CommandError`] on failure.
 pub(crate) async fn send_json_checked<B: Serialize, T: DeserializeOwned>(
     client: &AccountClient,
     method: Method,
@@ -95,10 +118,12 @@ pub(crate) async fn send_json_checked<B: Serialize, T: DeserializeOwned>(
 
 #[cfg(test)]
 mod tests {
+    use reqwest::Method;
     use reviewer_domain::ApiErrorCode;
     use tauri::http;
 
-    use super::{decode_response, CommandError};
+    use super::{decode_response, send_json_checked, CommandError};
+    use crate::accounts::AccountClient;
 
     /// Decode one canned HTTP reply the way a command would.
     fn decode(status: u16, body: &str) -> Result<serde_json::Value, CommandError> {
@@ -121,12 +146,57 @@ mod tests {
         assert!(!other.unconfirmed);
     }
 
-    /// A refusal with an unreadable body is still a refusal, never "unconfirmed".
+    /// A 4xx with an unreadable body (e.g. axum's own plain-text extractor rejection) was
+    /// refused before any handler ran: still a confirmed refusal.
     #[test]
-    fn an_unreadable_refusal_is_still_confirmed() {
-        let error = decode(500, "<html>").unwrap_err();
+    fn an_unreadable_client_error_is_still_confirmed() {
+        let error = decode(422, "Failed to deserialize the JSON body").unwrap_err();
         assert!(!error.unconfirmed);
-        assert!(error.message.contains("500"));
+        assert!(error.message.contains("422"));
+    }
+
+    /// A 5xx the service did not write (a proxy's HTML 502/504) may follow a commit: unconfirmed.
+    #[test]
+    fn an_unreadable_server_error_is_unconfirmed() {
+        for status in [500, 502, 504] {
+            let error = decode(status, "<html>Bad Gateway</html>").unwrap_err();
+            assert!(error.unconfirmed, "{status}");
+            assert!(error.message.contains(&status.to_string()));
+        }
+    }
+
+    /// A code this build does not know (a newer service) keeps the service's message.
+    #[test]
+    fn an_unknown_code_keeps_the_message() {
+        let error = decode(409, r#"{"error":"clear reason","code":"some_new_code"}"#).unwrap_err();
+        assert_eq!(error.message, "clear reason");
+        assert_eq!(error.code, None);
+        assert!(!error.unconfirmed);
+    }
+
+    /// A request that never got a reply may have committed; one never sent did not.
+    #[test]
+    fn a_lost_request_is_unconfirmed_but_a_local_failure_is_not() {
+        let send = |client: &AccountClient, authenticated: bool| {
+            tauri::async_runtime::block_on(send_json_checked::<(), serde_json::Value>(
+                client,
+                Method::POST,
+                "/v1/anything",
+                None,
+                authenticated,
+            ))
+            .unwrap_err()
+        };
+        // Port 1 on loopback refuses the connection: the request was attempted and lost.
+        let signed_in = AccountClient::for_tests("http://127.0.0.1:1", Some("token"));
+        let lost = send(&signed_in, true);
+        assert!(lost.unconfirmed);
+        assert_eq!(lost.code, None);
+        // Not signed in: nothing left the machine.
+        let signed_out = AccountClient::for_tests("http://127.0.0.1:1", None);
+        let local = send(&signed_out, true);
+        assert!(!local.unconfirmed);
+        assert!(local.message.contains("sign in"));
     }
 
     /// A 2xx the adapter cannot read may have committed: unconfirmed.

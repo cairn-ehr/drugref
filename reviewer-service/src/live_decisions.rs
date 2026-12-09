@@ -3,9 +3,9 @@
 
 use ed25519_dalek::{Signer, SigningKey};
 use reviewer_domain::{
-    CreateReviewDecisionRequest, EnrolSigningKeyRequest, EvidenceGrade, PendingReviewSignature,
-    ReviewDecision, ReviewDecisionRecord, ReviewKind, ReviewRecordQuery, ReviewSignatureQuery,
-    Severity, SignatureStatus, SubmitReviewSignatureRequest,
+    ApiErrorCode, CreateReviewDecisionRequest, EnrolSigningKeyRequest, EvidenceGrade,
+    PendingReviewSignature, ReviewDecision, ReviewDecisionRecord, ReviewKind, ReviewRecordQuery,
+    ReviewSignatureQuery, Severity, SignatureStatus, SubmitReviewSignatureRequest,
 };
 use sha2::{Digest, Sha256};
 use sqlx::{postgres::PgPoolOptions, PgPool};
@@ -113,7 +113,10 @@ async fn live_decision_revision_round_trip() {
         .expect("corrected revision");
     assert_eq!(second.history.len(), 2);
     assert_eq!(second.history[0].superseded_by, second.current_revision_id);
-    assert!(create(&pool, &first_input, "Stale Reviewer").await.is_err());
+    let stale = create(&pool, &first_input, "Stale Reviewer")
+        .await
+        .expect_err("a stale decision form is refused");
+    assert_eq!(stale.code(), Some(ApiErrorCode::StaleForm));
 
     let loaded = load(
         &pool,

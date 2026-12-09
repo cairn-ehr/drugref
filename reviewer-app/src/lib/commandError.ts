@@ -13,7 +13,7 @@ export type ApiErrorCode = "stale_form";
 export class CommandError extends Error {
   /** The service's refusal reason, when it gave one. */
   readonly code: ApiErrorCode | null;
-  /** True when the write may already have committed (request or reply lost or unreadable). */
+  /** True when the write may already have committed (request or reply lost, unreadable, or a proxy 5xx). */
   readonly unconfirmed: boolean;
 
   constructor(message: string, options: { code?: ApiErrorCode | null; unconfirmed?: boolean } = {}) {
@@ -28,6 +28,7 @@ export class CommandError extends Error {
 function toCommandError(raw: unknown): CommandError {
   if (raw instanceof CommandError) return raw;
   if (typeof raw === "object" && raw !== null && typeof (raw as { message?: unknown }).message === "string") {
+    // The native shell already dropped any code it does not know, so `code` is a known one or null.
     const shape = raw as { message: string; code?: ApiErrorCode | null; unconfirmed?: boolean };
     return new CommandError(shape.message, { code: shape.code, unconfirmed: shape.unconfirmed });
   }

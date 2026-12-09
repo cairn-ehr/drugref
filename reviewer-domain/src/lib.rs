@@ -350,9 +350,9 @@ fn validate_text(
 #[cfg(test)]
 mod tests {
     use super::{
-        validate_username, ApiErrorBody, ApiErrorCode, CreateAccountRequest, ReviewKind, ReviewQueueQuery, ReviewerRole,
-        RotateReviewerPasswordRequest, UpdateReviewerProfileRequest, DEFAULT_PAGE_SIZE, FIRST_PAGE,
-        MAXIMUM_PAGE_SIZE,
+        validate_username, ApiErrorBody, ApiErrorCode, CreateAccountRequest, ReviewKind,
+        ReviewQueueQuery, ReviewerRole, RotateReviewerPasswordRequest,
+        UpdateReviewerProfileRequest, DEFAULT_PAGE_SIZE, FIRST_PAGE, MAXIMUM_PAGE_SIZE,
     };
 
     /// Pin the error code's wire form, and that a body without one still decodes (#320).
