@@ -7530,8 +7530,10 @@ Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
 owner ruled to keep a "Revise this ruling" button on each live ruling, prefilled from it; a mistaken `holds` that
 closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the
 drug in the panel (**addressed by the class-rulings branch**, § "Lab effects: class rulings"); **#312** the
-duplicate `gap_kind` in `records.rs` and `decision_targets.rs` (**fixed 2026-12-09**, § "Debt round 4"); **#313** the 7px quote footer and the metrics grid
-at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0); **#315** the ruling form's
+duplicate `gap_kind` in `records.rs` and `decision_targets.rs` (**fixed 2026-12-09**, § "Debt round 4");
+**#313** the 7px quote footer and the metrics grid at narrow widths (**fixed by PR #369**: footer 8px, two
+columns at 760px and below, which the desktop window's 980 `minWidth` never reaches; the other 7px and 6px text
+is **#368**); **#314** three dev-only `npm audit` advisories (production: 0); **#315** the ruling form's
 residual wording and input edge cases.
 
 ## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
@@ -9317,7 +9319,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4385 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4387 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
