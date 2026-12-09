@@ -59,10 +59,13 @@ yourself (triage only, no launch).
   bypass the ruleset: it has merged a PR here with `pytest` still
   pending. So the checks only gate a worker that merges with `--auto`
   and never with `--admin` (the worker skill's hard rule). (2) The
-  ruleset also carries a `code_quality` and a CodeQL `code_scanning`
-  rule, and as of 2026-12-09 no drugref PR had merged by auto-merge, so
-  whether those two let it fire is untested. On a first run, say both
-  to the user and recommend `--max-issues 1`, watched.
+  ruleset also has a CodeQL `code_scanning` rule, which needs
+  code-scanning results on every PR. It blocked every non-bypass merge
+  until CodeQL default setup was enabled on 2026-12-09, and on that date
+  no drugref PR had yet merged by auto-merge. So a worker PR that sits
+  `BLOCKED` with all five checks green points at this rule first. On a
+  first run, say both to the user and recommend `--max-issues 1`,
+  watched.
 - `scripts/techdebt-loop.sh --setup-labels` (idempotent).
 - **Inspect the head of the queue before launching unpinned.** The worker
   takes the LOWEST-numbered open `loop:ready` issue, and §2 triage never
