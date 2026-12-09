@@ -22,8 +22,11 @@ def _rx(pattern: str) -> re.Pattern[str]:
 
 #: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
 #: II receptor antagonists"), which the class vocabulary may not hold (#304).
+#: "system" may come between: "renin-angiotensin-aldosterone system inhibitors"
+#: is a class, not the drug aldosterone (6 readings read it before).
 _CLASS_HEAD = _rx(
-    r"[\s-]+(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
+    r"[\s-]+(?:system[\s-]+)?"
+    r"(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
 #: A co-administration cue: the drug or class named AFTER it is the co-medication.
 CO_MED_CUE = _rx(
     r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
@@ -37,14 +40,30 @@ CO_MED_CUE = _rx(
     r"|\bin\s+combination\s+with\b")
 
 #: A sentence HEADING names a partner only when it is short and verb-free (#304
-#: item 1). Measured on the 14 openFDA partitions: a longer colon lead-in is mostly
-#: an adverse-reaction list naming the label's own drug ("Other reactions reported
-#: with ...:"), and a lab-test heading names an analyte the registry also holds as
-#: a drug ("Serum Potassium:", "Creatinine, Blood Urea Nitrogen:").
+#: item 1), or is a partner list ending in ", and other drugs ..."
+#: (`_OTHER_DRUGS_TAIL`). Measured on the 14 openFDA partitions: a longer colon
+#: lead-in is mostly an adverse-reaction list naming the label's own drug ("Other
+#: reactions reported with ...:"), and a lab-test heading names an analyte the
+#: registry also holds as a drug ("Serum Potassium:", "Creatinine, Blood Urea
+#: Nitrogen:").
 _HEADING_MAX_WORDS = 6
-#: Stripped before counting: a section number ("7.3 "). A bullet needs no strip:
-#: it is no `\w` word, and before a number the sentence already starts at the number.
-_HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?")
+#: Stripped before counting: a section number ("7.3 ") and a section title glued
+#: to the heading ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis
+#: (e.g., warfarin, ...):", PROJECT-NOTES § "Lab effects: long headings"). A
+#: bullet needs no strip: it is no `\w` word, and before a number the sentence
+#: already starts at the number.
+_HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?(?:drug\s+interactions\s+)?")
+#: The tail of a PARTNER LIST: ", and other drugs known to cause hyperkalemia"
+#: (spironolactone, the sample row 48), ", or Other Drugs Affecting Coagulation".
+#: A heading with this tail is a list of partners, so the tail is dropped before
+#: the verb-word search and the list is not held to the word limit; no name is
+#: read from the tail ("... and other drugs that interact with warfarin"). The
+#: comma is required: "The known effects of indomethacin and other drugs of this
+#: class ... include:" (45 readings) is no list. Up to 3 modifier words, hyphenated
+#: ones too ("other QT-prolonging drugs").
+_OTHER_DRUGS_TAIL = _rx(
+    r",\s+(?:and|or)\s+other\s+(?:[\w-]+\s+){0,3}?"
+    r"(?:drugs|agents|medications|medicines)\b")
 #: Stripped before counting: a bracket, mostly an example list ("(e.g., NSAIDs,
 #: Aspirin, Warfarin)"), whose names are still read.
 _BRACKET = _rx(r"\([^()]*\)|\[[^\[\]]*\]")
@@ -69,17 +88,26 @@ _OTHER = _rx(r"\b(?:any\s+)?other\s+$")
 _PATIENT_CUE = _rx(r"(?:in\s+)?patients\b")
 
 
-def _is_heading(heading: str) -> bool:
-    """True when the text before a sentence's first colon can name a partner:
+def _heading_end(heading: str) -> int | None:
+    """Where partner names may be read up to in the text before a sentence's
+    first colon (its length, or where an `_OTHER_DRUGS_TAIL` starts), or None
+    when it is no heading. It is one when it can name a partner:
     at most `_HEADING_MAX_WORDS` words outside a bracket, after any section
-    number, no bracket left open (the colon is inside it: "Warfarin (see
-    7.2: ..."), and none of `_NOT_A_HEADING`'s verb or lab words. The word list is
-    searched in the WHOLE heading, brackets included: "(including warfarin)"
-    rejects it, which loses a reading but never adds a wrong one."""
+    number or glued "Drug Interactions" title, no bracket left open (the colon
+    is inside it: "Warfarin (see 7.2: ..."), and none of `_NOT_A_HEADING`'s verb
+    or lab words. The word list is searched in the WHOLE heading, brackets
+    included: "(including warfarin)" rejects it, which loses a reading but never
+    adds a wrong one. A partner list ending in ", and other drugs ..."
+    (`_OTHER_DRUGS_TAIL`) is judged without its tail and has no word limit."""
+    tail = _OTHER_DRUGS_TAIL.search(heading)
+    if tail is not None:
+        heading = heading[:tail.start()]
     bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
-    return (len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS
-            and "(" not in bare and "[" not in bare
-            and not _NOT_A_HEADING.search(heading))
+    ok = ((tail is not None
+           or len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS)
+          and "(" not in bare and "[" not in bare
+          and not _NOT_A_HEADING.search(heading))
+    return len(heading) if ok else None
 
 
 def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
@@ -93,7 +121,7 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
     the sentence's subject ("Lisinopril may cause ...") is never taken. If that
     finds none, the sentence's HEADING (#304 item 1): the text before its first
     colon (not one between digits), when that colon comes before the term and
-    `_is_heading` accepts it ("Corticosteroids, ACTH: Intensified electrolyte
+    `_heading_end` accepts it ("Corticosteroids, ACTH: Intensified electrolyte
     depletion, particularly hypokalemia, may occur."). The cue wins, so a
     heading only fills a reading that had none. `own_classes` are the classes
     holding the label's own drugs, skipped as candidates (see `_first_named`).
@@ -109,10 +137,11 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
         if found != [None, None]:
             return (*found, skipped)
     colon = _HEADING_COLON.search(text, s0, at)
-    if colon is None or not _is_heading(text[s0:colon.start()]):
+    end = None if colon is None else _heading_end(text[s0:colon.start()])
+    if end is None:
         return None, None, skipped
     moiety, klass, in_heading = _first_named(
-        text, s0, colon.start(), occurrences, class_occurrences, own_moieties,
+        text, s0, s0 + end, occurrences, class_occurrences, own_moieties,
         term_spans, own_classes, other_is_partner=True)
     return moiety, klass, skipped or in_heading
 

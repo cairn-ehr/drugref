@@ -1734,6 +1734,15 @@ line, to rank before ruling. Left on #304: long or verb-bearing headings, partne
 previous sentence. PROJECT-NOTES § "Lab effects: class aliases"; docs-site record "A drug class is matched by its
 label abbreviation too".
 
+### Lab effects: long headings (#304) ✅ DONE (2026-12-09) — no migration, no ingest run
+Two heading forms the reader rejected as too long are partner headings: a glued section title ("7 DRUG INTERACTIONS
+Drugs that Interfere with Hemostasis (e.g., warfarin, ...):") and a partner list ending in ", and other drugs known
+to cause ..." (the sample's row 48, spironolactone). And "renin-angiotensin-aldosterone system inhibitors" no longer
+reads the drug aldosterone. Harness: 156 readings gain a partner, 6 lose a wrong one, none change; every one read: the
+39 on resolved-subject labels are right, the 28 wrong ones sit on combination labels, which state nothing. Partners
+in the previous sentence (row 47) stay out of a sentence-local reader's reach. PROJECT-NOTES § "Lab effects: long
+headings".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

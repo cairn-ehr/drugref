@@ -8618,7 +8618,7 @@ depletion, particularly hypokalemia, may occur." has no co-administration cue, s
 Now, if the cue finds none (or there is no cue), the text before the sentence's FIRST colon is read the same way as
 the text after a cue (same skips: ambiguous names, the label's own drugs, a drug inside a term or a class phrase;
 the earliest wins). The cue still wins, so a heading only fills a reading that had none. **A heading must be short
-and verb-free** (`_is_heading`): at most 6 words after stripping a section number and every bracket ("(e.g.,
+and verb-free** (`_is_heading`, now `_heading_end`): at most 6 words after stripping a section number and every bracket ("(e.g.,
 NSAIDs, Aspirin, Warfarin)": its names are still read), and none of `_NOT_A_HEADING`'s verb or lab words. The
 matcher now also runs on a wording with a ":" and no cue. Tables still read no co-medication. **No database was
 written.**
@@ -8650,9 +8650,9 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
   name wins; the INR belongs to warfarin).
 - **The `--seed 304` sample:** rows 13 (venetoclax), 51 (corticosteroids) and 69 (aspirin) are now right, so its
   co-medication score would be 93/100 instead of 90 (not re-scored). Row 48 (spironolactone's 17-word "Angiotensin II
-  antagonists, ..., and other drugs known to cause hyperkalemia:") stays null: it is past the word limit AND holds a
-  verb word ("cause"), so recovering it needs both parts of the bound changed; the bound is the price of keeping the
-  adverse-reaction lead-ins out. The other six misses are not this pattern: vocabulary gaps (39 "digitalis
+  antagonists, ..., and other drugs known to cause hyperkalemia:") stayed null here: it is past the word limit AND
+  holds a verb word ("cause"). **Read since § "Lab effects: long headings"** (a partner list's ", and other drugs"
+  tail). The other six misses are not this pattern: vocabulary gaps (39 "digitalis
   glycosides", 76 "ACE inhibitors or ARBs" and the label's own "NSAID", 75 "NSAIDs"), 43 a cue-less "effects of
   warfarin and NSAIDs ... are synergistic" (its other wordings have a "Warfarin:" heading and are now read), 47 the
   anticoagulant named in the previous sentence, and 35 a clause-scope call.
@@ -8675,7 +8675,7 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
 co-medication counts rise by 2,437 drug and 735 class readings over the pre-round reader's (figures above, from the
 harness, not a run). Statements, the worklist and the precision sample were NOT re-measured.
 
-Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, `_NOT_A_HEADING`),
+Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, now `_heading_end`, `_NOT_A_HEADING`),
 `ingest/spl_lab_read.py` (`read_wording`'s matcher gate), `tests/test_spl_lab_read_heading.py`.
 
 ## Lab effects: class aliases (#304, 2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`, suite 4343 → 4368
@@ -8773,6 +8773,64 @@ Code map: `ingest/spl_class_vocab.py` (`CLASS_ALIASES`, `alias_entries`), `spl_c
 (`MEASURED_CLASS_FLOOR`), `ingest/spl_lab_comed.py` (`_first_named`'s own classes, `_OTHER`, `_PATIENT_CUE`),
 `ingest/spl_lab_run.py` (`own_classes_by_wording`), `db/099`; tests in `test_spl_class_vocab.py`,
 `test_spl_class_evidence.py`, `test_spl_lab_read.py`, `test_spl_lab_run.py`.
+
+## Lab effects: long headings (#304, 2026-12-09) — no migration, no ingest run, suite 4368 → 4383
+
+**Two heading forms the bound of § "a co-medication in a heading" rejected are partner headings, and one class-head
+gap read a drug inside a class.** All in `ingest/spl_lab_comed.py`; **no database was written.**
+- **A glued section title does not count** (`_HEADING_LEAD`): "7 DRUG INTERACTIONS Drugs that Interfere with
+  Hemostasis (e.g., warfarin, ...):" and "Drug Interactions Potassium Supplements and Potassium-Sparing Diuretics:"
+  were 7+ words only because the section title ran into the heading. "drug interactions" is stripped after the
+  section number, at the heading's start only.
+- **A partner list ending in ", and other drugs ..." is a heading** (`_OTHER_DRUGS_TAIL`): the tail is dropped before
+  the verb-word search, and the list has no word limit. Spironolactone's "Angiotensin II antagonists, aldosterone
+  blockers, heparin, low molecular weight heparin, and other drugs known to cause hyperkalemia:" (the `--seed 304`
+  sample's row 48) now reads Low Molecular Weight Heparin: "Angiotensin II" and "aldosterone" head class phrases,
+  heparin is ambiguous, so the LMWH class is the earliest name. **The comma is required**: without it, "The known
+  effects of indomethacin and other drugs of this class on the human fetus ... include:" (45 readings) was accepted
+  and read a wrong partner.
+- **"system" may stand between a drug and a class head** (`_CLASS_HEAD`): "Renin-angiotensin-aldosterone system
+  inhibitors:" read the drug aldosterone (6 readings today, 5 more once the title strip let more headings in).
+
+**Measured** (scratch harness, as the rounds before: the 14 openFDA partitions, vocabularies, own drugs and
+memberships from `drugref_alias304`, subjects from its SPL_LAB run 21; only wordings where the old and new rules
+decide a heading differently, or holding "system <class head>", were re-read; a no-change run over all 454,008
+colon-wording readings reproduced every reading): **156 readings gain a partner, 6 lose one (all aldosterone), none
+change, no role moves.** Every distinct sentence was read by the builder (not a sample):
+- **On wordings carried by a label with a resolved subject: 39 gains, all right** (warfarin from the hemostasis
+  heading 26, LMWH from row 48's heading 12, NSAIDs 1), and the 5 aldosterone losses there were wrong readings.
+- **28 gains are wrong, all on combination labels** (resolved: none, so no statement): benazepril / fosinopril /
+  quinapril / moexipril with hydrochlorothiazide, "Drug Interactions Potassium Supplements and Potassium-Sparing
+  Diuretics: As noted above, the net effect of ... may be to elevate a patient's serum potassium, to reduce it ...":
+  the sentence is about the drug alone, under a heading naming the partner. The same fault exists for any short
+  heading over such a sentence; telling them apart needs more than a heading rule.
+- The rest (on unresolved or combination labels): potassium from "Potassium supplements/potassium-sparing
+  diuretics: hyperkalemia" 44, the potassium-sparing diuretic class 2, warfarin 25, ARBs from "Drug interactions ACE
+  inhibitors, Angiotensin II receptor antagonists, ..., and other drugs known to cause hyperkalemia" 2 (ACE
+  inhibitors are ambiguous: #356), LMWH 15, NSAIDs 1. All right.
+
+**Not done on #304: partners in the previous sentence** (the sample's row 47, gemfibrozil: "potentiates the
+anticoagulant", the anticoagulant named a sentence earlier). Out of a sentence-local reader's reach, as the telavancin
+artefact was (§ "Lab effects: a term that potentiates"); a standing limit, like the definition footnotes.
+
+**Traps.**
+- **The tail regex lists the head nouns it knows** (drugs, agents, medications, medicines, up to 3 words after
+  "other", hyphenated ones too since the PR #359 review): "and other potassium-sparing products:" is not a tail. A
+  new form needs a corpus count first.
+- **A list with a tail has NO word limit.** The verb and lab words are still searched in the list, and a bracket
+  left open still rejects it. Nothing else guards a non-list lead-in with a tail ("Patients in the trial took
+  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360.
+- **No name is read from the tail** (PR #359 review): it is not searched for verb words, so "Lisinopril, and other
+  drugs that interact with warfarin:" read warfarin before the fix. `_heading_end` returns where the tail starts and
+  the partner search stops there, so a name in a bracket inside the tail is not read either. Neither this nor the
+  hyphenated modifiers were re-measured on the harness: the tail-carrying gains above name their partner before
+  the tail, but hyphenated tails may add readings the next SPL_LAB run will count.
+
+**Next SPL_LAB run vs run 21:** co-medication counts rise by the 156 and fall by the 6 above over § "Lab effects:
+class aliases"' harness figures. Statements, the worklist and the precision sample were NOT re-measured.
+
+Code map: `ingest/spl_lab_comed.py` (`_HEADING_LEAD`, `_OTHER_DRUGS_TAIL`, `_heading_end`, `_CLASS_HEAD`); tests in
+`tests/test_spl_lab_read_heading.py`.
 
 ## The standing open-issue ledger
 
@@ -9224,7 +9282,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4368 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4383 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
