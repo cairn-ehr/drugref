@@ -9957,8 +9957,9 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
 driver spawns one fresh headless `claude -p "/techdebt-next"` session per `loop:ready` issue. Each worker plans, does
 TDD, runs the local gate, reviews twice, opens a PR, arms auto-merge and waits for it to land. State lives in GitHub
 labels and PRs, so re-running after any interruption is safe. Logs and worktrees live in `~/.drugref-loop/`. Driver
-tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any driver edit). Design rationale: the
-cairn-ehr repo's `docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.md`.
+tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any edit to the driver or to either
+`techdebt-*` skill, whose prose it pins). Design rationale: the cairn-ehr repo's
+`docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.md`.
 
 - **Three things must be true before the first run.** (1) "Allow auto-merge" is on in the repo settings. (2) The
   `protect_main` ruleset still requires all five CI jobs. Without required checks, `--auto` merges at once, before CI
@@ -9966,13 +9967,26 @@ cairn-ehr repo's `docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.m
   with `gh pr checks <merged-pr> --required`. (3) A project `.claude/settings.json` allowlist exists. A headless
   worker cannot answer a permission prompt, so any command outside the allowlist ends the run as
   `failed-permission`.
+- **Required checks do not bind the operator's login.** PR #363 itself merged with `pytest` still pending. The
+  checks gate a worker only because it merges with `gh pr merge --auto` and never `--admin` (a hard rule in
+  the worker skill; the allowlist's `Bash(gh:*)` does not stop it). The ruleset also carries a `code_quality` and
+  a CodeQL `code_scanning` rule (`gh ruleset check main`). Whether those two let auto-merge fire was untested
+  on 2026-12-09, when no drugref PR had yet merged that way: watch the first `--max-issues 1` run for it.
 - **The local gate is `scripts/run-db-gated-tests.sh`, never a bare `uv run pytest`.** Without `DRUGREF_TEST_DSN`
   most of the suite skips and pytest exits 0. A worker cannot write `VAR=… cmd`, because permission rules match
-  command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must follow it. Measured 2026-12-09: 4382 passed in
-  8 min 14 s, inside the 10 min Bash cap a worker has, but not by much.
+  command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must
+  follow it. Two whole runs on 2026-12-09 took 3 min 08 s and 8 min 14 s, both inside the 10 min Bash cap a
+  worker has. A worker that hits the cap splits the run by test-file path, and a run with path arguments skips
+  the suite-count comparison by design, so the worker skill names that one skip as expected.
+- **A worker never runs `ruff format`.** `main` is not formatted and CI checks only `ruff check .`; a format
+  gate on "changed files" would fail on almost any file a worker touches.
 - **Budgets are sized for this repo's 50-75 min CI**: a 4 h per-worker timeout, a ~100 min CI watch in the worker,
   and a 90 min adopted watch in the driver (`ADOPT_WAIT_SECS`). cairn-ehr's 3 h / 40 min / 30 min would count every
   slow-but-green run as a failure. Two failures in a row stop the whole run.
+- **A failed `gh` is not an empty answer.** The driver's post-mortem logs `post-mortem could not query GitHub`
+  when it could not ask, and it strips `loop:in-progress` only from an issue it has confirmed closed. What it
+  still does not do (retry a failed query, re-check a worker's `dry`, stop an issue that keeps coming back) is
+  tracked in #364.
 - **`loop:agent-filed` is the provenance gate.** Workers run under the operator's gh login, so the issues they file
   pass the author gate. Neither skill makes such an issue eligible until the operator removes the label.
 
