@@ -64,6 +64,13 @@ Read `TECHDEBT_*` variables with the allowlisted idiom
 `jq -n 'env.TECHDEBT_OUTCOME_FILE'` (or `echo "${TECHDEBT_SMOKE:-}"`) —
 `env` and `printenv` are not on the permission allowlist.
 
+**Scripted edits:** `perl` and `sed` are not on the permission allowlist
+either. The operator's global CLAUDE.md suggests `perl -pi -e` for
+substitutions; that advice is for interactive sessions, and here the
+command is denied and stops the whole run. Change files with the Edit
+tool, or with `uv run python` when one substitution must reach many
+files.
+
 **Permission denials:** if any tool call fails because permission was
 denied, do NOT improvise around it with different commands. Roll back
 nothing, write outcome `failed-permission` with the denied command in
