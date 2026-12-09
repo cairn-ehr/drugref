@@ -9969,9 +9969,15 @@ tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any e
   `failed-permission`.
 - **Required checks do not bind the operator's login.** PR #363 itself merged with `pytest` still pending. The
   checks gate a worker only because it merges with `gh pr merge --auto` and never `--admin` (a hard rule in
-  the worker skill; the allowlist's `Bash(gh:*)` does not stop it). The ruleset also carries a `code_quality` and
-  a CodeQL `code_scanning` rule (`gh ruleset check main`). Whether those two let auto-merge fire was untested
-  on 2026-12-09, when no drugref PR had yet merged that way: watch the first `--max-issues 1` run for it.
+  the worker skill; the allowlist's `Bash(gh:*)` does not stop it).
+- **The ruleset's `code_scanning` rule needs CodeQL results on every PR.** Until CodeQL default setup was switched
+  on (2026-12-09) the rule could never pass. GitHub's own evaluation of the #363 and #365 merges reads
+  `code_scanning: fail` ("Waiting for Code Scanning results"), and both landed only because the operator's merge
+  bypasses the ruleset; a worker's `--auto` merge would have waited for ever. So a PR that sits `BLOCKED` with all
+  five required checks green: suspect this rule first. The per-rule verdicts are in
+  `gh api repos/cairn-ehr/drugref/rulesets/rule-suites`, which the worker allowlist denies, so the operator runs
+  it. The `code_quality` rule passes. No drugref PR had merged by `--auto` on that date: watch the first
+  `--max-issues 1` run for it.
 - **The local gate is `scripts/run-db-gated-tests.sh`, never a bare `uv run pytest`.** Without `DRUGREF_TEST_DSN`
   most of the suite skips and pytest exits 0. A worker cannot write `VAR=… cmd`, because permission rules match
   command prefixes. The script sets the variable; its default DSN mirrors HANDOVER's "Current DSN" and must
