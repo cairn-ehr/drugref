@@ -361,7 +361,7 @@ pub async fn create(
     let values = RulingValues::of_drug(input, &target.analyte_code);
     let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
-        return Err(AppError::conflict(STALE));
+        return Err(AppError::stale(STALE));
     }
     // A withdrawal (db/096) takes a live ruling back; with none on the key it is refused.
     refuse_empty_withdrawal(live.as_ref(), input.verdict)?;

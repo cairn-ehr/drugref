@@ -4,13 +4,15 @@ use std::sync::Mutex;
 
 use reqwest::{Client, Method, StatusCode};
 use reviewer_domain::{
-    AccountAdministrationResult, ApiErrorBody, BootstrapStatus, CreateAccountRequest,
-    CreateAnnotationRequest, CreateEvidenceReferenceRequest, CreateReviewDecisionRequest,
-    EvidenceReference, LoginRequest, ReviewAnnotation, ReviewDecisionRecord, ReviewQueuePage,
-    ReviewQueueQuery, ReviewRecord, ReviewRecordQuery, ReviewerAccount,
-    RotateReviewerPasswordRequest, SessionGrant, UpdateReviewerProfileRequest,
+    AccountAdministrationResult, BootstrapStatus, CreateAccountRequest, CreateAnnotationRequest,
+    CreateEvidenceReferenceRequest, CreateReviewDecisionRequest, EvidenceReference, LoginRequest,
+    ReviewAnnotation, ReviewDecisionRecord, ReviewQueuePage, ReviewQueueQuery, ReviewRecord,
+    ReviewRecordQuery, ReviewerAccount, RotateReviewerPasswordRequest, SessionGrant,
+    UpdateReviewerProfileRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
+
+use crate::command_error::{decode_response, send_json_checked};
 
 #[cfg(debug_assertions)]
 const DEFAULT_DEBUG_SERVICE_URL: &str = "http://127.0.0.1:8787";
@@ -40,6 +42,17 @@ impl AccountClient {
             http: Client::new(),
             service_url: configured_service_url(),
             session_token: Mutex::new(None),
+            current_reviewer: Mutex::new(None),
+        }
+    }
+
+    /// A client against `service_url`, optionally already signed in, for transport tests.
+    #[cfg(test)]
+    pub(crate) fn for_tests(service_url: &str, token: Option<&str>) -> Self {
+        Self {
+            http: Client::new(),
+            service_url: Ok(service_url.to_string()),
+            session_token: Mutex::new(token.map(str::to_string)),
             current_reviewer: Mutex::new(None),
         }
     }
@@ -130,23 +143,14 @@ fn configured_service_url() -> Result<String, String> {
     Ok(url)
 }
 
-/// Decode a successful JSON response or return the service's safe error message.
+/// Decode a successful JSON response or return the service's safe error message. Commands
+/// whose GUI branches on the failure use `command_error::send_json_checked` instead.
 pub(crate) async fn response_json<T: DeserializeOwned>(
     response: reqwest::Response,
 ) -> Result<T, String> {
-    if response.status().is_success() {
-        return response
-            .json::<T>()
-            .await
-            .map_err(|error| format!("review service returned invalid JSON: {error}"));
-    }
-    let status = response.status();
-    let message = response
-        .json::<ApiErrorBody>()
+    decode_response(response)
         .await
-        .map(|body| body.error)
-        .unwrap_or_else(|_| format!("review service request failed ({status})"));
-    Err(message)
+        .map_err(|error| error.message)
 }
 
 /// Send one typed JSON request with optional native bearer authentication.
@@ -157,18 +161,9 @@ pub(crate) async fn send_json<B: Serialize, T: DeserializeOwned>(
     body: Option<&B>,
     authenticated: bool,
 ) -> Result<T, String> {
-    let mut request = client.http.request(method, client.endpoint(path)?);
-    if let Some(body) = body {
-        request = request.json(body);
-    }
-    if authenticated {
-        request = request.bearer_auth(client.token()?);
-    }
-    let response = request
-        .send()
+    send_json_checked(client, method, path, body, authenticated)
         .await
-        .map_err(|error| format!("cannot reach the review service: {error}"))?;
-    response_json(response).await
+        .map_err(|error| error.message)
 }
 
 /// Read whether the service database still requires its first administrator.

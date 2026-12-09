@@ -22,10 +22,8 @@
     type LabEffectRulingForm,
   } from "./lib/labEffects";
   import { classesRulingOnKey } from "./lib/labEffectOutcome";
+  import { errorText, isStaleForm, isUnconfirmed } from "./lib/commandError";
   import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
-
-  /** Words the service's 409 uses when another revision landed on this natural key first. */
-  const STALE_FORM_MESSAGE = "changed since this form was loaded";
 
   let {
     record,
@@ -34,6 +32,7 @@
     withdrawing = null,
     onRecorded,
     onStale,
+    onUnconfirmed,
     onCancel,
   }: {
     /** The record as it was when the form opened; never the live, reloadable one. */
@@ -45,6 +44,8 @@
     withdrawing?: LabEffectRuling | null;
     onRecorded: (record: LabEffectRecord, request: CreateLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
+    /** The reply was lost: the ruling may already be live, so the panel reloads and says so. */
+    onUnconfirmed: (message: string) => void;
     onCancel: () => void;
   } = $props();
   let previewing = $state(false);
@@ -96,7 +97,7 @@
     errorMessage = "";
   }
 
-  /** Record the previewed ruling; a stale form goes back to the panel to reload. */
+  /** Record the previewed ruling; a stale form or a lost reply goes back to the panel to reload. */
   async function submit(): Promise<void> {
     if (!request) return;
     saving = true;
@@ -106,9 +107,10 @@
       previewing = false;
       onRecorded(updated, request);
     } catch (error) {
-      const message = String(error);
+      const message = errorText(error);
       previewing = false;
-      if (message.includes(STALE_FORM_MESSAGE)) onStale(message);
+      if (isStaleForm(error)) onStale(message);
+      else if (isUnconfirmed(error)) onUnconfirmed(message);
       else errorMessage = message;
     } finally {
       saving = false;

@@ -97,7 +97,7 @@ pub async fn create(
     let question_uuid = resolve_question(&mut transaction, input.kind, &input.target_key).await?;
     let current_revision_id = current_revision(&mut transaction, &target).await?;
     if current_revision_id != input.expected_revision_id {
-        return Err(AppError::conflict(
+        return Err(AppError::stale(
             "decision changed since this form was loaded; reload its history",
         ));
     }

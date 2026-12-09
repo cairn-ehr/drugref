@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 use crate::AppError;
 
-/// The stale-form conflict, worded as the drug path always has (a wire string).
+/// The stale-form conflict's display text. Clients branch on the `stale_form` code that
+/// [`AppError::stale`] attaches, never on this wording (#320).
 pub(crate) const STALE: &str = "ruling changed since this form was loaded; reload the record";
 
 /// The nil UUID the database uses for "no co-medication" in its generated key column.
@@ -240,7 +241,7 @@ pub(crate) async fn supersede(
     .execute(&mut **transaction)
     .await?;
     if result.rows_affected() != 1 {
-        return Err(AppError::conflict(STALE));
+        return Err(AppError::stale(STALE));
     }
     Ok(())
 }

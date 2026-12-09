@@ -5,13 +5,15 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use reviewer_domain::ApiErrorBody;
+use reviewer_domain::{ApiErrorBody, ApiErrorCode};
 
 /// HTTP status and client-safe message returned by reviewer service handlers.
 #[derive(Debug)]
 pub struct AppError {
     status: StatusCode,
     message: String,
+    /// Machine-readable reason a client branches on (#320); `None` for most errors.
+    code: Option<ApiErrorCode>,
 }
 
 impl AppError {
@@ -35,9 +37,19 @@ impl AppError {
         Self::new(StatusCode::FORBIDDEN, message)
     }
 
-    /// Construct a client-visible uniqueness or state conflict.
+    /// Construct a client-visible uniqueness or state conflict. For a form loaded against
+    /// something that changed meanwhile, use [`Self::stale`] so clients can branch on it.
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(StatusCode::CONFLICT, message)
+    }
+
+    /// Construct the 409 for a form loaded against something that changed meanwhile. The
+    /// `stale_form` code, not the wording, is what tells the GUI to reload (#320).
+    pub fn stale(message: impl Into<String>) -> Self {
+        Self {
+            code: Some(ApiErrorCode::StaleForm),
+            ..Self::new(StatusCode::CONFLICT, message)
+        }
     }
 
     /// Construct a client-visible missing-resource response.
@@ -54,6 +66,12 @@ impl AppError {
     #[cfg(test)]
     pub(crate) fn status(&self) -> StatusCode {
         self.status
+    }
+
+    /// The machine-readable code, for tests that assert a 409 is (or is not) a stale form.
+    #[cfg(test)]
+    pub(crate) fn code(&self) -> Option<ApiErrorCode> {
+        self.code
     }
 
     /// The client-visible message: what a refusal says, for tests and for logs
@@ -82,6 +100,7 @@ impl AppError {
         Self {
             status,
             message: message.into(),
+            code: None,
         }
     }
 }
@@ -92,6 +111,7 @@ impl IntoResponse for AppError {
             self.status,
             Json(ApiErrorBody {
                 error: self.message,
+                code: self.code,
             }),
         )
             .into_response()
@@ -101,5 +121,36 @@ impl IntoResponse for AppError {
 impl From<sqlx::Error> for AppError {
     fn from(error: sqlx::Error) -> Self {
         Self::internal(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
+    use reviewer_domain::{ApiErrorBody, ApiErrorCode};
+
+    use super::AppError;
+
+    /// Decode the status and JSON error body one `AppError` turns into.
+    async fn wire(error: AppError) -> (StatusCode, ApiErrorBody) {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .expect("response body");
+        (status, serde_json::from_slice(&bytes).expect("error body"))
+    }
+
+    /// A stale form is a 409 that SAYS so in a code (#320); any other 409 carries none, so
+    /// the GUI cannot mistake "no readings left" for "reload".
+    #[tokio::test]
+    async fn only_a_stale_form_carries_the_stale_code() {
+        let (status, body) = wire(AppError::stale("changed meanwhile")).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body.error, "changed meanwhile");
+        assert_eq!(body.code, Some(ApiErrorCode::StaleForm));
+        let (status, body) = wire(AppError::conflict("no readings left")).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body.code, None);
     }
 }

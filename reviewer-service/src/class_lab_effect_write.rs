@@ -64,7 +64,7 @@ pub async fn create_class(
         }
         let digest = digest_of(&mut transaction, &members).await?;
         if input.expected_reach_digest.as_deref() != Some(digest.as_str()) {
-            return Err(AppError::conflict(
+            return Err(AppError::stale(
                 "the class's members changed since this record was loaded; reload it",
             ));
         }
@@ -74,7 +74,7 @@ pub async fn create_class(
     let values = RulingValues::of_class(input, &target.analyte_code);
     let live = live_ruling(&mut transaction, subject, &values).await?;
     if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
-        return Err(AppError::conflict(STALE));
+        return Err(AppError::stale(STALE));
     }
     refuse_empty_withdrawal(live.as_ref(), input.verdict)?;
     // 4. The releases behind the members' readings; failing that, the live row's.

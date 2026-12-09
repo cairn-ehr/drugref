@@ -121,8 +121,8 @@
     onRecorded(item.targetKey);
   }
 
-  /** Another revision landed on this key first: reload, close the form, and say so. */
-  function stale(message: string): void {
+  /** Close the form, reload the record, and say why (`lead`) and how the reload went. */
+  function reloadSaying(lead: string): void {
     closeForm();
     outcome = null;
     void refresh().then((reloaded): void => {
@@ -130,8 +130,18 @@
       const next = reloaded
         ? "The record has been reloaded; check the current rulings, then open the form again."
         : "Reloading the record failed too; use Reload record before opening the form again.";
-      warning = `Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded. ${next} (${message})`;
+      warning = `${lead} ${next}`;
     });
+  }
+
+  /** Another revision landed on this key first: reload, close the form, and say so. */
+  function stale(message: string): void {
+    reloadSaying(`Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded (${message}).`);
+  }
+
+  /** The write's reply was lost, so nobody knows whether it was recorded: reload to show what the service holds. */
+  function unconfirmed(message: string): void {
+    reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of rulings, it is in force.`);
   }
 
   /** Replace the record after a verified signature; a reply of another kind cannot be shown, so reload. */
@@ -200,7 +210,7 @@
           <small>{record.evidenceTruncated ? "Occurrences not shown (list truncated)." : "No quoted occurrence was returned for this reading."}</small>
         {/if}
         {#if form && formRecord && formReading === readingKey(reading)}
-          <LabEffectRulingForm record={formRecord} {reviewerName} bind:form onRecorded={recorded} onStale={stale} onCancel={closeForm} />
+          <LabEffectRulingForm record={formRecord} {reviewerName} bind:form onRecorded={recorded} onStale={stale} onUnconfirmed={unconfirmed} onCancel={closeForm} />
         {:else}
           <button class="secondary-button lab-rule-button" type="button" onclick={() => ruleOn(reading)}>Rule on this reading</button>
         {/if}
@@ -223,7 +233,7 @@
           <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
           {#if ruling.supersededBy === null}
             {#if form && formRecord && formReading === `ruling:${ruling.revisionId}`}
-              <LabEffectRulingForm record={formRecord} {reviewerName} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onCancel={closeForm} />
+              <LabEffectRulingForm record={formRecord} {reviewerName} bind:form {withdrawing} onRecorded={recorded} onStale={stale} onUnconfirmed={unconfirmed} onCancel={closeForm} />
             {:else}
               <div class="decision-preview-actions">
                 <button class="secondary-button lab-rule-button" type="button" onclick={() => revise(ruling)}>{ruling.verdict === "withdrawn" ? "Rule on this again" : "Revise this ruling"}</button>

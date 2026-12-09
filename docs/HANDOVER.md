@@ -13,14 +13,14 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-09): #304 long headings** (PROJECT-NOTES § of that name): a glued "7 DRUG INTERACTIONS" title and
-a ", and other drugs ..." partner-list tail no longer reject a heading (no name read from the tail); "... system
-inhibitors" is a class head. Harness: 156 gain, 6 lose; no database written. Owner rulings: **#360**. Previous round:
-class aliases (**`db/099`**, SPL run 22). No SPL_LAB run since run 21. **Service `lib.rs` and `lab_effect_signing.rs`
-are at 500 lines: new service code goes in a child module (`src/signing/`).** **Standing (§ "Debt round 3"):** a new
-reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which
-states nothing); a new authenticated route in one of the three lists of `router_validation_tests.rs`; **a live test that
-seeds an administrator must follow `live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-09): Debt round 4** (PROJECT-NOTES § of that name): #312 one `gap_kind`; #320 the ruling forms
+branch on the service's `code: "stale_form"` and the shell's `unconfirmed`, never on wording. Before: #304 long headings
+(owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). Last SPL_LAB: run 21. **Service `lib.rs` and
+`lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`).** **A screen that
+branches on why a request failed: `invokeChecked` over `send_json_checked`, and a code, never text.** **Standing (§ Debt
+round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be
+`withdrawn`: it states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`;
+**a live test seeding an admin follows `live_accounts.rs`**. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
 SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**
@@ -106,8 +106,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311–#315,
-#318, #320–#322, #355, #356, #358;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311, #313–#315,
+#318, #321, #322, #355, #356, #358;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope);
 #224 partly done. **#244.** **#214; filed #245, #246.** **Open from allergy groups: #223, #224.** **Open from class
 profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names: **#239**. Open: **#164**, **#169**. Standing:
 **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158**

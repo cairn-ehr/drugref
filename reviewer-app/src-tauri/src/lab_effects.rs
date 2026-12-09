@@ -12,7 +12,8 @@ use reviewer_domain::{
 use serde::{de::DeserializeOwned, Serialize};
 use uuid::Uuid;
 
-use crate::accounts::{response_json, send_json, AccountClient};
+use crate::accounts::{response_json, AccountClient};
+use crate::command_error::{send_json_checked, CommandError};
 
 const RECORD_PATH: &str = "/v1/lab-effect-record";
 const RULINGS_PATH: &str = "/v1/lab-effect-rulings";
@@ -46,13 +47,14 @@ pub async fn load_lab_effect_record(
     get_json(&client, RECORD_PATH, &LabEffectRecordQuery { target_key }).await
 }
 
-/// Append (or revise or withdraw) one lab-effect ruling as the signed-in reviewer.
+/// Append (or revise or withdraw) one lab-effect ruling as the signed-in reviewer. The form
+/// branches on the failure (stale, unconfirmed), so it gets a [`CommandError`].
 #[tauri::command]
 pub async fn create_lab_effect_ruling(
     input: CreateLabEffectRulingRequest,
     client: tauri::State<'_, AccountClient>,
-) -> Result<LabEffectRecord, String> {
-    send_json(&client, Method::POST, RULINGS_PATH, Some(&input), true).await
+) -> Result<LabEffectRecord, CommandError> {
+    send_json_checked(&client, Method::POST, RULINGS_PATH, Some(&input), true).await
 }
 
 /// Find classes that reach at least one drug, by literal text in their name.
@@ -79,12 +81,13 @@ pub async fn load_class_lab_effect_record(
 }
 
 /// Append a class ruling (`holds`) or take one back (`withdrawn`) as the signed-in reviewer.
+/// Like a pair ruling, the form branches on a [`CommandError`].
 #[tauri::command]
 pub async fn create_class_lab_effect_ruling(
     input: CreateClassLabEffectRulingRequest,
     client: tauri::State<'_, AccountClient>,
-) -> Result<ClassLabEffectRecord, String> {
-    send_json(
+) -> Result<ClassLabEffectRecord, CommandError> {
+    send_json_checked(
         &client,
         Method::POST,
         CLASS_RULINGS_PATH,

@@ -7530,7 +7530,7 @@ Evidence shown is capped at 200 per pair. A `not_read` reading never pre-fills a
 owner ruled to keep a "Revise this ruling" button on each live ruling, prefilled from it; a mistaken `holds` that
 closes the last reading takes the pair out of the worklist at once); **#311** show class rulings that reach the
 drug in the panel (**addressed by the class-rulings branch**, § "Lab effects: class rulings"); **#312** the
-duplicate `gap_kind` in `records.rs` and `decision_targets.rs`; **#313** the 7px quote footer and the metrics grid
+duplicate `gap_kind` in `records.rs` and `decision_targets.rs` (**fixed 2026-12-09**, § "Debt round 4"); **#313** the 7px quote footer and the metrics grid
 at narrow widths; **#314** three dev-only `npm audit` advisories (production: 0); **#315** the ruling form's
 residual wording and input edge cases.
 
@@ -7594,8 +7594,8 @@ schema ended at `db/095` with this round** (`db/097` since).
   home is `memberStance` in `reviewer-app/src/lib/classLabEffects.ts`.
 - **A lost reply is not "nothing saved".** The service commits before it replies. When the shell reports "cannot
   reach the review service" or "returned invalid JSON" for a class write, the screen reloads the record and says
-  the ruling may or may not have been recorded (`UNCONFIRMED_PATTERN` in `ClassRulingForm.svelte`). The drug
-  form has no such branch yet (#322).
+  the ruling may or may not have been recorded (`isUnconfirmed` on the shell's `CommandError` since § "Debt round
+  4"; a text pattern before). The drug form has no such branch yet (#322).
 - **The Python writer refuses a class `withdrawn` on a key with no live ruling** (`ValueError`): a slip in the
   direction or role would otherwise report a write and leave the real ruling live. The Rust request already
   required `expectedRevisionId` to withdraw.
@@ -8832,6 +8832,41 @@ class aliases"' harness figures. Statements, the worklist and the precision samp
 Code map: `ingest/spl_lab_comed.py` (`_HEADING_LEAD`, `_OTHER_DRUGS_TAIL`, `_heading_end`, `_CLASS_HEAD`); tests in
 `tests/test_spl_lab_read_heading.py`.
 
+## Debt round 4: one `gap_kind`, a stale form by code (#312, #320, 2026-12-09) — no migration, suite unchanged
+
+Two reviewer-side items that needed no owner ruling. No schema change, no Python change, no figure moved. Rust test
+counts: `reviewer-domain` 49 → 50, `reviewer-service` 30 → 31 database-free (the 53 live ones unchanged in number, run
+on a `drugref_test` copy migrated to `db/099`), `reviewer-app/src-tauri` 11 → 18.
+
+- **One `gap_kind` (#312).** The GUI-kind → `open_question.gap_kind` mapping lived in `records.rs` and
+  `decision_targets.rs`, one returning `Option`, the other `Result`. Now `decision_targets.rs` holds it once
+  (`gap_kind`, `None` for a class lab-effect ruling) plus `required_gap_kind`, the 400 for a caller that must name a
+  question; `records.rs` and `decision_targets::resolve_question` both use the latter. A new `ReviewKind` is added in
+  one place.
+- **A stale form is a code, not a wording (#320).** `reviewer_domain::ApiErrorBody` gained an optional `code`
+  (`ApiErrorCode`, wire form `"stale_form"`; absent otherwise, and an old body without it still decodes).
+  `AppError::stale(message)` is the 409 that sets it, used at every "changed since this form/record was loaded"
+  refusal: the drug ruling's live-revision check (`lab_effects.rs`) and the supersede race (`lab_effect_rows.rs`), the
+  class ruling's membership digest and live-revision checks (`class_lab_effect_write.rs`), and the curated decision
+  (`decisions.rs`; its GUI does not branch on it yet). **Other 409s carry no code**: "no label readings left" and
+  "no member has a label reading" were told apart from a stale form only by their wording, and the live tests now pin
+  `code() == None` on them (the curated decision's stale `code()` is pinned too).
+- **The shell passes the code through.** `reviewer-app/src-tauri/src/command_error.rs`:
+  `CommandError { message, code, unconfirmed }`. `unconfirmed` is set when the request or its reply was lost, or a 2xx
+  reply could not be decoded: the service commits before it replies, so the write may be live. A non-2xx in the
+  service's envelope is a refusal; one whose body is not that envelope came from something in front of the service, so a
+  5xx (a proxy's 502/504, which can follow a commit) is unconfirmed and a 4xx (axum's plain-text extractor rejection) is
+  a refusal. `code` is decoded leniently: a code this build does not know (a newer service) is dropped, never the
+  message. Only `create_lab_effect_ruling` and `create_class_lab_effect_ruling` return it; every other command still
+  returns a `String` (`response_json` / `send_json` wrap the new functions and keep only the message), because no other
+  screen branches on why a request failed. **A screen that starts to branch moves its command to `send_json_checked`
+  rather than matching text.**
+- **The GUI.** `reviewer-app/src/lib/commandError.ts` mirrors the Rust type: `invokeChecked` rethrows a rejection as a
+  `CommandError`; the forms call `isStaleForm` / `isUnconfirmed` and show `errorText(error)` (`String(error)` on an
+  `Error` would prefix its name). The browser preview's stale refusal throws a `CommandError` with the code, so the
+  preview walks the same path. `STALE_FORM_MESSAGE`, `STALE_PATTERN` and `UNCONFIRMED_PATTERN` are gone. The
+  TypeScript helpers have no test (#318: no TS test runner); the Rust decode is tested on canned responses.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9199,8 +9234,8 @@ test, **both fixed 2026-12-01** (§ "Debt round: Rust in CI, router authenticati
 out is **#324**, **done 2026-12-04** (the live tests since § "Debt round 2", `reviewer-app/src-tauri` since § "CI
 builds the desktop app's Rust crate"), and what #319 left out is **#326**, **done 2026-12-02** (the session check in §
 "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
-already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#320** Tauri
-errors drop the HTTP status, so a 409 is matched by message text · from the class-rulings round: **#321** a class
+already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers · **#320** (a 409
+matched by message text) and **#312** (two `gap_kind` copies) **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class
 `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
 rulings") · **#322** that round's deferred review minors (class screen and flow).
 

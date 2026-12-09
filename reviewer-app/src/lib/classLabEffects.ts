@@ -8,6 +8,7 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { invokeChecked } from "./commandError";
 import type {
   ClassLabEffectRecord,
   ClassMemberEvidence,
@@ -200,5 +201,5 @@ export async function createClassRuling(
   input: CreateClassLabEffectRulingRequest,
 ): Promise<ClassLabEffectRecord> {
   if (!isTauri) throw new Error(CLASS_PREVIEW_MESSAGE);
-  return invoke<ClassLabEffectRecord>("create_class_lab_effect_ruling", { input });
+  return invokeChecked<ClassLabEffectRecord>("create_class_lab_effect_ruling", { input });
 }
