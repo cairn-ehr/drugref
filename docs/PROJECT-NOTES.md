@@ -9317,7 +9317,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4383 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4385 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -9957,19 +9957,27 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
 driver spawns one fresh headless `claude -p "/techdebt-next"` session per `loop:ready` issue. Each worker plans, does
 TDD, runs the local gate, reviews twice, opens a PR, arms auto-merge and waits for it to land. State lives in GitHub
 labels and PRs, so re-running after any interruption is safe. Logs and worktrees live in `~/.drugref-loop/`. Driver
-tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any edit to the driver or to either
-`techdebt-*` skill, whose prose it pins). Design rationale: the cairn-ehr repo's
+tests: `bash scripts/tests/techdebt-loop-test.sh`. CI runs them in the `loop-driver` job, which is NOT one of the five
+required checks and does not run shellcheck (0.9, which Ubuntu 24.04 packages, raises a false SC2218 on the test file
+that 0.11 does not). So after any edit to the driver, the guard hook or either `techdebt-*` skill, whose prose the tests
+pin, also run the tests and `shellcheck scripts/*.sh scripts/tests/*.sh` by hand. Design rationale: the cairn-ehr repo's
 `docs/superpowers/specs/2026-07-29-techdebt-loop-skill-design.md`.
 
 - **Three things must be true before the first run.** (1) "Allow auto-merge" is on in the repo settings. (2) The
   `protect_main` ruleset still requires all five CI jobs. Without required checks, `--auto` merges at once, before CI
   runs. Rulesets do not show in the branch-protection API (`repos/…/branches/main/protection` returns 404); probe
-  with `gh pr checks <merged-pr> --required`. (3) A project `.claude/settings.json` allowlist exists. A headless
-  worker cannot answer a permission prompt, so any command outside the allowlist ends the run as
+  with `gh pr checks <merged-pr> --required`. The driver runs that probe itself at launch and refuses to start (exit
+  3) when the last three merged PRs list no required check at all. (3) A project `.claude/settings.json` allowlist
+  exists. A headless worker cannot answer a permission prompt, so any command outside the allowlist ends the run as
   `failed-permission`.
-- **Required checks do not bind the operator's login.** PR #363 itself merged with `pytest` still pending. The
-  checks gate a worker only because it merges with `gh pr merge --auto` and never `--admin` (a hard rule in
-  the worker skill; the allowlist's `Bash(gh:*)` does not stop it).
+- **Required checks do not bind the operator's login.** PR #363 itself merged with `pytest` still pending. The checks
+  gate a worker only because it merges with `gh pr merge --auto` and never `--admin`. That is a hard rule in the worker
+  skill, and the allowlist's `Bash(gh:*)` does not stop it, so `scripts/techdebt-loop-guard.sh` does: a PreToolUse hook
+  that `.claude/settings.json` runs before every Bash call. It acts only when `TECHDEBT_OUTCOME_FILE` is set (a
+  driver-spawned session; an interactive one is untouched) and blocks `gh pr merge` with `--admin` or without `--auto`,
+  and any `git push` to `main`. It reads the command as text, so it stops a mistake and is not a sandbox
+  (`uv run python` can still do anything). The real fix, if that ever matters, is a separate non-bypass GitHub login for
+  workers.
 - **The ruleset's `code_scanning` rule needs CodeQL results on every PR.** Until CodeQL default setup was switched
   on (2026-12-09) the rule could never pass. GitHub's own evaluation of the #363 and #365 merges reads
   `code_scanning: fail` ("Waiting for Code Scanning results"), and both landed only because the operator's merge
@@ -9989,10 +9997,18 @@ tests: `bash scripts/tests/techdebt-loop-test.sh` (not in CI; run it after any e
 - **Budgets are sized for this repo's 50-75 min CI**: a 4 h per-worker timeout, a ~100 min CI watch in the worker,
   and a 90 min adopted watch in the driver (`ADOPT_WAIT_SECS`). cairn-ehr's 3 h / 40 min / 30 min would count every
   slow-but-green run as a failure. Two failures in a row stop the whole run.
-- **A failed `gh` is not an empty answer.** The driver's post-mortem logs `post-mortem could not query GitHub`
-  when it could not ask, and it strips `loop:in-progress` only from an issue it has confirmed closed. What it
-  still does not do (retry a failed query, re-check a worker's `dry`, stop an issue that keeps coming back) is
-  tracked in #364.
+- **A failed `gh` is not an empty answer (#364).** The driver retries a failed list query up to three times (`gh_retry`)
+  and logs `post-mortem could not query GitHub` when it still could not ask. It strips `loop:in-progress` only from an
+  issue it has confirmed closed. It checks a worker's `dry` against GitHub itself and counts the cycle failed when the
+  queue is not empty or could not be read. It stops with exit 2 when a `merged` or `skipped` issue comes back in the
+  same run (the label did not change, so the loop would spend a session on it per pass, for ever). At launch it removes
+  the `loop:in-progress` label (and nothing else) from closed issues whose `loop/<n>-*` PR merged, and names any closed
+  issue that carries the label with no merged PR, for the operator to check by hand.
+- **A killed gate run drops its database (#364).** `kill` sends SIGTERM, on which pytest used to die without teardown,
+  leaving one `drugref_test_pid…` database per gate run the driver timed out. `tests/conftest.py` now turns SIGTERM into
+  `pytest.exit` while the session database exists, so teardown runs as it does on Ctrl-C. Measured through the driver's
+  own timeout with a headless session in between: the database was gone within 6 s. `kill -9` still leaks. List
+  leftovers with `psql "<DSN>" -Atc "select datname from pg_database where datname like 'drugref_test_pid%'"`.
 - **`loop:agent-filed` is the provenance gate.** Workers run under the operator's gh login, so the issues they file
   pass the author gate. Neither skill makes such an issue eligible until the operator removes the label.
 

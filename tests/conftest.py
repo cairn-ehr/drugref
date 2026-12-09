@@ -7,6 +7,7 @@ conn.commit() itself (e.g. an orchestrator that commits per run) escapes the
 rollback, so a test module exercising such code needs its own explicit
 cleanup (see tests/test_ingest_run.py's autouse truncate fixture)."""
 import os
+import signal
 import uuid
 import pytest
 import psycopg
@@ -173,6 +174,32 @@ def _drop_database(admin_dsn, name):
                       .format(sql.Identifier(name)))
 
 
+def _exit_on_sigterm(signum, frame):
+    """SIGTERM handler: stop the session the way Ctrl-C does, so teardown still runs.
+
+    ⇒ WHY. `kill <pid>` sends SIGTERM, and Python's default for it is to die at once:
+    no `finally`, no fixture teardown, so `_migrated` below never dropped its database.
+    The tech-debt loop's driver ends a timed-out worker exactly that way (TERM, then
+    KILL 15 seconds later), and every gate run it cut short left one
+    `drugref_test_pid...` database behind. `pytest.exit` raises in the main thread;
+    pytest catches it, tears the session fixtures down and exits with `returncode`.
+    143 is what a shell reports for a SIGTERM death (128 + 15).
+
+    ⇒ THE FIRST LINE IGNORES ANY FURTHER SIGTERM, and it has to. One `kill` can
+    arrive twice: the driver signals the whole process group, and `uv run` forwards
+    the signal to its child as well. A second one landing while the teardown is
+    inside `DROP DATABASE` would raise out of it and leak the database after all.
+    `_migrated` puts the original handler back once the database is gone.
+
+    SIGKILL cannot be caught, so a `kill -9` still leaks. So does a SIGTERM that
+    arrives before `_migrated` has installed this handler -- but then there is no
+    session database yet to leak.
+    """
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    pytest.exit("SIGTERM received: stopping so the session database is dropped",
+                returncode=143)
+
+
 @pytest.fixture(scope="session")
 def _migrated(_dsn):
     """A fresh database for THIS session, fully migrated; returns its DSN.
@@ -187,18 +214,25 @@ def _migrated(_dsn):
     to run CREATE/DROP DATABASE, and its contents are never touched.
 
     The DSN's role therefore needs CREATEDB (the `postgres` superuser in both the
-    documented local DSN and CI has it). A session killed before teardown leaves its
-    database behind; `DROP DATABASE` it by hand.
+    documented local DSN and CI has it). Ctrl-C and `kill` (SIGTERM, see
+    `_exit_on_sigterm`) both reach the teardown below. A session ended by `kill -9`
+    leaves its database behind; `DROP DATABASE` it by hand.
     """
     name, migrated_dsn = session_dsn(_dsn, os.getpid(), uuid.uuid4().hex[:8])
-    with psycopg.connect(_dsn, autocommit=True) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    # Installed BEFORE the database exists and put back after it is gone, so there is
+    # no moment at which a SIGTERM finds a database and no handler.
+    previous_handler = signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
-        with psycopg.connect(migrated_dsn) as conn:
-            db.apply_migrations(conn)
-        yield migrated_dsn
+        with psycopg.connect(_dsn, autocommit=True) as admin:
+            admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        try:
+            with psycopg.connect(migrated_dsn) as conn:
+                db.apply_migrations(conn)
+            yield migrated_dsn
+        finally:
+            _drop_database(_dsn, name)
     finally:
-        _drop_database(_dsn, name)
+        signal.signal(signal.SIGTERM, previous_handler)
 
 
 @pytest.fixture

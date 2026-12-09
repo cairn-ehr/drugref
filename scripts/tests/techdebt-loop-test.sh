@@ -252,6 +252,171 @@ t_assert_ok "loop:agent-filed label present" \
   grep -q "label create loop:agent-filed" "$GH_CALLS"
 t_teardown
 
+# ---- required_checks_present (the auto-merge preflight) ----
+# With NO required checks on main, `gh pr merge --auto` merges at once,
+# before CI has run. The driver refuses to launch in that state. The probe
+# asks which checks GitHub marks required on the last few merged PRs (364
+# here stands for one merged by hand before its checks started: no rows).
+t_setup
+STUB="$T_TMP/bin"; mkdir -p "$STUB"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"pr list"*"--state merged"*"--limit 3"*) printf '364\n363\n' ;;
+  *"pr checks 363 --required"*)
+    # gh exits 8 while a required check is still pending. Rows, not the exit
+    # code, are the evidence.
+    printf 'lint\tpass\t7s\turl\npytest\tpending\t0\turl\n'; exit 8 ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+t_assert_ok "required checks found (rows count, gh's exit code does not)" \
+  env PATH="$STUB:$PATH" bash -c "TECHDEBT_TEST=1; . '$DRIVER'; required_checks_present"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"pr list"*"--state merged"*"--limit 3"*) printf '364\n363\n' ;;
+  *"pr checks 363 --required"*)
+    echo "no required checks reported on the 'x' branch" >&2; exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+t_assert_fail "no required checks -> the preflight fails" \
+  env PATH="$STUB:$PATH" bash -c "TECHDEBT_TEST=1; . '$DRIVER'; required_checks_present"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+# 2, not 1: "GitHub could not be asked" and "GitHub lists none" need
+# different fixes, so the driver must be able to tell the operator which.
+t_assert_eq "gh failing -> the preflight fails closed, as 'could not ask'" "2" \
+  "$(env PATH="$STUB:$PATH" bash -c \
+       "TECHDEBT_TEST=1; . '$DRIVER'; interruptible_sleep() { :; }; required_checks_present; echo \$?")"
+t_teardown
+
+# ---- dry_is_confirmed (the driver's own check of a worker's `dry`) ----
+# 0 = confirmed, 1 = GitHub still lists work, 2 = could not ask.
+t_setup
+STUB="$T_TMP/bin"; mkdir -p "$STUB"
+# dry_rc ASSIGNMENTS — run the real function under the current gh stub. The
+# assignments go in AFTER sourcing: the driver resets its flags at the top.
+dry_rc() {
+  env PATH="$STUB:$PATH" bash -c \
+    "TECHDEBT_TEST=1; . '$DRIVER'; $1; sleep() { :; }; dry_is_confirmed; echo \$?" 2>/dev/null | tail -1
+}
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in *"issue list"*) echo 0 ;; esac
+EOF
+chmod +x "$STUB/gh"
+t_assert_eq "an empty queue confirms dry" "0" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=')"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"issue list"*"loop:retry"*) echo 2 ;;
+  *"issue list"*) echo 0 ;;
+esac
+EOF
+t_assert_eq "a loop:retry issue contradicts dry" "1" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=')"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"issue list"*"loop:epic"*) echo 1 ;;
+  *"issue list"*) echo 0 ;;
+esac
+EOF
+t_assert_eq "an epic does not count without --include-epics" "0" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=')"
+t_assert_eq "an epic counts with --include-epics" "1" "$(dry_rc 'INCLUDE_EPICS=1; FORCE_ISSUE=')"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+t_assert_eq "gh failing leaves dry unconfirmed" "2" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=')"
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"issue view 77"*) echo "CLOSED" ;;
+  *"issue view 78"*) echo "OPEN" ;;
+esac
+EOF
+t_assert_eq "--issue N: a closed issue confirms dry" "0" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=77')"
+t_assert_eq "--issue N: an open issue contradicts dry" "1" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=78')"
+t_assert_eq "--issue N: an unreadable issue is unconfirmed" "2" "$(dry_rc 'INCLUDE_EPICS=0; FORCE_ISSUE=79')"
+t_teardown
+
+# ---- gh_retry ----
+# One failed GitHub query must not decide a cycle's fate: retry, bounded.
+t_setup
+STUB="$T_TMP/bin"; mkdir -p "$STUB"
+GH_TRIES="$T_TMP/tries"; echo 0 > "$GH_TRIES"; export GH_TRIES
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+n=$(cat "${GH_TRIES:?}"); n=$((n + 1)); echo "$n" > "$GH_TRIES"
+if [ "$n" -lt "${GH_FAIL_UNTIL:?}" ]; then exit 1; fi
+echo "answer"
+EOF
+chmod +x "$STUB/gh"
+t_assert_eq "gh_retry returns the answer once gh recovers" "answer" \
+  "$(env PATH="$STUB:$PATH" GH_FAIL_UNTIL=3 bash -c \
+       "TECHDEBT_TEST=1; . '$DRIVER'; interruptible_sleep() { :; }; gh_retry issue list")"
+t_assert_eq "it took three tries" "3" "$(cat "$GH_TRIES")"
+echo 0 > "$GH_TRIES"
+t_assert_fail "gh_retry gives up after its bound" \
+  env PATH="$STUB:$PATH" GH_FAIL_UNTIL=99 bash -c \
+    "TECHDEBT_TEST=1; . '$DRIVER'; interruptible_sleep() { :; }; gh_retry issue list"
+t_assert_eq "the bound is three tries" "3" "$(cat "$GH_TRIES")"
+t_teardown
+
+# ---- the worker guard hook (scripts/techdebt-loop-guard.sh) ----
+# A PreToolUse hook. The allowlist's `Bash(gh:*)` permits `gh pr merge
+# --admin`, and the operator's login can merge past the ruleset, so the
+# guard refuses the commands that would put unchecked code on main. Exit 2
+# is "block"; it acts only inside a worker session (TECHDEBT_OUTCOME_FILE).
+GUARD="$SCRIPT_DIR/../techdebt-loop-guard.sh"
+guard_rc() {   # guard_rc OUTCOME_FILE_VALUE COMMAND — the guard's exit code
+  jq -n --arg c "$2" '{tool_name:"Bash",tool_input:{command:$c}}' \
+    | TECHDEBT_OUTCOME_FILE="$1" bash "$GUARD" >/dev/null 2>&1
+  echo $?
+}
+t_assert_eq "guard blocks gh pr merge --admin" "2" "$(guard_rc /x 'gh pr merge 12 --admin')"
+t_assert_eq "guard blocks --admin wherever it sits" "2" "$(guard_rc /x 'gh pr merge --admin --merge 12')"
+t_assert_eq "guard blocks --admin inside a chain" "2" "$(guard_rc /x 'cd /tmp && gh pr merge 5 --auto --admin')"
+t_assert_eq "guard blocks a merge without --auto" "2" "$(guard_rc /x 'gh pr merge 12 --merge')"
+t_assert_eq "guard allows the one sanctioned merge" "0" "$(guard_rc /x 'gh pr merge 12 --auto --merge')"
+t_assert_eq "guard allows disarming auto-merge" "0" "$(guard_rc /x 'gh pr merge 12 --disable-auto')"
+t_assert_eq "guard blocks git push origin main" "2" "$(guard_rc /x 'git push origin main')"
+t_assert_eq "guard blocks git push origin HEAD:main" "2" "$(guard_rc /x 'git push origin HEAD:main')"
+t_assert_eq "guard blocks a refs/heads/main refspec" "2" "$(guard_rc /x 'git push origin +HEAD:refs/heads/main')"
+t_assert_eq "guard allows pushing a loop branch" "0" "$(guard_rc /x 'git push -u origin loop/12-fix-main-menu')"
+t_assert_eq "guard reads each chained command by itself" "0" \
+  "$(guard_rc /x 'git fetch origin main && git merge origin/main && git push origin loop/12-x')"
+t_assert_eq "guard allows unrelated commands" "0" "$(guard_rc /x 'gh pr view 12 --json state')"
+t_assert_eq "guard is inert outside a worker session" "0" "$(guard_rc '' 'gh pr merge 12 --admin')"
+# Shapes an honest worker really types: a capture, a subshell, a line
+# continuation, a shell keyword in front.
+t_assert_eq "guard sees a merge inside \$( )" "2" "$(guard_rc /x "out=\$(gh pr merge 12 --merge 2>&1); echo \"\$out\"")"
+t_assert_eq "guard sees a merge inside ( )" "2" "$(guard_rc /x '(gh pr merge 12 --merge)')"
+t_assert_eq "guard sees a merge after 'if !'" "2" "$(guard_rc /x 'if ! gh pr merge 5 --admin; then echo no; fi')"
+t_assert_eq "guard sees a push to main inside \$( )" "2" "$(guard_rc /x "out=\$(git push origin main)")"
+t_assert_eq "guard sees git -C DIR push" "2" "$(guard_rc /x 'git -C /tmp/wt push origin main')"
+t_assert_eq "guard joins a continued push" "2" "$(guard_rc /x "git push \\
+  origin main")"
+t_assert_eq "guard joins a continued merge before judging it" "0" "$(guard_rc /x "gh pr merge 12 \\
+  --auto --merge")"
+# Text that only MENTIONS a refused command is not that command.
+t_assert_eq "guard allows a commit message about pushing to main" "0" \
+  "$(guard_rc /x 'git commit -m "docs: workers never push to main"')"
+t_assert_eq "guard allows a comment that mentions gh pr merge" "0" \
+  "$(guard_rc /x 'gh pr comment 12 --body "second review done, gh pr merge --admin is never used"')"
+# A guard nobody wired up guards nothing: the settings file must call it.
+settings_run_guard() {
+  jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[]
+         | select(.type == "command") | .command | test("techdebt-loop-guard.sh")' \
+     "$SCRIPT_DIR/../../.claude/settings.json" >/dev/null
+}
+t_assert_ok "settings.json runs the guard before every Bash call" settings_run_guard
+
 # ---- main loop scenarios (stubbed claude / gh / sleep / osascript) ----
 # Scenario tests bypass the real timeout machinery: its watcher calls
 # `sleep`, which the stub turns into an instant no-op, so the watcher would
@@ -277,10 +442,26 @@ run_with_timeout() {
   wait "$child_pid"
 }
 
+# The same ORDERING rule covers the three gh-facing helpers below: their real
+# bodies are unit-tested ABOVE; the scenarios drive main() through stand-ins
+# so that each scenario's static gh stub does not have to answer them too.
+#   STUB_NO_REQUIRED_CHECKS=1  -> the auto-merge preflight fails
+#   STUB_DRY_RC=<0|1|2>        -> what dry_is_confirmed returns (default 0)
+#   STUB_REAL_SWEEP=1          -> run the real startup sweep
+required_checks_present() { [ "${STUB_NO_REQUIRED_CHECKS:-0}" != "1" ]; }
+dry_is_confirmed() { return "${STUB_DRY_RC:-0}"; }
+eval "real_$(declare -f sweep_stale_claims)"
+sweep_stale_claims() {
+  if [ "${STUB_REAL_SWEEP:-0}" = "1" ]; then real_sweep_stale_claims; fi
+}
+
 # make_stub_env SCENARIO_LINES... — builds a PATH shim dir with a fake
 # `claude` that consumes one scenario line per invocation:
 #   merged | skipped | dry | failed | merge-pending | failed-permission | smoke-ok
-#     -> writes that outcome to $TECHDEBT_OUTCOME_FILE (issue always 11)
+#     -> writes that outcome to $TECHDEBT_OUTCOME_FILE. The issue is 11,
+#        except that merged/skipped report a DIFFERENT issue per call
+#        (10 + call number), as a real run does.
+#   TOKEN#N -> the same, reporting issue N (e.g. skipped#11)
 #   merge-pending-noissue -> same, but with "issue": null (protocol violation)
 #   rate-limit:EPOCH -> prints the CLI limit error, writes nothing
 #   crash            -> writes nothing, exits 1
@@ -329,8 +510,13 @@ case "$line" in
     # signals the driver, instead of the instant-return other scenarios.
     /bin/sleep 30 ;;
   *)
-    printf '{"outcome":"%s","issue":11,"pr":null,"step":"test","detail":"denied: uv run pytest"}' \
-      "$line" > "${TECHDEBT_OUTCOME_FILE:?}"
+    issue=11
+    case "$line" in
+      *'#'*) issue="${line##*#}"; line="${line%%#*}" ;;
+      merged|skipped) issue=$((10 + n)) ;;
+    esac
+    printf '{"outcome":"%s","issue":%s,"pr":null,"step":"test","detail":"denied: uv run pytest"}' \
+      "$line" "$issue" > "${TECHDEBT_OUTCOME_FILE:?}"
     exit 0 ;;
 esac
 EOF
@@ -491,6 +677,79 @@ export TIMEOUT_SECS_LOG="$T_TMP/timeout-secs"
 run_main --timeout 5
 t_assert_eq "--timeout 5 gives the worker 18000 s" "18000" "$(head -1 "$TIMEOUT_SECS_LOG")"
 unset TIMEOUT_SECS_LOG
+t_teardown
+
+# ---- the driver refuses to launch without required checks ----
+t_setup; make_stub_env merged dry
+STUB_NO_REQUIRED_CHECKS=1 run_main
+t_assert_eq "no required checks: the driver refuses to start (exit 3)" "3" "$MAIN_RC"
+t_assert_ok "no required checks: no worker was spawned" grep -q "^0$" "$COUNTER"
+t_assert_ok "no required checks: the log says why" \
+  grep -q "required checks" "$T_TMP/main-out"
+t_teardown
+
+# A smoke run opens no PR, so it does not need the merge gate to exist.
+t_setup; make_stub_env smoke-ok
+STUB_NO_REQUIRED_CHECKS=1 run_main --smoke
+t_assert_eq "--smoke runs without the required-checks preflight" "0" "$MAIN_RC"
+t_teardown
+
+# ---- a worker's `dry` is checked, not believed ----
+# A worker whose `gh issue list` failed can report an empty queue. Exiting 0
+# on that word alone tells the operator the backlog is done when it is not.
+t_setup; make_stub_env dry merged dry
+STUB_DRY_RC=1 run_main --max-issues 2
+t_assert_ok "a contradicted dry is counted failed" grep -q "failed: 1" "$T_TMP/main-out"
+t_assert_ok "a contradicted dry does not end the run" grep -q "merged: 1" "$T_TMP/main-out"
+t_teardown
+
+t_setup; make_stub_env dry dry
+STUB_DRY_RC=2 run_main
+t_assert_eq "two unconfirmed dry reports stop the run as a failure" "1" "$MAIN_RC"
+t_assert_ok "the log says dry could not be confirmed" \
+  grep -q "could not confirm" "$T_TMP/main-out"
+t_teardown
+
+t_setup; make_stub_env dry
+STUB_DRY_RC=1 run_main --issue 11
+t_assert_eq "--issue N: dry on an open issue exits 1" "1" "$MAIN_RC"
+t_teardown
+
+t_setup; make_stub_env dry
+run_main --issue 11
+t_assert_eq "--issue N: dry on a closed issue exits 0" "0" "$MAIN_RC"
+t_assert_ok "--issue N: the log names the issue, not the backlog" \
+  grep -q "issue #11 is not open" "$T_TMP/main-out"
+t_assert_fail "--issue N: no 'backlog dry' message" grep -q "backlog dry" "$T_TMP/main-out"
+t_teardown
+
+# ---- an issue that comes back is a loop, not progress ----
+# A worker whose relabel failed still writes `skipped`; the issue keeps its
+# loop:ready label and is picked again, one full session per pass, for ever.
+t_setup; make_stub_env "skipped#11" "skipped#11" "skipped#11" dry
+run_main
+t_assert_eq "the same issue skipped twice stops the run (exit 2)" "2" "$MAIN_RC"
+t_assert_ok "it stopped on the second pass" grep -q "^2$" "$COUNTER"
+t_assert_ok "the log names the issue" grep -q "issue #11 came back" "$T_TMP/main-out"
+t_teardown
+
+t_setup; make_stub_env "merged#11" "merged#11" dry
+run_main
+t_assert_eq "the same issue merged twice stops the run (exit 2)" "2" "$MAIN_RC"
+t_teardown
+
+# ---- the loop home must be creatable, and the error must say so ----
+t_setup; make_stub_env merged dry
+: > "$T_TMP/afile"
+( PATH="$STUB:$PATH" LOOP_HOME="$T_TMP/afile/loophome" main ) > "$T_TMP/main-out" 2>&1
+t_assert_eq "an uncreatable loop home is fatal (exit 3)" "3" "$?"
+t_assert_ok "and is not reported as another loop running" \
+  grep -q "cannot create" "$T_TMP/main-out"
+t_assert_fail "no 'already running' message" grep -q "already running" "$T_TMP/main-out"
+# The same for the lock itself (acquire_lock alone, loop home missing).
+( LOOP_HOME="$T_TMP/nope"; acquire_lock ) > "$T_TMP/lock-out" 2>&1
+t_assert_eq "an uncreatable lock directory is fatal (exit 3)" "3" "$?"
+t_assert_ok "and says so" grep -q "cannot create the lock directory" "$T_TMP/lock-out"
 t_teardown
 
 # ---- numeric flags are validated ----
@@ -822,6 +1081,98 @@ t_assert_ok "a listed-closed issue loses its claim label even if the re-read fai
   grep -q "issue edit 424242 --remove-label loop:in-progress" "$GH_CALLS"
 t_assert_fail "a listed-closed issue is not closed a second time" \
   grep -q "issue close 424242" "$GH_CALLS"
+t_teardown
+
+# (A5) One failed query must not decide the cycle: the post-mortem retries,
+# and a merge that landed is found on the second try.
+t_setup; make_stub_env crash dry
+GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+GH_MERGED_TRIES="$T_TMP/merged-tries"; echo 0 > "$GH_MERGED_TRIES"; export GH_MERGED_TRIES
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+case "$*" in
+  *"issue list"*"--state closed"*) echo "424242" ;;
+  *"pr list"*"--state merged"*)
+    n=$(cat "${GH_MERGED_TRIES:?}"); n=$((n + 1)); echo "$n" > "$GH_MERGED_TRIES"
+    if [ "$n" -lt 2 ]; then exit 1; fi
+    printf '[{"headRefName":"loop/424242-fix-slug","mergedAt":"2999-01-01T00:00:00Z"}]' ;;
+  *"issue view 424242"*) echo "CLOSED" ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+run_main
+t_assert_ok "a merge found on the retry counts as merged" grep -q "merged: 1" "$T_TMP/main-out"
+t_assert_ok "and adds no failure" grep -q "failed: 0" "$T_TMP/main-out"
+t_teardown
+
+# (A6) STARTUP SWEEP. A closed issue that still carries loop:in-progress is
+# never revisited: workers list open issues only, and a later post-mortem's
+# time floor excludes the older merge. The driver clears such leftovers when
+# it starts, without counting them as this run's merges.
+t_setup; make_stub_env dry
+GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+case "$*" in
+  *"issue list"*"--state closed"*) printf '424242\n555\n' ;;
+  *"pr list"*"--state merged"*)
+    printf '[{"headRefName":"loop/424242-fix-slug","mergedAt":"2001-01-01T00:00:00Z"}]' ;;
+  *"issue view 424242"*) echo "CLOSED" ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+STUB_REAL_SWEEP=1 run_main
+t_assert_eq "a run that only swept exits 0" "0" "$MAIN_RC"
+t_assert_ok "sweep: stale claim removed from the closed, merged issue" \
+  grep -q "issue edit 424242 --remove-label loop:in-progress" "$GH_CALLS"
+# The label is ALL the sweep touches. An old merged loop PR does not prove
+# that every loop/<n>-* branch is merged (the issue may have been reopened
+# and worked again), so no worktree and no branch is deleted here.
+t_assert_fail "sweep: no worktree is removed" grep -q "worktree remove" "$GIT_CALLS"
+t_assert_fail "sweep: no branch is deleted" grep -q "branch -D\|push origin --delete" "$GIT_CALLS"
+t_assert_ok "sweep: the swept issue is not counted as this run's merge" \
+  grep -q "merged: 0" "$T_TMP/main-out"
+# 555 is closed with NO merged loop PR: somebody closed it by hand. Its
+# branch may hold unmerged work, so nothing is deleted; the operator is told.
+t_assert_fail "sweep: an issue with no merged PR is left alone" \
+  grep -q "issue edit 555" "$GH_CALLS"
+t_assert_ok "sweep: and is reported" grep -q "#555" "$T_TMP/main-out"
+t_teardown
+
+# A smoke run touches nothing, so it must not sweep either.
+t_setup; make_stub_env smoke-ok
+GH_CALLS="$T_TMP/gh-calls"; : > "$GH_CALLS"; export GH_CALLS
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+echo "$@" >> "${GH_CALLS:?}"
+EOF
+chmod +x "$STUB/gh"
+STUB_REAL_SWEEP=1 run_main --smoke
+t_assert_fail "--smoke does not run the startup sweep" grep -q "issue list" "$GH_CALLS"
+t_teardown
+
+# (A7) The same for the ARMED-merge scan: when the open-PR list cannot be
+# fetched, "no armed merge" is not known, and the log must say so. (This
+# scan runs inside a $(…) capture, so its log line travels on stderr.)
+t_setup; make_stub_env crash dry
+cat > "$STUB/gh" <<'EOF'
+#!/bin/bash
+case "$*" in
+  *"issue list"*"--state open"*) echo "424242" ;;
+  *"pr list"*"--state merged"*) printf '[]' ;;
+  *"pr list"*"--state open"*) exit 1 ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$STUB/gh"
+run_main
+t_assert_ok "a failed open-PR query is logged, not read as 'none armed'" \
+  grep -q "could not query GitHub (gh pr list --state open" "$T_TMP/main-out"
+t_assert_ok "and the cycle is counted failed" grep -q "failed: 1" "$T_TMP/main-out"
 t_teardown
 
 # (A4) The post-mortem could not ASK GitHub. An empty answer from a failed

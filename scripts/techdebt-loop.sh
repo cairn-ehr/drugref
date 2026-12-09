@@ -223,6 +223,85 @@ interruptible_sleep() {
   wait $!
 }
 
+# ---- asking GitHub (issue #364) ----
+# A `gh` that exits non-zero (network, rate limit, auth) says NOTHING about
+# GitHub's state. Reading its empty output as "no issues" or "no merge" is
+# how a run ends early with exit 0, or counts a landed merge as a failure.
+
+GH_RETRY_SECS=20   # pause between tries of one failed query
+
+# gh_retry ARGS... — run `gh ARGS`, up to three tries. Prints the answer of
+# the try that worked and returns 0; returns 1 when all three failed, and
+# then prints nothing. Callers still have to handle that 1.
+# shortcut: the pause runs inside the caller's $(…) capture, so a TERM/INT
+# sent to the driver waits up to 2 x GH_RETRY_SECS; hand the answer back in
+# a variable instead if that pause ever has to grow.
+gh_retry() {
+  local try out
+  for try in 1 2 3; do
+    if out="$(gh "$@")"; then
+      printf '%s' "$out"
+      return 0
+    fi
+    if [ "$try" -lt 3 ]; then interruptible_sleep "$GH_RETRY_SECS"; fi
+  done
+  return 1
+}
+
+# required_checks_present — does GitHub hold required checks for `main`?
+# Auto-merge is only a gate if it has checks to wait for: with none,
+# `gh pr merge --auto` merges at once, before CI has run. Rulesets do not
+# show in the branch-protection API, so ask the way the entry skill does:
+# which checks does GitHub mark required on a recently merged PR? The last
+# three are tried, because one merged by hand before its checks started has
+# no rows at all. Returns 0 when any of them lists a required check, 1 when
+# none does, 2 when GitHub could not be asked (no evidence is not a pass,
+# but the operator needs to know which of the two it was).
+required_checks_present() {
+  local prs pr rows
+  prs="$(gh_retry pr list --state merged --limit 3 --json number \
+           --jq '.[].number' 2>/dev/null)" || return 2
+  for pr in $prs; do
+    # gh exits 8 while a required check is pending and 1 when one failed:
+    # the rows are the evidence, the exit code is not.
+    rows="$(gh pr checks "$pr" --required 2>/dev/null | grep -c .)"
+    if [ "${rows:-0}" -gt 0 ]; then return 0; fi
+  done
+  return 1
+}
+
+# dry_is_confirmed — the driver's own check of a worker's `dry` outcome.
+# A worker whose issue query failed can report an empty queue; ending the
+# run with exit 0 on that word alone tells the operator the backlog is done
+# when it is not. Returns 0 = GitHub agrees there is nothing to do, 1 = it
+# still lists work, 2 = it could not be asked.
+#   normal run: no open issue is labelled loop:ready or loop:retry (or
+#               loop:epic under --include-epics) — the worker's own pick list.
+#   --issue N:  the worker writes `dry` only when N is not open.
+dry_is_confirmed() {
+  local label labels="loop:ready loop:retry" count state
+  if [ -n "$FORCE_ISSUE" ]; then
+    state="$(gh_retry issue view "$FORCE_ISSUE" --json state --jq .state 2>/dev/null)" \
+      || return 2
+    case "$state" in
+      CLOSED) return 0 ;;
+      OPEN)   return 1 ;;
+      *)      return 2 ;;
+    esac
+  fi
+  if [ "$INCLUDE_EPICS" = "1" ]; then labels="$labels loop:epic"; fi
+  for label in $labels; do
+    count="$(gh_retry issue list --state open --label "$label" --limit 500 \
+               --json number --jq length 2>/dev/null)" || return 2
+    case "$count" in
+      ''|*[!0-9]*) return 2 ;;
+      0) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 # ---- crash post-mortem (issue cairn-ehr#320) ----
 # A headless worker session terminates the instant its turn ends; a pending
 # background task never re-invokes it (that only works interactively). A
@@ -280,16 +359,24 @@ merged_loop_pr_after() {
 # auto-merge is enabled, restricted by adoption_candidate (scope +
 # once-only). Prints "<issue> <pr>"; prints nothing when there is none.
 # The open-PR list is fetched ONCE and re-queried per issue with jq — one
-# gh call instead of one per candidate. (A transient gh failure blanks the
-# list for this whole pass; the issue stays claimed and the next crash's
-# post-mortem — or the next worker's Step-0 recovery — retries.)
+# gh call instead of one per candidate. A gh failure that outlasts gh_retry
+# ends this pass with nothing adopted: the issue stays claimed and the next
+# crash's post-mortem — or the next worker's Step-0 recovery — retries. It
+# is LOGGED, to stderr because the caller captures this function's stdout:
+# an armed merge that could not be looked for must not read as "none armed".
 pending_automerge_pr() {
   local scope="${1:-}" issues n pr prs
-  issues="$(gh issue list --state open --label "loop:in-progress" \
-              --json number --jq '.[].number' 2>/dev/null)"
+  if ! issues="$(gh_retry issue list --state open --label "loop:in-progress" \
+                   --json number --jq '.[].number' 2>/dev/null)"; then
+    log "post-mortem could not query GitHub (gh issue list --state open failed three times) — an armed merge may go unseen" >&2
+    return 1
+  fi
   [ -n "$issues" ] || return 1
-  prs="$(gh pr list --state open --limit 50 \
-           --json number,headRefName,autoMergeRequest 2>/dev/null)"
+  if ! prs="$(gh_retry pr list --state open --limit 50 \
+                --json number,headRefName,autoMergeRequest 2>/dev/null)"; then
+    log "post-mortem could not query GitHub (gh pr list --state open failed three times) — an armed merge may go unseen" >&2
+    return 1
+  fi
   for n in $issues; do
     adoption_candidate "$n" "$scope" || continue
     pr="$(printf '%s' "$prs" \
@@ -383,13 +470,13 @@ adopt_crashed_merge() {
   # One merged-PR fetch serves every candidate below — see merged_loop_pr_after.
   # A FAILED gh is not "nothing merged": say so, or a network blip reads in
   # the log as a real failure (and two of those halt the run).
-  merged_prs="$(gh pr list --state merged --limit 50 \
+  merged_prs="$(gh_retry pr list --state merged --limit 50 \
                   --json headRefName,mergedAt 2>/dev/null)" \
-    || log "post-mortem could not query GitHub (gh pr list failed) — a landed merge may go unseen"
+    || log "post-mortem could not query GitHub (gh pr list failed three times) — a landed merge may go unseen"
   for issue_state in closed open; do
-    issues="$(gh issue list --state "$issue_state" --label "loop:in-progress" \
+    issues="$(gh_retry issue list --state "$issue_state" --label "loop:in-progress" \
                 --json number --jq '.[].number' 2>/dev/null)" \
-      || log "post-mortem could not query GitHub (gh issue list --state $issue_state failed)"
+      || log "post-mortem could not query GitHub (gh issue list --state $issue_state failed three times)"
     for n in $issues; do
       adoption_candidate "$n" "$scope" || continue
       if merged_loop_pr_after "$n" "$start" "$merged_prs"; then
@@ -425,6 +512,42 @@ adopt_crashed_merge() {
   return 1
 }
 
+# sweep_stale_claims — run once when the driver starts. A CLOSED issue that
+# still carries loop:in-progress is wreckage nobody else will ever clear:
+# workers list open issues only, and a later post-mortem looks only at
+# merges newer than its own cycle. This happens when a worker died after
+# its merge and the post-mortem of that moment could not reach GitHub.
+#   merged loop/<n>-* PR exists -> remove the stale label.
+#   none found -> somebody closed the issue by hand: tell the operator.
+# Only the label is touched, never a worktree or a branch. "A loop PR for
+# this issue merged at some time" does not prove that every loop/<n>-*
+# branch is merged (an issue can be reopened and worked a second time), and
+# a leftover worktree costs disk space while a deleted branch costs work.
+# Not counted in this run's ledger: these merges belong to an earlier run.
+sweep_stale_claims() {
+  local issues prs n
+  if ! issues="$(gh_retry issue list --state closed --label "loop:in-progress" \
+                   --limit 500 --json number --jq '.[].number' 2>/dev/null)"; then
+    log "startup sweep: could not list closed issues (gh failed three times) — skipped"
+    return 0
+  fi
+  [ -n "$issues" ] || return 0
+  if ! prs="$(gh_retry pr list --state merged --limit 200 \
+                --json headRefName,mergedAt 2>/dev/null)"; then
+    log "startup sweep: could not list merged PRs (gh failed three times) — skipped"
+    return 0
+  fi
+  for n in $issues; do
+    if merged_loop_pr_after "$n" 0 "$prs"; then
+      log "startup sweep: issue #$n is closed and its loop PR merged — removing the stale loop:in-progress label"
+      gh issue edit "$n" --remove-label "loop:in-progress" >/dev/null 2>&1 \
+        || log "warning: could not remove loop:in-progress from #$n — remove it manually"
+    else
+      log "startup sweep: closed issue #$n still carries loop:in-progress, with no merged loop/$n-* PR among the last 200 — check it by hand"
+    fi
+  done
+}
+
 # ---- single-instance lock ----
 # Two concurrent loops would race on labels and worktrees. `mkdir` is the
 # portable atomic test-and-set; the PID file lets a later run distinguish
@@ -436,6 +559,10 @@ acquire_lock() {
     echo $$ > "$lockdir/pid"
     return 0
   fi
+  # mkdir failed and there is still no lock: nobody holds it, the directory
+  # just cannot be made (read-only or missing loop home). Say that, instead
+  # of the caller's "another techdebt-loop is already running".
+  [ -d "$lockdir" ] || die "cannot create the lock directory $lockdir"
   local oldpid
   oldpid="$(cat "$lockdir/pid" 2>/dev/null || true)"
   # If the pid file is empty/missing, we hit a TOCTOU race: the lock
@@ -589,15 +716,50 @@ fail_cycle() {
   fi
 }
 
+# stop_if_repeat — the no-progress guard. A `merged` or `skipped` issue must
+# never be picked again in the same run: merged closes it, skipped relabels
+# it. If one comes back, its label did not change (the worker's `gh issue
+# edit` failed and it reported success anyway), and the loop would spend one
+# full session on it per pass, for ever. Stop and hand it to the operator.
+# (`failed` is not tracked: a failed issue legitimately returns once, as
+# loop:retry. Neither are post-mortem adoptions: an adopted issue that could
+# not be closed is LEFT for the next worker to finish.)
+stop_if_repeat() {
+  local n
+  n="$(jq -r '.issue // empty' "$OUTCOME_FILE" 2>/dev/null)"
+  case "$n" in
+    ''|*[!0-9]*) return 0 ;;   # no usable issue number: nothing to compare
+  esac
+  case " $SEEN_ISSUES " in
+    *" $n "*)
+      log "OPERATOR ACTION REQUIRED — issue #$n came back after this run already finished it (now: $OUTCOME)."
+      log "  Its labels still make it eligible: a relabel that failed, or (with --include-epics) an issue"
+      log "  relabelled loop:epic and picked again. Set its loop:* label by hand, then re-run."
+      summarize; exit 2 ;;
+  esac
+  SEEN_ISSUES="$SEEN_ISSUES $n"
+}
+
 main() {
   parse_args "$@"
   require_cmds claude gh jq git
   # Always operate from the repo root, wherever the script was called from.
   cd "$(cd "$(dirname "$0")/.." && pwd)" || die "cannot cd to repo root"
-  mkdir -p "$LOOP_HOME"
+  mkdir -p "$LOOP_HOME" || die "cannot create the loop home $LOOP_HOME"
   if [ "$SETUP_LABELS_ONLY" = "1" ]; then
     setup_labels || die "could not create every loop:* label (see the gh errors above)"
     exit 0
+  fi
+  # A smoke worker opens no PR, so it needs no merge gate. Every other mode
+  # arms auto-merge, which is only a gate when GitHub has checks to wait for.
+  if [ "$SMOKE" != "1" ]; then
+    local checks_rc=0
+    required_checks_present || checks_rc=$?
+    case "$checks_rc" in
+      0) ;;
+      2) die "could not ask GitHub for the required checks on main (gh failed three times; try: gh auth status)" ;;
+      *) die "no required checks are listed on the last merged PRs. Without them auto-merge merges before CI runs. Check: gh ruleset check main" ;;
+    esac
   fi
   acquire_lock || die "another techdebt-loop is already running"
   trap release_lock EXIT
@@ -615,7 +777,9 @@ main() {
   CONSEC_FAIL=0
   WAITED_TOTAL=0
   ADOPT_SEEN=""   # issues the crash post-mortem already adopted/abandoned
+  SEEN_ISSUES=""  # issues a worker reported merged/skipped (stop_if_repeat)
   local max_wait_secs=$((MAX_WAIT_HOURS * 3600))
+  if [ "$SMOKE" != "1" ]; then sweep_stale_claims; fi
 
   while :; do
     # --max-issues counts completed issue attempts (merged+failed+skipped).
@@ -648,15 +812,33 @@ main() {
     fi
     case "$OUTCOME" in
       merged)
-        N_MERGED=$((N_MERGED + 1)); CONSEC_FAIL=0 ;;
+        N_MERGED=$((N_MERGED + 1)); CONSEC_FAIL=0
+        stop_if_repeat ;;
       skipped)
-        N_SKIPPED=$((N_SKIPPED + 1)); CONSEC_FAIL=0 ;;
+        N_SKIPPED=$((N_SKIPPED + 1)); CONSEC_FAIL=0
+        stop_if_repeat ;;
       smoke-ok)
         log "smoke test passed: skill invocation + outcome plumbing verified"
         summarize; exit 0 ;;
       dry)
-        log "backlog dry: no loop:ready issues remain"
-        summarize; exit 0 ;;
+        # Checked, not believed — see dry_is_confirmed.
+        local dry_rc=0
+        dry_is_confirmed || dry_rc=$?
+        if [ "$dry_rc" = "0" ]; then
+          if [ -n "$FORCE_ISSUE" ]; then
+            log "issue #$FORCE_ISSUE is not open — nothing to do"
+          else
+            log "backlog dry: no loop:ready issues remain"
+          fi
+          summarize; exit 0
+        fi
+        if [ "$dry_rc" = "1" ]; then
+          log "worker reported dry, but GitHub still lists work for it — counting the cycle failed"
+        else
+          log "worker reported dry and the driver could not confirm it (gh failed three times) — counting the cycle failed"
+        fi
+        OUTCOME="failed"
+        fail_cycle ;;
       failed-permission)
         # Operator-actionable stop: a denied tool call OR a missing repo
         # setting (e.g. auto-merge disabled). The detail says which.
