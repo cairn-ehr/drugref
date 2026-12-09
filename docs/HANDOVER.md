@@ -14,13 +14,13 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-09): #304 long headings** (PROJECT-NOTES § of that name): a glued "7 DRUG INTERACTIONS" title and
-a ", and other drugs ..." partner-list tail no longer reject a heading; "... system inhibitors" is a class head. Harness:
-156 gain, 6 lose; no database written. Previous round: class aliases (**`db/099`**, SPL run 22). No SPL_LAB run since
-run 21. **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module
-(`src/signing/`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
-in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
-route in one of the three lists of `router_validation_tests.rs`; **a live test that seeds an administrator must follow
-`live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
+a ", and other drugs ..." partner-list tail no longer reject a heading (no name read from the tail); "... system
+inhibitors" is a class head. Harness: 156 gain, 6 lose; no database written. Owner rulings: **#360**. Previous round:
+class aliases (**`db/099`**, SPL run 22). No SPL_LAB run since run 21. **Service `lib.rs` and `lab_effect_signing.rs`
+are at 500 lines: new service code goes in a child module (`src/signing/`).** **Standing (§ "Debt round 3"):** a new
+reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which
+states nothing); a new authenticated route in one of the three lists of `router_validation_tests.rs`; **a live test that
+seeds an administrator must follow `live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
 SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**

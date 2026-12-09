@@ -8618,7 +8618,7 @@ depletion, particularly hypokalemia, may occur." has no co-administration cue, s
 Now, if the cue finds none (or there is no cue), the text before the sentence's FIRST colon is read the same way as
 the text after a cue (same skips: ambiguous names, the label's own drugs, a drug inside a term or a class phrase;
 the earliest wins). The cue still wins, so a heading only fills a reading that had none. **A heading must be short
-and verb-free** (`_is_heading`): at most 6 words after stripping a section number and every bracket ("(e.g.,
+and verb-free** (`_is_heading`, now `_heading_end`): at most 6 words after stripping a section number and every bracket ("(e.g.,
 NSAIDs, Aspirin, Warfarin)": its names are still read), and none of `_NOT_A_HEADING`'s verb or lab words. The
 matcher now also runs on a wording with a ":" and no cue. Tables still read no co-medication. **No database was
 written.**
@@ -8675,7 +8675,7 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
 co-medication counts rise by 2,437 drug and 735 class readings over the pre-round reader's (figures above, from the
 harness, not a run). Statements, the worklist and the precision sample were NOT re-measured.
 
-Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, `_NOT_A_HEADING`),
+Code map: `ingest/spl_lab_comed.py` (`co_medication`, `_first_named`, `_is_heading`, now `_heading_end`, `_NOT_A_HEADING`),
 `ingest/spl_lab_read.py` (`read_wording`'s matcher gate), `tests/test_spl_lab_read_heading.py`.
 
 ## Lab effects: class aliases (#304, 2026-12-08) — `db/099`, SPL run 22 on `drugref_alias304`, suite 4343 → 4368
@@ -8774,7 +8774,7 @@ Code map: `ingest/spl_class_vocab.py` (`CLASS_ALIASES`, `alias_entries`), `spl_c
 `ingest/spl_lab_run.py` (`own_classes_by_wording`), `db/099`; tests in `test_spl_class_vocab.py`,
 `test_spl_class_evidence.py`, `test_spl_lab_read.py`, `test_spl_lab_run.py`.
 
-## Lab effects: long headings (#304, 2026-12-09) — no migration, no ingest run, suite 4368 → 4375
+## Lab effects: long headings (#304, 2026-12-09) — no migration, no ingest run, suite 4368 → 4383
 
 **Two heading forms the bound of § "a co-medication in a heading" rejected are partner headings, and one class-head
 gap read a drug inside a class.** All in `ingest/spl_lab_comed.py`; **no database was written.**
@@ -8815,14 +8815,21 @@ artefact was (§ "Lab effects: a term that potentiates"); a standing limit, like
 
 **Traps.**
 - **The tail regex lists the head nouns it knows** (drugs, agents, medications, medicines, up to 3 words after
-  "other"): "and other potassium-sparing products:" is not a tail. A new form needs a corpus count first.
+  "other", hyphenated ones too since the PR #359 review): "and other potassium-sparing products:" is not a tail. A
+  new form needs a corpus count first.
 - **A list with a tail has NO word limit.** The verb and lab words are still searched in the list, and a bracket
-  left open still rejects it.
+  left open still rejects it. Nothing else guards a non-list lead-in with a tail ("Patients in the trial took
+  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360.
+- **No name is read from the tail** (PR #359 review): it is not searched for verb words, so "Lisinopril, and other
+  drugs that interact with warfarin:" read warfarin before the fix. `_heading_end` returns where the tail starts and
+  the partner search stops there, so a name in a bracket inside the tail is not read either. Neither this nor the
+  hyphenated modifiers were re-measured on the harness: the tail-carrying gains above name their partner before
+  the tail, but hyphenated tails may add readings the next SPL_LAB run will count.
 
 **Next SPL_LAB run vs run 21:** co-medication counts rise by the 156 and fall by the 6 above over § "Lab effects:
 class aliases"' harness figures. Statements, the worklist and the precision sample were NOT re-measured.
 
-Code map: `ingest/spl_lab_comed.py` (`_HEADING_LEAD`, `_OTHER_DRUGS_TAIL`, `_is_heading`, `_CLASS_HEAD`); tests in
+Code map: `ingest/spl_lab_comed.py` (`_HEADING_LEAD`, `_OTHER_DRUGS_TAIL`, `_heading_end`, `_CLASS_HEAD`); tests in
 `tests/test_spl_lab_read_heading.py`.
 
 ## The standing open-issue ledger
@@ -9275,7 +9282,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4375 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4383 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

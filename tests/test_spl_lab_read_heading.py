@@ -7,11 +7,12 @@ no co-medication. Now, when no cue names one, the drugs and classes in the text
 before the sentence's first colon are read the same way as the text after a cue.
 The cue still wins, so the heading only ever fills a reading that had none.
 
-Only a SHORT, verb-free heading counts (`spl_lab_comed._is_heading`): measured on
-the corpus, a long colon lead-in is mostly an adverse-reaction list naming the
-label's own drug ("Voluntary reports of adverse reactions temporally associated
-with fluoxetine ...:"), and a lab-test heading names an analyte the registry also
-holds as a drug ("Serum Potassium:").
+Only a SHORT, verb-free heading counts (`spl_lab_comed._heading_end`), or a
+partner list ending in ", and other drugs ...": measured on the corpus, a long
+colon lead-in is mostly an adverse-reaction list naming the label's own drug
+("Voluntary reports of adverse reactions temporally associated with fluoxetine
+...:"), and a lab-test heading names an analyte the registry also holds as a drug
+("Serum Potassium:").
 
 A sentence is shortened from a row of the tuning round's precision sample
 (`--seed 304`), or from a corpus heading of the measurement, or constructed, as
@@ -237,3 +238,30 @@ def test_a_drug_before_system_and_a_class_head_is_no_partner():
     as the head of a class phrase even with "system" between."""
     assert _co("Renin-angiotensin-aldosterone system inhibitors: Monitor for "
                "hyperkalemia (7.2)") is None
+
+
+def test_a_name_in_the_other_drugs_tail_is_no_partner():
+    """Constructed (PR #359 review): the tail is not searched for verb words, so
+    no name is read from it either; here it describes the other drugs. The
+    label's own drug is the only name before the tail."""
+    assert _co("Lisinopril, and other drugs that interact with warfarin: "
+               "Hyperkalemia.", own=frozenset({LISINOPRIL})) is None
+
+
+#: Constructed: 7 words, one past the bound, so only a tail lets it in.
+_SEVEN = "Warfarin, heparin, clopidogrel, ticlopidine, dipyridamole, prasugrel, "
+
+
+@pytest.mark.parametrize("tail", [
+    "and other serotonergic drugs",
+    # a hyphenated modifier ("QT-prolonging", "potassium-sparing")
+    "and other QT-prolonging drugs",
+    "and other anticoagulant or antiplatelet drugs",
+    "and other agents",
+    "or other medications",
+    "and other medicines",
+    # a line break inside the tail does not hide it
+    "and other drugs known to\ncause bleeding",
+])
+def test_an_other_drugs_tail_takes_modifiers_and_other_nouns(tail):
+    assert _co(_SEVEN + tail + ": Hyperkalemia.") == WARFARIN
