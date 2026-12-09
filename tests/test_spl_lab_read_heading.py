@@ -26,15 +26,16 @@ from drugref.ingest import spl_lab_read as r
 from drugref.ingest import spl_match
 from tests.test_spl_lab_read import DIRECTIONS
 
-WARFARIN, LISINOPRIL, ASPIRIN, ANGIOTENSIN, POTASSIUM = (
-    "u-warfarin", "u-lisinopril", "u-aspirin", "u-angiotensin-ii", "u-potassium")
+WARFARIN, LISINOPRIL, ASPIRIN, ANGIOTENSIN, POTASSIUM, ALDOSTERONE = (
+    "u-warfarin", "u-lisinopril", "u-aspirin", "u-angiotensin-ii", "u-potassium",
+    "u-aldosterone")
 CORTICOSTEROID, LMWH = "c-corticosteroid", "c-lmwh"
 VOCAB = spl_match.build_vocabulary([
     spl_match.Entry(kind=spl_match.KIND_MOIETY, key=name, display=name,
                     moiety_uuid=uuid)
     for name, uuid in (("warfarin", WARFARIN), ("lisinopril", LISINOPRIL),
                        ("aspirin", ASPIRIN), ("angiotensin II", ANGIOTENSIN),
-                       ("potassium", POTASSIUM))])
+                       ("potassium", POTASSIUM), ("aldosterone", ALDOSTERONE))])
 CLASS_VOCAB = spl_match.build_vocabulary([
     spl_match.Entry(kind=spl_match.KIND_CLASS, key=key, display=key, class_uuid=uuid)
     for key, uuid in (("corticosteroids", CORTICOSTEROID),
@@ -91,11 +92,6 @@ def test_the_labels_own_drug_in_a_heading_is_no_co_medication():
 
 
 @pytest.mark.parametrize("text", [
-    # spironolactone (the sample row 48): 17 words, past the bound, and "cause"
-    # is a verb word
-    "Angiotensin II antagonists, aldosterone blockers, heparin, low molecular "
-    "weight heparin, and other drugs known to cause hyperkalemia: Concomitant "
-    "administration may lead to severe hyperkalemia.",
     # constructed: a verb-free heading one word past the bound (7 words)
     "Warfarin, heparin, clopidogrel, ticlopidine, dipyridamole, or prasugrel: "
     "Monitor for bleeding.",
@@ -184,3 +180,60 @@ def test_an_ambiguous_name_in_a_heading_is_skipped():
 
     assert co("Heparin, warfarin: Monitor for bleeding.") == WARFARIN
     assert co("Anticoagulants, corticosteroids: Monitor for bleeding.") == CORTICOSTEROID
+
+
+@pytest.mark.parametrize("text, expected", [
+    # spironolactone (the sample row 48): a partner list ending in ", and other
+    # drugs known to cause ...". The tail is dropped, so neither its verb word
+    # ("cause") nor the list's 10 words reject it. "Angiotensin II" heads a
+    # class phrase and "aldosterone" one ("blockers"), so LMWH is the earliest.
+    ("Angiotensin II antagonists, aldosterone blockers, heparin, low molecular "
+     "weight heparin, and other drugs known to cause hyperkalemia: Concomitant "
+     "administration may lead to severe hyperkalemia.", LMWH),
+    # a corpus heading of the measurement: ", or other ... drugs" (9 words)
+    ("NSAIDs, Aspirin, or Other Drugs Affecting Coagulation or Bleeding: "
+     "Hyperkalemia.", ASPIRIN),
+])
+def test_a_partner_list_ending_in_other_drugs_is_a_heading(text, expected):
+    assert _co(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    # constructed after the corpus's "The known effects of indomethacin and other
+    # drugs of this class on the human fetus ... include:" (45 readings in the
+    # measurement): no comma before "and other", so it is no list's tail
+    "Effects of warfarin and other drugs of this class on the fetus: "
+    "hypokalemia.",
+    # constructed: the verb words are still searched in the list before the tail
+    "Warfarin was given, and other drugs known to cause bleeding: Hyperkalemia.",
+])
+def test_an_other_drugs_tail_without_a_list_is_no_heading(text):
+    assert _co(text) is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    # celecoxib (corpus): the section title is glued to the heading, which is 5
+    # words without it and 7 with "DRUG INTERACTIONS"
+    ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis (e.g., warfarin, "
+     "aspirin, SSRIs/SNRIs): Monitor patients for bleeding.", WARFARIN),
+    # benazepril/hydrochlorothiazide (corpus): no section number
+    ("Drug Interactions Potassium Supplements and Potassium-Sparing Diuretics: "
+     "Hyperkalemia may result.", POTASSIUM),
+])
+def test_a_glued_drug_interactions_title_does_not_count(text, expected):
+    assert _co(text) == expected
+
+
+def test_a_drug_interactions_title_is_stripped_only_at_the_start():
+    """Constructed: in the middle of a lead-in its words count (8 words; 6 if
+    they were stripped anywhere)."""
+    assert _co("Notes on drug interactions warfarin aspirin heparin clopidogrel: "
+               "hyperkalemia.") is None
+
+
+def test_a_drug_before_system_and_a_class_head_is_no_partner():
+    """Corpus (6 readings read the drug aldosterone): "Renin-angiotensin-
+    aldosterone system inhibitors" names a class, so "aldosterone" is skipped
+    as the head of a class phrase even with "system" between."""
+    assert _co("Renin-angiotensin-aldosterone system inhibitors: Monitor for "
+               "hyperkalemia (7.2)") is None

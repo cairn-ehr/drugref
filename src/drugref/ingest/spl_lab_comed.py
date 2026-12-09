@@ -22,8 +22,11 @@ def _rx(pattern: str) -> re.Pattern[str]:
 
 #: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
 #: II receptor antagonists"), which the class vocabulary may not hold (#304).
+#: "system" may come between: "renin-angiotensin-aldosterone system inhibitors"
+#: is a class, not the drug aldosterone (6 readings read it before).
 _CLASS_HEAD = _rx(
-    r"[\s-]+(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
+    r"[\s-]+(?:system[\s-]+)?"
+    r"(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
 #: A co-administration cue: the drug or class named AFTER it is the co-medication.
 CO_MED_CUE = _rx(
     r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
@@ -42,9 +45,21 @@ CO_MED_CUE = _rx(
 #: with ...:"), and a lab-test heading names an analyte the registry also holds as
 #: a drug ("Serum Potassium:", "Creatinine, Blood Urea Nitrogen:").
 _HEADING_MAX_WORDS = 6
-#: Stripped before counting: a section number ("7.3 "). A bullet needs no strip:
-#: it is no `\w` word, and before a number the sentence already starts at the number.
-_HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?")
+#: Stripped before counting: a section number ("7.3 ") and a section title glued
+#: to the heading ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis
+#: (e.g., warfarin, ...):", 132 readings in the measurement). A bullet needs no
+#: strip: it is no `\w` word, and before a number the sentence already starts at
+#: the number.
+_HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?(?:drug\s+interactions\s+)?")
+#: The tail of a PARTNER LIST: ", and other drugs known to cause hyperkalemia"
+#: (spironolactone, the sample row 48), ", or Other Drugs Affecting Coagulation".
+#: A heading with this tail is a list of partners, so the tail is dropped before
+#: the verb-word search and the list is not held to the word limit. The comma is
+#: required: "The known effects of indomethacin and other drugs of this class
+#: ... include:" (45 readings) is no list.
+_OTHER_DRUGS_TAIL = _rx(
+    r",\s+(?:and|or)\s+other\s+(?:\w+\s+){0,3}?"
+    r"(?:drugs|agents|medications|medicines)\b.*$")
 #: Stripped before counting: a bracket, mostly an example list ("(e.g., NSAIDs,
 #: Aspirin, Warfarin)"), whose names are still read.
 _BRACKET = _rx(r"\([^()]*\)|\[[^\[\]]*\]")
@@ -72,12 +87,18 @@ _PATIENT_CUE = _rx(r"(?:in\s+)?patients\b")
 def _is_heading(heading: str) -> bool:
     """True when the text before a sentence's first colon can name a partner:
     at most `_HEADING_MAX_WORDS` words outside a bracket, after any section
-    number, no bracket left open (the colon is inside it: "Warfarin (see
-    7.2: ..."), and none of `_NOT_A_HEADING`'s verb or lab words. The word list is
-    searched in the WHOLE heading, brackets included: "(including warfarin)"
-    rejects it, which loses a reading but never adds a wrong one."""
+    number or glued "Drug Interactions" title, no bracket left open (the colon
+    is inside it: "Warfarin (see 7.2: ..."), and none of `_NOT_A_HEADING`'s verb
+    or lab words. The word list is searched in the WHOLE heading, brackets
+    included: "(including warfarin)" rejects it, which loses a reading but never
+    adds a wrong one. A partner list ending in ", and other drugs ..."
+    (`_OTHER_DRUGS_TAIL`) is judged without its tail and has no word limit."""
+    tail = _OTHER_DRUGS_TAIL.search(heading)
+    if tail is not None:
+        heading = heading[:tail.start()]
     bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
-    return (len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS
+    return ((tail is not None
+             or len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS)
             and "(" not in bare and "[" not in bare
             and not _NOT_A_HEADING.search(heading))
 

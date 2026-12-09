@@ -13,11 +13,11 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-08): #304 class aliases** (PROJECT-NOTES § of that name): "NSAIDs", "ARBs", "SSRIs" ... match
-(`CLASS_ALIASES`, **`db/099`**) in both readers; the lab reader skips the label's own CLASS. **SPL run 22: class rows
-299,374 → 430,491, floor restated.** No SPL_LAB run (next: co-med drug 36,508 → 30,822, class 10,572 → 19,343).
-**Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`
-holds `pending.rs` and `verification.rs`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
+**Last round (2026-12-09): #304 long headings** (PROJECT-NOTES § of that name): a glued "7 DRUG INTERACTIONS" title and
+a ", and other drugs ..." partner-list tail no longer reject a heading; "... system inhibitors" is a class head. Harness:
+156 gain, 6 lose; no database written. Previous round: class aliases (**`db/099`**, SPL run 22). No SPL_LAB run since
+run 21. **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module
+(`src/signing/`).** **Standing (§ "Debt round 3"):** a new reader of `curated_lab_effect` goes
 in `tests/test_lab_effect_reader_contract.py` (a live row can be `withdrawn`, which states nothing); a new authenticated
 route in one of the three lists of `router_validation_tests.rs`; **a live test that seeds an administrator must follow
 `live_accounts.rs`**. Suite total: **only** in PROJECT-NOTES § "How to run / test".
@@ -41,8 +41,8 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #304 left long/verb headings, previous-sentence partners. **Then:** #292. **⇒ OWNER:** close #311, #301,
-#304? Rule #355, **#356** ("ACE inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
+**⇒ NEXT:** #292 is owner rulings only. **⇒ OWNER:** close #304 (left: previous-sentence partners, out of reach), #311,
+#301? Rule #355, **#356** ("ACE inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
