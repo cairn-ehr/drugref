@@ -5,7 +5,7 @@ use crate::lab_effects::{create, load, EVIDENCE_LIMIT};
 use crate::live_lab_seed::{seed_extra_occurrences, seed_lab_effect_pair, LabSeed};
 use axum::http::StatusCode;
 use reviewer_domain::{
-    CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
+    ApiErrorCode, CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
     LabEffectVerdict, SignatureStatus,
 };
 use sqlx::{postgres::PgPoolOptions, PgPool};
@@ -156,6 +156,7 @@ async fn live_lab_ruling_race_is_a_conflict() {
     assert!(error
         .message()
         .contains("changed since this form was loaded"));
+    assert_eq!(error.code(), Some(ApiErrorCode::StaleForm));
     let mut revise = request(&seed);
     revise.verdict = LabEffectVerdict::CannotEstablish;
     revise.expected_revision_id = Some(first.rulings[0].revision_id);
@@ -272,6 +273,7 @@ async fn live_lab_ruling_without_readings_is_refused() {
         .expect_err("no readings");
     assert_eq!(error.status(), StatusCode::CONFLICT);
     assert!(error.message().contains("no label readings left"));
+    assert_eq!(error.code(), None);
     let mut revise = request(&seed);
     revise.verdict = LabEffectVerdict::CannotEstablish;
     revise.expected_revision_id = Some(first.rulings[0].revision_id);

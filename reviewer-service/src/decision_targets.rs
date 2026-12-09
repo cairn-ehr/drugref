@@ -151,9 +151,7 @@ pub(super) async fn resolve_question(
     kind: ReviewKind,
     target_key: &str,
 ) -> Result<Uuid, AppError> {
-    let gap_kind = gap_kind(kind).ok_or_else(|| {
-        AppError::bad_request("class lab-effect rulings carry no worklist question")
-    })?;
+    let gap_kind = required_gap_kind(kind)?;
     sqlx::query_scalar(
         "SELECT question_uuid FROM drugref.open_question WHERE gap_kind = $1 AND gap_key = $2",
     )
@@ -165,7 +163,8 @@ pub(super) async fn resolve_question(
 }
 
 /// Return the open-question vocabulary associated with a GUI review kind; `None` for a
-/// class lab-effect ruling, which no worklist question asks for.
+/// class lab-effect ruling, which no worklist question asks for. The ONLY copy of this
+/// mapping (#312): a new `ReviewKind` is added here and nowhere else.
 fn gap_kind(kind: ReviewKind) -> Option<&'static str> {
     match kind {
         ReviewKind::InteractionRule => Some("uncurated_interaction_rule"),
@@ -173,6 +172,13 @@ fn gap_kind(kind: ReviewKind) -> Option<&'static str> {
         ReviewKind::LabEffect => Some("unconfirmed_label_lab_effect"),
         ReviewKind::ClassLabEffect => None,
     }
+}
+
+/// Like [`gap_kind`], for a caller that must name a worklist question: a class lab-effect
+/// ruling has none, so it is refused with 400 rather than looked up as NULL.
+pub(crate) fn required_gap_kind(kind: ReviewKind) -> Result<&'static str, AppError> {
+    gap_kind(kind)
+        .ok_or_else(|| AppError::bad_request("class lab-effect rulings carry no worklist question"))
 }
 
 /// Derive the release snapshot from the candidate projection, never from the client.

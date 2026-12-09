@@ -27,16 +27,10 @@
   } from "./lib/classLabEffects";
   import type { ClassLabEffectRecord, CreateClassLabEffectRulingRequest } from "./lib/classLabEffectTypes";
   import type { LabEffectRuling } from "./lib/labEffectTypes";
-
-  /** The service's 409s when the key's live revision or the class's membership moved meanwhile. */
-  const STALE_PATTERN = /changed since this (form|record) was loaded/;
-
-  /**
-   * The native shell's two failures that do NOT mean the service refused: the request (or its
-   * reply) was lost on the way, or the reply could not be decoded. The service commits before it
-   * replies, so after either one the ruling may already be live for every member.
-   */
-  const UNCONFIRMED_PATTERN = /^(cannot reach the review service|review service returned invalid JSON)/;
+  // A stale form (the key's live revision or the class's membership moved meanwhile) and an
+  // unconfirmed write (request or reply lost: the ruling may already be live for every member)
+  // come as flags on the native shell's CommandError, not as wording to match (#320).
+  import { errorText, isStaleForm, isUnconfirmed } from "./lib/commandError";
 
   /** Copy fixed by the design spec (§5.3), shown verbatim in the preview. */
   const HOLDS_COPY = "This ruling is read by consumers as soon as you submit it, for every member listed; signing comes after.";
@@ -109,10 +103,10 @@
       previewing = false;
       onRecorded(updated, request);
     } catch (error) {
-      const message = String(error);
+      const message = errorText(error);
       previewing = false;
-      if (STALE_PATTERN.test(message)) onStale(message);
-      else if (UNCONFIRMED_PATTERN.test(message)) onUnconfirmed(message);
+      if (isStaleForm(error)) onStale(message);
+      else if (isUnconfirmed(error)) onUnconfirmed(message);
       else errorMessage = message;
     } finally {
       saving = false;

@@ -8,6 +8,7 @@ use reviewer_domain::{
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
+use crate::decision_targets::required_gap_kind;
 use crate::AppError;
 
 /// Database projection for one attributed annotation ledger row.
@@ -140,24 +141,11 @@ async fn resolve_question(
         "SELECT question_uuid FROM drugref.open_question \
          WHERE gap_kind = $1 AND gap_key = $2 AND is_current",
     )
-    .bind(gap_kind(kind)?)
+    .bind(required_gap_kind(kind)?)
     .bind(target_key)
     .fetch_optional(pool)
     .await?;
     question_uuid.ok_or_else(|| AppError::not_found("review target is no longer current"))
-}
-
-/// Return the open-question vocabulary associated with a GUI review kind. A class
-/// lab-effect ruling has no question, so it has no working notes or references: 400.
-fn gap_kind(kind: ReviewKind) -> Result<&'static str, AppError> {
-    match kind {
-        ReviewKind::InteractionRule => Ok("uncurated_interaction_rule"),
-        ReviewKind::ConditionContradiction => Ok("uncurated_condition_contradiction"),
-        ReviewKind::LabEffect => Ok("unconfirmed_label_lab_effect"),
-        ReviewKind::ClassLabEffect => Err(AppError::bad_request(
-            "class lab-effect rulings carry no worklist question",
-        )),
-    }
 }
 
 /// Return all annotation rows for one question in insertion order.
@@ -255,7 +243,8 @@ fn parse_reference_scheme(value: &str) -> Result<EvidenceReferenceScheme, AppErr
 #[cfg(test)]
 mod tests {
     use super::{
-        create_annotation, create_evidence_reference, gap_kind, load, parse_reference_scheme,
+        create_annotation, create_evidence_reference, load, parse_reference_scheme,
+        required_gap_kind,
     };
     use reviewer_domain::{
         CreateAnnotationRequest, CreateEvidenceReferenceRequest, EvidenceReferenceScheme,
@@ -268,14 +257,18 @@ mod tests {
     #[test]
     fn review_kinds_resolve_to_existing_question_vocabularies() {
         assert_eq!(
-            gap_kind(ReviewKind::InteractionRule).expect("interaction"),
+            required_gap_kind(ReviewKind::InteractionRule).expect("interaction"),
             "uncurated_interaction_rule"
         );
         assert_eq!(
-            gap_kind(ReviewKind::ConditionContradiction).expect("condition"),
+            required_gap_kind(ReviewKind::ConditionContradiction).expect("condition"),
             "uncurated_condition_contradiction"
         );
-        assert!(gap_kind(ReviewKind::ClassLabEffect).is_err());
+        assert_eq!(
+            required_gap_kind(ReviewKind::LabEffect).expect("lab effect"),
+            "unconfirmed_label_lab_effect"
+        );
+        assert!(required_gap_kind(ReviewKind::ClassLabEffect).is_err());
     }
 
     /// Pin every db/045 citation scheme at the service boundary.

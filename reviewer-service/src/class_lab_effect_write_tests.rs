@@ -8,8 +8,9 @@ use crate::live_class_seed::{
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
-    ClassLabEffectRecord, ClassLabEffectTarget, CoMedication, CreateClassLabEffectRulingRequest,
-    LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
+    ApiErrorCode, ClassLabEffectRecord, ClassLabEffectTarget, CoMedication,
+    CreateClassLabEffectRulingRequest, LabEffectDirection, LabEffectRole, LabEffectRuling,
+    LabEffectVerdict,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -263,6 +264,7 @@ async fn live_class_digest_mismatch_is_a_conflict() {
         error.message(),
         "the class's members changed since this record was loaded; reload it"
     );
+    assert_eq!(error.code(), Some(ApiErrorCode::StaleForm));
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
 }
 
@@ -281,6 +283,7 @@ async fn live_class_without_evidence_is_a_conflict() {
         error.message(),
         "no member has a label reading on this analyte; a new class ruling needs evidence"
     );
+    assert_eq!(error.code(), None);
     assert_eq!(class_rows(&pool, seed.subclass_uuid).await, 0);
 }
 
@@ -353,6 +356,7 @@ async fn live_class_stale_revision_is_a_conflict() {
         error.message(),
         "ruling changed since this form was loaded; reload the record"
     );
+    assert_eq!(error.code(), Some(ApiErrorCode::StaleForm));
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 1);
 }
 
@@ -392,6 +396,7 @@ async fn live_class_withdraw_with_stale_revision_is_a_conflict() {
             error.message(),
             "ruling changed since this form was loaded; reload the record"
         );
+        assert_eq!(error.code(), Some(ApiErrorCode::StaleForm));
     }
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 2);
     assert_eq!(class_rows(&pool, seed.subclass_uuid).await, 0);

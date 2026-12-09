@@ -289,6 +289,18 @@ pub struct ReviewQueuePage {
 pub struct ApiErrorBody {
     /// Safe human-readable error message.
     pub error: String,
+    /// Machine-readable reason, for a refusal a client must act on differently from any
+    /// other (#320); absent for every other error, so clients match on this, never on text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<ApiErrorCode>,
+}
+
+/// The refusals a client branches on. Wire spelling is snake_case (`"stale_form"`).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApiErrorCode {
+    /// What the form was loaded against changed meanwhile (409): reload, then decide again.
+    StaleForm,
 }
 
 /// Human-readable validation failure produced before storage is accessed.
@@ -338,10 +350,28 @@ fn validate_text(
 #[cfg(test)]
 mod tests {
     use super::{
-        validate_username, CreateAccountRequest, ReviewKind, ReviewQueueQuery, ReviewerRole,
+        validate_username, ApiErrorBody, ApiErrorCode, CreateAccountRequest, ReviewKind, ReviewQueueQuery, ReviewerRole,
         RotateReviewerPasswordRequest, UpdateReviewerProfileRequest, DEFAULT_PAGE_SIZE, FIRST_PAGE,
         MAXIMUM_PAGE_SIZE,
     };
+
+    /// Pin the error code's wire form, and that a body without one still decodes (#320).
+    #[test]
+    fn api_error_code_is_snake_case_and_optional() {
+        let stale = ApiErrorBody {
+            error: "changed".to_string(),
+            code: Some(ApiErrorCode::StaleForm),
+        };
+        assert_eq!(
+            serde_json::to_value(&stale).expect("encode"),
+            serde_json::json!({"error": "changed", "code": "stale_form"})
+        );
+        let plain: ApiErrorBody =
+            serde_json::from_value(serde_json::json!({"error": "no"})).expect("decode");
+        assert_eq!(plain.code, None);
+        let encoded = serde_json::to_value(&plain).expect("encode");
+        assert!(encoded.get("code").is_none());
+    }
 
     const FILTER_TEST_PAGE: u32 = 3;
     const FILTER_TEST_PAGE_SIZE: u16 = 20;

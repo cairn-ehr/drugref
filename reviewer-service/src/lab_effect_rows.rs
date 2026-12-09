@@ -240,7 +240,7 @@ pub(crate) async fn supersede(
     .execute(&mut **transaction)
     .await?;
     if result.rows_affected() != 1 {
-        return Err(AppError::conflict(STALE));
+        return Err(AppError::stale(STALE));
     }
     Ok(())
 }

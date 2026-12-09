@@ -1743,6 +1743,13 @@ reads the drug aldosterone. Harness: 156 readings gain a partner, 6 lose a wrong
 in the previous sentence (row 47) stay out of a sentence-local reader's reach. PROJECT-NOTES § "Lab effects: long
 headings".
 
+### Debt round 4 (#312, #320) ✅ DONE (2026-12-09) — no migration, no Python change
+Two reviewer-side items that needed no owner ruling. The GUI-kind → worklist-question mapping (`gap_kind`) has one
+copy instead of two. A ruling form no longer recognises a stale form, or a write whose outcome is unknown, by
+matching message text: the service's error body carries `code: "stale_form"` on the five "changed since this form
+was loaded" refusals, and the two ruling commands hand the GUI `{ message, code, unconfirmed }`. Another 409 ("no
+label readings left") no longer could be mistaken for a stale form. PROJECT-NOTES § "Debt round 4".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

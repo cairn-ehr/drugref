@@ -22,10 +22,8 @@
     type LabEffectRulingForm,
   } from "./lib/labEffects";
   import { classesRulingOnKey } from "./lib/labEffectOutcome";
+  import { errorText, isStaleForm } from "./lib/commandError";
   import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
-
-  /** Words the service's 409 uses when another revision landed on this natural key first. */
-  const STALE_FORM_MESSAGE = "changed since this form was loaded";
 
   let {
     record,
@@ -106,9 +104,9 @@
       previewing = false;
       onRecorded(updated, request);
     } catch (error) {
-      const message = String(error);
+      const message = errorText(error);
       previewing = false;
-      if (message.includes(STALE_FORM_MESSAGE)) onStale(message);
+      if (isStaleForm(error)) onStale(message);
       else errorMessage = message;
     } finally {
       saving = false;

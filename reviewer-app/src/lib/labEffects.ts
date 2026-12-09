@@ -5,6 +5,7 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { CommandError, invokeChecked } from "./commandError";
 import type {
   CoMedication,
   CreateLabEffectRulingRequest,
@@ -290,11 +291,13 @@ export async function loadLabEffectRecord(targetKey: string): Promise<LabEffectR
 export async function createLabEffectRuling(
   input: CreateLabEffectRulingRequest,
 ): Promise<LabEffectRecord> {
-  if (isTauri) return invoke<LabEffectRecord>("create_lab_effect_ruling", { input });
+  if (isTauri) return invokeChecked<LabEffectRecord>("create_lab_effect_ruling", { input });
   const record = previewRecord(input.targetKey);
   const live = liveRevisionFor(record, input);
   if (live !== input.expectedRevisionId) {
-    throw new Error("this ruling changed since this form was loaded; reload the record");
+    throw new CommandError("this ruling changed since this form was loaded; reload the record", {
+      code: "stale_form",
+    });
   }
   const reviewedAgainst =
     record.nextReviewedAgainst ??

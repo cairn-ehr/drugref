@@ -6,6 +6,7 @@
 
 mod accounts;
 mod ack_signing;
+mod command_error;
 mod departures;
 mod lab_effects;
 mod signing;
