@@ -53,6 +53,7 @@ rules are defined in [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 ```sh
 npm install
 npm run check
+npm test      # vitest: the pure helpers in src/lib/*.test.ts
 npm run build
 npm run tauri dev
 ```
