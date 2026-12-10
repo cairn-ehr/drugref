@@ -1,4 +1,4 @@
-"""Issues 313 and 368: layout rules of the reviewer app's stylesheet, read as text.
+"""Issues 313, 368 and 371: layout rules of the reviewer app's stylesheet, read as text.
 
 The reviewer app (``reviewer-app/``) has no frontend test runner, and adding one
 would be a new dependency. Every rule below is a single declaration in
@@ -22,7 +22,7 @@ MIN_MUST_READ_PX = 8
 # something a reviewer has to read to check a record.
 MUST_READ_SELECTORS = [
     ".lab-quote footer",  # the label set id and section a quote came from (issue 313)
-    ".lab-quote-warning",  # the warning shown under a label quote
+    ".lab-quote .lab-quote-warning",  # the warning shown under a label quote
     ".provenance-card dd",  # the provenance values themselves
     ".signed-field-list dt code",  # the field names of the content being signed
 ]
@@ -56,6 +56,15 @@ def test_text_a_reviewer_must_read_is_at_least_the_minimum_size(selector):
     font = re.search(r"font:\s*(\d+)px", _declarations(CSS.read_text(), selector))
     assert font, f"the {selector!r} rule no longer sets its size with a `font:` shorthand"
     assert int(font.group(1)) >= MIN_MUST_READ_PX
+
+
+def test_the_quote_warning_stays_amber_inside_an_open_reading_card():
+    """Issue 371: the open-reading cards are ``.decision-revision`` articles.
+
+    There ``.decision-revision small`` (a class plus an element) outranks a rule
+    on ``.lab-quote-warning`` alone and turns the warning grey. Two classes outrank it.
+    """
+    assert "color: #8a4b12" in _declarations(CSS.read_text(), ".lab-quote .lab-quote-warning")
 
 
 def test_a_long_signed_field_name_wraps_inside_its_cell():
