@@ -132,6 +132,7 @@ The app's Rust tests run from its native directory:
 ```sh
 cargo test --manifest-path reviewer-app/src-tauri/Cargo.toml
 npm --prefix reviewer-app run check
+npm --prefix reviewer-app test
 npm --prefix reviewer-app run build
 ```
 

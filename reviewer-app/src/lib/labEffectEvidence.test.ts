@@ -7,8 +7,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { quoteParts } from "./labEffectEvidence";
-import { evidence } from "./labEffectTestData";
+import { groupEvidence, quoteParts } from "./labEffectEvidence";
+import { evidence, reading, record } from "./labEffectTestData";
 
 describe("quoteParts", () => {
   it("splits an ASCII quote around its span", () => {
@@ -42,5 +42,21 @@ describe("quoteParts", () => {
     ["a span past the code-point end", { quoteText: "𝐊 may rise.", spanStartInQuote: 8, spanLength: 4 }],
   ])("returns null for %s", (_name, overrides) => {
     expect(quoteParts(evidence(overrides))).toBeNull();
+  });
+});
+
+describe("groupEvidence", () => {
+  // Evidence under the wrong reading misleads as much as a misplaced highlight.
+  it("sorts each quote under the reading it supports, and the rest under other", () => {
+    const high = reading();
+    const low = reading({ direction: "low", openDirections: ["low"] });
+    const forHigh = evidence();
+    const forLow = evidence({ direction: "low" });
+    const withDrug2 = evidence({ coMedication: { kind: "moiety", uuid: "drug-2" } });
+    const otherRole = evidence({ roleRead: "monitoring" });
+    const grouped = groupEvidence(
+      record({ openReadings: [high, low], evidence: [forHigh, withDrug2, forLow, otherRole] }),
+    );
+    expect(grouped).toEqual({ byReading: [[forHigh], [forLow]], other: [withDrug2, otherRole] });
   });
 });

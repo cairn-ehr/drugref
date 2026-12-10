@@ -13,14 +13,14 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-10): #318**: vitest (51 tests, `npm test`, CI `reviewer-app-frontend`). Before it: debt round 4
+**Last round (2026-12-10): #318**: vitest (`npm test`, CI `reviewer-app-frontend`). Before it: debt round 4
 (#312, #320). #304 headings (owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). Last SPL_LAB: run 21.
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module
 (`src/signing/`).** **A screen that branches on why a request failed: `invokeChecked` over `send_json_checked`, and a
 code, never text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
 `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
 in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
-a reviewer-app helper, a `*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
 SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**

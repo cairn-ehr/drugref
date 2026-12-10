@@ -167,8 +167,9 @@ jobs:
         run: cargo test --locked
 
   # Issue 318. The desktop app's TypeScript: the pure helpers that decide what a
-  # reviewer's ruling sends and which label words are highlighted (vitest), and the
-  # type check over every .svelte/.ts file (svelte-check). No Rust, no database.
+  # reviewer's ruling sends, what the panel reports it did, and which label words are
+  # highlighted (vitest), and the type check over every .svelte/.ts file
+  # (svelte-check). No Rust, no database.
   reviewer-app-frontend:
     runs-on: ubuntu-latest
 
@@ -179,7 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # vitest 5 needs Node ^22.12 or >= 24.
+      # vitest 5 needs Node ^22.12, ^24 or >= 26 (its `engines`; 23 and 25 are refused).
       - uses: actions/setup-node@v4
         with:
           node-version: 24

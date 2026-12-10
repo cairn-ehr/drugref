@@ -8878,18 +8878,22 @@ on a `drugref_test` copy migrated to `db/099`), `reviewer-app/src-tauri` 11 → 
 ## Reviewer-app TypeScript tests (#318, 2026-12-10) — no migration, no Python change, suite unchanged
 
 The reviewer app had no TypeScript test runner, so the pure helpers that decide what a ruling sends, and which label
-words are highlighted, were tested by nothing. Python suite and Rust counts unchanged; **vitest 51** (new).
+words are highlighted, were tested by nothing. Python suite and Rust counts unchanged; **vitest 69** (new).
 
 - **`vitest` 5.1.2, a dev dependency** (`npm test` = `vitest run`; it reads `vite.config.js`, so no config of its
   own). It accepts the installed vite 6.4.3 (`^6.4.0`), so **vite did not move**. Licence check before adding (rule
-  6): vitest MIT; its 16 new lockfile packages 15 MIT + 1 Apache-2.0 (`expect-type`); two existing MIT packages took
-  patch bumps (`@jridgewell/sourcemap-codec` 1.5.5 → 1.6.0, `picomatch` 4.0.5 → 4.0.7). Needs Node ^22.12 or ≥ 24.
+  6): 16 new lockfile packages including vitest, 15 MIT + 1 Apache-2.0 (`expect-type`); two existing MIT packages
+  were bumped (`@jridgewell/sourcemap-codec` 1.5.5 → 1.6.0 minor, `picomatch` 4.0.5 → 4.0.7 patch). Needs Node
+  ^22.12, ^24 or ≥ 26 (vitest's `engines`: 23 and 25 are refused).
 - **Three test files beside their modules** (`src/lib/*.test.ts`), sharing builders in `labEffectTestData.ts`
   (test-only; each builder returns a complete wire object, a test overrides only its subject):
-  `labEffectEvidence.test.ts` (`quoteParts`: offsets in code points, a span past the code-point end refused),
-  `labEffects.test.ts` (`rulingFormFromReading` / `rulingFormFromRuling` / `onsetProblem` / `formToRequest` /
-  `liveRevisionFor`), `labEffectOutcome.test.ts` (`closedReadings`, `rulingOutcome`: no change claimed when the
-  expected revision is still live, a withdrawal's reopened readings and stating classes).
+  `labEffectEvidence.test.ts` (`quoteParts`: offsets in code points, a span past the code-point end refused;
+  `groupEvidence`), `labEffects.test.ts` (`rulingFormFromReading` / `rulingFormFromRuling` / `onsetProblem` /
+  `formToRequest` / `withdrawRequest` / `repeatsLiveRuling` / `liveRevisionFor` / `rulingGroups` / `onsetLabel`),
+  `labEffectOutcome.test.ts` (`closedReadings`, `classesRulingOnKey`, `rulingOutcome`: no change claimed when the
+  expected revision is still live, a withdrawal's reopened readings and stating classes). The PR #374 review added
+  the helpers after `formToRequest` and the key-only-differs-by-co-medication/role cases (51 → 69 tests).
+- **Not tested, by choice**: `coMedicationChoices` / `coMedicationName` (display text only).
 - **Checked by mutation, not only by passing**: slicing `quoteParts` by UTF-16 unit, defaulting a `not_read` role to
   `causes`, and dropping the i32 onset bound each fail tests (7 in all); reverted.
 - **CI job `reviewer-app-frontend`**: Node 24, `npm ci`, `npm run check` (0 diagnostics today, test files included),
@@ -9267,9 +9271,8 @@ out is **#324**, **done 2026-12-04** (the live tests since § "Debt round 2", `r
 builds the desktop app's Rust crate"), and what #319 left out is **#326**, **done 2026-12-02** (the session check in §
 "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers **done 2026-12-10**
-(§ "Reviewer-app TypeScript tests") · **#320** (a 409
-matched by message text) and **#312** (two `gap_kind` copies) **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class
-`does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
+(§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
+**done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
 rulings") · **#322** that round's deferred review minors (class screen and flow).
 
 ## Verify before the first production load
@@ -9629,7 +9632,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest.
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (69 tests).
 npm run check
 npm test
 npm run build

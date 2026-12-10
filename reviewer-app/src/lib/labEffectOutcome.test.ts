@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { closedReadings, rulingOutcome } from "./labEffectOutcome";
+import { classesRulingOnKey, closedReadings, rulingOutcome } from "./labEffectOutcome";
 import type { CreateLabEffectRulingRequest } from "./labEffectTypes";
 import { classRuling, reading, record, ruling } from "./labEffectTestData";
 
@@ -50,6 +50,34 @@ describe("closedReadings", () => {
     const before = record({ openReadings: [highCauses, lowMonitoring] });
     const after = record({ openReadings: [lowMonitoring, highCauses] });
     expect(closedReadings(before, after)).toEqual([]);
+  });
+
+  it("tells apart two readings that differ only in co-medication", () => {
+    const withDrug2 = reading({ coMedication: { kind: "moiety", uuid: "drug-2" } });
+    const alone = reading();
+    const before = record({ openReadings: [alone, withDrug2] });
+    const after = record({ openReadings: [withDrug2] });
+    expect(closedReadings(before, after)).toEqual([
+      { reading: alone, closedDirections: ["high"], partly: false },
+    ]);
+  });
+});
+
+describe("classesRulingOnKey", () => {
+  const key = { direction: "high", role: "causes", coMedication: { kind: "none" } } as const;
+
+  // A class ruling stated only "with drug X", or for another role, must not be reported as
+  // stating the effect for the drug alone.
+  it("names only the classes on the same direction, role and co-medication", () => {
+    const after = record({
+      classRulings: [
+        classRuling({ className: "Same key" }),
+        classRuling({ className: "Other direction", direction: "low" }),
+        classRuling({ className: "Other role", role: "monitoring" }),
+        classRuling({ className: "With drug-2", coMedication: { kind: "moiety", uuid: "drug-2" } }),
+      ],
+    });
+    expect(classesRulingOnKey(after, key)).toEqual(["Same key"]);
   });
 });
 

@@ -1751,9 +1751,9 @@ form/record was loaded" refusals, and the two ruling commands hand the GUI `{ me
 ruling forms branch on. Another 409 ("no label readings left") is told apart by code, not by luck of wording. PROJECT-NOTES § "Debt round 4".
 
 ### Reviewer-app TypeScript tests (#318) ✅ DONE (2026-12-10) — no migration, no Python change
-`vitest` (MIT; dev-only) runs 51 table tests on the reviewer app's pure helpers: the code-point quote split, the
+`vitest` (MIT; dev-only) runs 69 tests on the reviewer app's pure helpers: the code-point quote split, the
 form prefill and wire request, the expected revision, and the after-submit outcome. A new CI job,
-`reviewer-app-frontend`, runs them with `npm run check`. Closes #318. PROJECT-NOTES § "Reviewer-app TypeScript tests".
+`reviewer-app-frontend`, runs them (`npm test`) after the type check (`npm run check`). Closes #318. PROJECT-NOTES § "Reviewer-app TypeScript tests".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

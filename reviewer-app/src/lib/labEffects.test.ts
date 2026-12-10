@@ -8,9 +8,13 @@ import { describe, expect, it } from "vitest";
 import {
   formToRequest,
   liveRevisionFor,
+  onsetLabel,
   onsetProblem,
+  repeatsLiveRuling,
   rulingFormFromReading,
   rulingFormFromRuling,
+  rulingGroups,
+  withdrawRequest,
   type LabEffectRulingForm,
 } from "./labEffects";
 import { reading, ruling } from "./labEffectTestData";
@@ -137,7 +141,88 @@ describe("formToRequest", () => {
 
   it("copies the co-medication rather than sending the form's own object", () => {
     const filled = form({ coMedication: { kind: "moiety", uuid: "drug-2" } });
-    expect(formToRequest(filled, "key", null)?.coMedication).not.toBe(filled.coMedication);
+    const sent = formToRequest(filled, "key", null)?.coMedication;
+    expect(sent).toEqual({ kind: "moiety", uuid: "drug-2" });
+    expect(sent).not.toBe(filled.coMedication);
+  });
+});
+
+describe("withdrawRequest", () => {
+  // The live revision id is what stops a stale panel withdrawing a newer ruling.
+  it("withdraws exactly the live revision on its key, with no onset or method", () => {
+    const live = ruling({
+      revisionId: 6,
+      role: "interferes",
+      coMedication: { kind: "moiety", uuid: "drug-2" },
+      onsetMinDays: 2,
+      method: "ISE",
+    });
+    expect(withdrawRequest(live, "LABEFFECT:drug-1:potassium")).toEqual({
+      targetKey: "LABEFFECT:drug-1:potassium",
+      direction: "high",
+      role: "interferes",
+      coMedication: { kind: "moiety", uuid: "drug-2" },
+      verdict: "withdrawn",
+      onsetMinDays: null,
+      onsetMaxDays: null,
+      method: null,
+      expectedRevisionId: 6,
+    });
+  });
+});
+
+describe("repeatsLiveRuling", () => {
+  // The request `formToRequest` builds from an unchanged prefill of `ruling()`.
+  const same = formToRequest(form(), "key", 1)!;
+
+  it("is true when every compared field matches the live ruling", () => {
+    expect(repeatsLiveRuling(same, ruling(), "Dr Reviewer", "release-1")).toBe(true);
+  });
+
+  it("falls back to the live release when the record names no next release", () => {
+    expect(repeatsLiveRuling(same, ruling(), "Dr Reviewer", null)).toBe(true);
+  });
+
+  it("is false when the key has no live ruling", () => {
+    expect(repeatsLiveRuling(same, undefined, "Dr Reviewer", "release-1")).toBe(false);
+  });
+
+  // Each row changes one compared field; the panel must then say "supersede", not "identical".
+  it.each([
+    ["verdict", { ...same, verdict: "does_not_hold" }, "Dr Reviewer", "release-1"],
+    ["onset minimum", { ...same, onsetMinDays: 1 }, "Dr Reviewer", "release-1"],
+    ["onset maximum", { ...same, onsetMaxDays: 9 }, "Dr Reviewer", "release-1"],
+    ["method", { ...same, method: "ISE" }, "Dr Reviewer", "release-1"],
+    ["reviewer", same, "Dr Colleague", "release-1"],
+    ["release", same, "Dr Reviewer", "release-2"],
+  ] as const)("is false when the %s differs", (_name, request, reviewer, release) => {
+    expect(repeatsLiveRuling(request, ruling(), reviewer, release)).toBe(false);
+  });
+});
+
+describe("rulingGroups", () => {
+  it("groups by key, live ruling first, then older revisions newest first", () => {
+    const r1 = ruling({ revisionId: 1, supersededBy: 2 });
+    const r2 = ruling({ revisionId: 2, supersededBy: 3 });
+    const r3 = ruling({ revisionId: 3 });
+    const otherRole = ruling({ revisionId: 4, role: "monitoring" });
+    const otherCoMed = ruling({ revisionId: 5, coMedication: { kind: "moiety", uuid: "drug-2" } });
+    const groups = rulingGroups({ rulings: [r1, r2, r3, otherRole, otherCoMed] });
+    expect(groups).toHaveLength(3);
+    expect(groups).toContainEqual([r3, r2, r1]);
+    expect(groups).toContainEqual([otherRole]);
+    expect(groups).toContainEqual([otherCoMed]);
+  });
+});
+
+describe("onsetLabel", () => {
+  it.each([
+    [null, null, "not stated"],
+    [null, 7, "up to 7 days"],
+    [3, null, "from 3 days"],
+    [3, 7, "3–7 days"],
+  ])("renders %s..%s as %s", (min, max, label) => {
+    expect(onsetLabel(min, max)).toBe(label);
   });
 });
 

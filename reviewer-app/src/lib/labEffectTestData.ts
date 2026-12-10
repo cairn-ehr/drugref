@@ -12,7 +12,7 @@ import type {
   ReachingClassRuling,
 } from "./labEffectTypes";
 
-/** An open reading: "high", read as `causes`, no co-medication, both query directions open. */
+/** An open reading: "high", read as `causes`, no co-medication, open for `high` only. */
 export function reading(overrides: Partial<LabEffectReading> = {}): LabEffectReading {
   return {
     direction: "high",
@@ -72,7 +72,7 @@ export function classRuling(overrides: Partial<ReachingClassRuling> = {}): Reach
     revisionId: 10,
     classUuid: "class-1",
     className: "ACE inhibitors",
-    classSource: "MEDRT",
+    classSource: "MED-RT",
     direction: "high",
     role: "causes",
     coMedication: { kind: "none" },
