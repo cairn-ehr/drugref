@@ -1,7 +1,7 @@
-"""Issue 313: two layout rules of the reviewer app's stylesheet, read as text.
+"""Issues 313 and 368: layout rules of the reviewer app's stylesheet, read as text.
 
 The reviewer app (``reviewer-app/``) has no frontend test runner, and adding one
-would be a new dependency. Both rules below are single declarations in
+would be a new dependency. Every rule below is a single declaration in
 ``reviewer-app/src/app.css``, so reading the file is enough to pin them. No
 database and no browser are needed.
 """
@@ -9,12 +9,23 @@ database and no browser are needed.
 import pathlib
 import re
 
+import pytest
+
 CSS = pathlib.Path(__file__).parent.parent / "reviewer-app" / "src" / "app.css"
 
-# The smallest font the quote footer may use. The footer carries provenance (the
-# label set id and the section the quote came from), which a reviewer must be able
-# to read to check a quote against its source.
+# The smallest font for text a reviewer must read to check a record. It is NOT a
+# floor for all text: badges, pills and field labels stay at 7px on purpose (owner
+# decision on issue 368).
 MIN_PROVENANCE_PX = 8
+
+# The rules that carry such text. Add a selector here only when its text is
+# something a reviewer has to read to check a record.
+MUST_READ_SELECTORS = [
+    ".lab-quote footer",  # the label set id and section a quote came from (issue 313)
+    ".lab-quote-warning",  # the warning shown under a label quote
+    ".provenance-card dd",  # the provenance values themselves
+    ".signed-field-list dt code",  # the field names of the content being signed
+]
 
 
 def _declarations(css, selector):
@@ -39,10 +50,11 @@ def _media_block(css, query):
     return match.group(1)
 
 
-def test_the_quote_footer_is_at_least_the_minimum_provenance_size():
-    """The label set id and section under a quote must not be set in 7px type."""
-    font = re.search(r"font:\s*(\d+)px", _declarations(CSS.read_text(), ".lab-quote footer"))
-    assert font, "the footer rule no longer sets its size with a `font:` shorthand"
+@pytest.mark.parametrize("selector", MUST_READ_SELECTORS)
+def test_text_a_reviewer_must_read_is_at_least_the_minimum_size(selector):
+    """Text a reviewer checks a record against must not be set in 7px or 6px type."""
+    font = re.search(r"font:\s*(\d+)px", _declarations(CSS.read_text(), selector))
+    assert font, f"the {selector!r} rule no longer sets its size with a `font:` shorthand"
     assert int(font.group(1)) >= MIN_PROVENANCE_PX
 
 
