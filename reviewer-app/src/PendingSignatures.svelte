@@ -112,7 +112,7 @@
     {:else if recordLoading}
       <p class="admin-empty">Loading revision history…</p>
     {:else if selected && errorMessage}
-      <p class="admin-empty">Revision #{selected.revisionId} could not be loaded; see the error beside the queue.</p>
+      <p class="admin-empty">Revision #{selected.revisionId} is not shown; see the error beside the queue.</p>
     {:else}
       <p class="admin-empty">Choose a revision to resume signing.</p>
     {/if}

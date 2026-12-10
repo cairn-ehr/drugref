@@ -8906,7 +8906,8 @@ Code map: `reviewer-app/package.json` (`test`), `reviewer-app/src/lib/*.test.ts`
 ## #322 reviewer-app minors (2026-12-10) — no migration, no Python or Rust change
 
 The reviewer-app items of the #322 epic (deferred review minors from the class-rulings round). Python suite and Rust
-counts unchanged; **vitest 69 → 87** (two new files, `classLabEffects.test.ts` and `presentation.test.ts`).
+counts unchanged; **vitest 69 → 92** (three new files: `classLabEffects.test.ts`, `presentation.test.ts` and
+`commandError.test.ts`).
 
 - **A preview no longer offers a write the service refuses.** With no label reading left, the service cites the
   live ruling's release, and refuses a FIRST ruling on the key (409). `reviewedAgainstText`
@@ -8918,17 +8919,21 @@ counts unchanged; **vitest 69 → 87** (two new files, `classLabEffects.test.ts`
   sets the record, `loading` and `loadError`, and a write's reply bumps the count, so a load started before the
   write cannot replace the record it returned. The members-changed reset now also clears the old status line.
 - **Nothing remounts the class form while its write is in flight.** The form's `saving` is bound to the screen,
-  which disables Revise / Re-assert / Withdraw, the class rows and the analyte picker meanwhile, and skips the
-  members-changed reset (the write's reply resets the draft itself). The form records the request it SENT, not
-  the one re-derived from a reloaded record.
+  which disables Revise / Re-assert / Withdraw, the class rows and the analyte picker meanwhile. A member's drug
+  panel stays usable, so its reload waits (`reloadAfterWrite`) until the class write settles: a mid-write reload
+  could otherwise fail and unmount the form (losing the write's refusal) or swap in a new membership digest under
+  a draft nobody re-checked. The form records the request it SENT, not the one re-derived from a reloaded record.
+  The stale / lost-reply warning is dropped if the reviewer opened another class or analyte, or recorded, first.
 - **One wording helper each**: `wireLabel` (every component's local `label()`; it says "role not read" for
-  `not_read` everywhere, including the class member table), `coMedicationText`, and `errorText` for every
+  `not_read` everywhere, including the class member table), `coMedicationText` (the member table keeps its own
+  one-argument version, which names a co-medication from the screen's choices), and `errorText` for every
   `String(error)` (an `Error` no longer shows its "Error: " / "CommandError: " prefix).
-- Smaller: "Open drug panel" buttons carry the member's name as `aria-label`; Pending signatures says a revision
-  could not be loaded instead of "Choose a revision"; `classKeyParts` runs only for class rows; the preview's
+- Smaller: "Open drug panel" buttons carry the member's name as `aria-label`; Pending signatures points at the
+  error beside the queue instead of "Choose a revision" when a revision is not shown; `classKeyParts` runs only for class rows; the preview's
   unreachable class-signing entries say why they exist; the sidebar's Class rulings button has a named handler.
-- **Already done before this round**: the drug form's "may or may not have been recorded" branch (§ "Debt round 4")
-  and the 200-member typed-count test (now in `classLabEffects.test.ts`).
+- **Tests**: the 200-member typed-count rule (it had none), co-medication choices without duplicates (the form's
+  `<select>` is keyed on them), and `errorText`.
+- **Already done before this round**: the drug form's "may or may not have been recorded" branch (§ "Debt round 4").
 - **Left in #322**: the class screen still opens on `potassium` (picking the analyte with most readings needs a
   second load); the service, database and router-test items; the `classRulings` `serde(default)` owner call.
 
@@ -9666,7 +9671,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (87 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (92 tests).
 npm run check
 npm test
 npm run build

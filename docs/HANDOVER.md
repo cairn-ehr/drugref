@@ -13,8 +13,8 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-10): #322's reviewer-app minors** (PROJECT-NOTES § "#322 reviewer-app minors"); #322 keeps its
-service / database / router-test items. Before it: #318 vitest (`npm test`, CI `reviewer-app-frontend`). #304 headings (owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). Last SPL_LAB: run 21.
+**Last round (2026-12-10): #322's reviewer-app minors** (PROJECT-NOTES § of that name; #322 keeps its service / DB /
+router-test items). Before: #318 vitest (CI `reviewer-app-frontend`); #360; `db/099`. Last SPL_LAB: run 21.
 **Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module
 (`src/signing/`).** **A screen that branches on why a request failed: `invokeChecked` over `send_json_checked`, and a
 code, never text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in

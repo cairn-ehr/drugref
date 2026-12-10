@@ -51,8 +51,14 @@
    * typed member count never carries over to a different request.
    */
   let draftVersion = $state(0);
-  /** True while the form's write is in flight: nothing may replace the form until its reply. */
+  /**
+   * True while the form's write is in flight. The buttons that replace the draft are disabled,
+   * and a drug panel's reload waits (`reloadAfterWrite`), so the form stays mounted to show the
+   * write's reply and a membership change is never applied under a draft nobody re-checked.
+   */
   let saving = $state(false);
+  /** A member's drug panel recorded during a class write: reload once that write settles. */
+  let reloadAfterWrite = $state(false);
   /**
    * Counts loads and writes. Only the newest may set the record or the loading/error lines, so
    * a slower earlier load never replaces a newer pick or the record a write just returned.
@@ -95,12 +101,13 @@
     loadError = "";
     try {
       const loaded = await loadClassRecord(selected.classUuid, analyteCode);
-      if (mine !== loadSeq) return true; // superseded: the newer load or write reports the outcome
+      // Superseded: report "reloaded" to the caller; the newer load or write sets the screen.
+      if (mine !== loadSeq) return true;
       // A reload of the same record (e.g. after a write in a member's drug panel) found other
-      // members: the draft's preview is void. Not while a write is in flight: its reply resets
-      // the draft itself, and remounting the form now would orphan that write.
+      // members: the draft's preview is void. No load runs mid-write (drug-panel reloads wait for
+      // `saving` to clear), so resetting here never remounts the form under an in-flight write.
       const membersMoved = record?.targetKey === loaded.targetKey && record.reachDigest !== loaded.reachDigest;
-      if (membersMoved && !saving) {
+      if (membersMoved) {
         resetDraft();
         status = "";
         warning =
@@ -166,11 +173,18 @@
     resetDraft();
   }
 
-  /** Drop the draft, reload the record, and say why (`lead`) and how the reload went. */
+  /**
+   * Drop the draft, reload the record, and say why (`lead`) and how the reload went. The warning
+   * is dropped if the reviewer opened another class or analyte, or recorded, meanwhile.
+   */
   function reloadSaying(lead: string): void {
     resetDraft();
     status = "";
+    const at = selected;
+    const code = analyteCode;
+    reloadAfterWrite = false; // this reload also picks up any drug-panel write that was waiting
     void load().then((reloaded): void => {
+      if (selected !== at || analyteCode !== code || status) return;
       warning = `${lead} ${reloaded ? "The record has been reloaded; check it, then draft the ruling again." : "Reloading failed too; reload the record before drafting again."}`;
     });
   }
@@ -187,6 +201,19 @@
   function unconfirmed(message: string): void {
     reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of class rulings, it is already in force.`);
   }
+
+  /** A drug panel recorded: reload now, or once the class write in flight settles. */
+  function drugRecorded(): void {
+    if (saving) reloadAfterWrite = true;
+    else void load();
+  }
+
+  $effect(() => {
+    if (!saving && reloadAfterWrite) {
+      reloadAfterWrite = false;
+      void load();
+    }
+  });
 
   /** Open a member's drug panel below the table. */
   function openDrug(member: ClassMemberEvidence): void {
@@ -265,7 +292,7 @@
 
       {#if drugItem}
         <div class="section-heading"><div><p class="section-label">Drug panel</p><h3>{drugItem.name}</h3></div><button class="secondary-button" type="button" onclick={() => (drugItem = null)}>Close</button></div>
-        {#key drugItem.targetKey}<LabEffectReview item={drugItem} {reviewerName} onRecorded={() => void load()} />{/key}
+        {#key drugItem.targetKey}<LabEffectReview item={drugItem} {reviewerName} onRecorded={drugRecorded} />{/key}
       {/if}
     {:else if !loading && !loadError}
       <p class="admin-empty">Search for a class and choose it to see its members' label evidence.</p>

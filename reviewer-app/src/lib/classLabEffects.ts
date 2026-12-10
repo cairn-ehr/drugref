@@ -1,7 +1,7 @@
 /**
  * Class lab-effect rulings (#294): the native adapter and the pure helpers the class screen's
- * counts and guards rest on. Every display decision lives here as a small pure function, tested
- * in `classLabEffects.test.ts`.
+ * counts and guards rest on. Every display decision lives here as a small pure function; the
+ * guards, co-medication choices and key parsing are tested in `classLabEffects.test.ts`.
  *
  * The counts are a reading aid only: no threshold here decides anything, and nothing here
  * decides which rows a class ruling reaches (the database does, db/092).

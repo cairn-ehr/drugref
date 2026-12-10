@@ -55,7 +55,7 @@
     form: LabEffectRulingForm;
     /** The live class ruling being taken back (`holds`, or a CLI-written `does_not_hold`), or null when drafting a `holds`. */
     withdrawing: LabEffectRuling | null;
-    /** True while a write is in flight; the screen reads it to keep the form mounted until the reply. */
+    /** True while a write is in flight; the screen disables what would replace the draft and holds drug-panel reloads until the reply. */
     saving?: boolean;
     onRecorded: (record: ClassLabEffectRecord, request: CreateClassLabEffectRulingRequest) => void;
     onStale: (message: string) => void;

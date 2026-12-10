@@ -12,7 +12,8 @@ import {
   countConfirmed,
   needsCountConfirmation,
 } from "./classLabEffects";
-import type { ClassLabEffectRecord } from "./classLabEffectTypes";
+import type { ClassLabEffectRecord, ClassMemberEvidence } from "./classLabEffectTypes";
+import type { CoMedication } from "./labEffectTypes";
 import { ruling } from "./labEffectTestData";
 
 /** A class record with no members and no rulings; tests add what they are about. */
@@ -55,11 +56,35 @@ describe("the typed member count above the threshold", () => {
   });
 });
 
+/** A member whose one reading names `coMedication`. */
+function memberReading(coMedication: CoMedication): ClassMemberEvidence {
+  return {
+    moietyUuid: "member-1",
+    displayName: "lisinopril",
+    state: "has_readings",
+    readings: [{ direction: "high", roleRead: "causes", coMedication, labelCount: 1, strongestSection: "warnings" }],
+    ownRulings: [],
+    otherClassRulings: [],
+    drugTargetKey: null,
+  };
+}
+
 describe("classCoMedicationChoices", () => {
-  it("offers a live class ruling's co-medication that no member reading carries, by its name", () => {
-    const withWarfarin = ruling({ coMedication: { kind: "moiety", uuid: "warfarin-1" }, coMedicationName: "warfarin" });
+  const warfarin: CoMedication = { kind: "moiety", uuid: "warfarin-1" };
+
+  it("offers a class ruling's co-medication that no member reading carries, by its name", () => {
+    const withWarfarin = ruling({ coMedication: warfarin, coMedicationName: "warfarin" });
     const choices = classCoMedicationChoices(classRecord({ rulings: [withWarfarin] }));
     expect(choices.map((choice) => choice.label)).toEqual(["None — the drug alone", "With warfarin (moiety)"]);
+  });
+
+  // The form's <select> is keyed on the co-medication: a duplicate would stop it rendering.
+  it.each([
+    ["a reading and a ruling share it", [memberReading(warfarin)], [ruling({ coMedication: warfarin, coMedicationName: "warfarin" })], ["None — the drug alone", "With warfarin (moiety)"]],
+    ["a ruling names no co-medication", [], [ruling({ coMedication: { kind: "none" } })], ["None — the drug alone"]],
+  ])("lists each co-medication once when %s", (_case, members, rulings, expected) => {
+    const choices = classCoMedicationChoices(classRecord({ members, rulings }));
+    expect(choices.map((choice) => choice.label)).toEqual(expected);
   });
 });
 
