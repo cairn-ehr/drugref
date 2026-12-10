@@ -163,6 +163,8 @@ const PREVIEW_CONTEXTS: Readonly<Record<ReviewSignatureQuery["kind"], string>> =
   interaction_rule: "curated_interaction/v1",
   condition_contradiction: "curated_condition/v1",
   lab_effect: "curated_lab_effect/v1",
+  // Unreachable: the preview refuses class signing before reading this (CLASS_PREVIEW_MESSAGE
+  // above); the entry exists because the Record type must cover every kind.
   class_lab_effect: "curated_lab_effect/v1",
 };
 
@@ -224,6 +226,8 @@ export async function completeReviewSignature(
     throw new Error("prepare this exact signature again before confirming it");
   }
   previewPending = null;
+  // No class_lab_effect branch: preparing a class signature already threw in the preview,
+  // so `previewPending` can never hold one here.
   return query.kind === "lab_effect" ? markPreviewLabEffectSigned(query) : markPreviewDecisionSigned(query);
 }
 

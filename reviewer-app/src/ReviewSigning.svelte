@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Explicit prepare-confirm-sign flow for one current immutable revision. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import {
     SIGNING_PASSPHRASE_MAX_LENGTH,
@@ -120,7 +121,7 @@
     try {
       status = await loadSigningStatus();
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       loading = false;
     }
@@ -135,7 +136,7 @@
     try {
       preview = await prepareReviewSignature(query(current.revisionId, activeKey.keyFingerprint));
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       preparing = false;
     }
@@ -158,7 +159,7 @@
       successMessage = "Signature verified, recorded, and reloaded from the database.";
       onSigned(updated);
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       signing = false;
     }

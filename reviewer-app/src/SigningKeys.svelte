@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Device-local encrypted signing-key enrolment and public registry status. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import {
     SIGNING_PASSPHRASE_MAX_LENGTH,
@@ -38,7 +39,7 @@
       status = await loadSigningStatus();
       onEnrolled(status.keys.length);
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       loading = false;
     }
@@ -61,7 +62,7 @@
       successMessage = `Key ${shortFingerprint(key.keyFingerprint)} is enrolled and ready.`;
       await refresh();
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       saving = false;
     }
@@ -84,7 +85,7 @@
           : `${replacement.preservedSignatureCount} existing signatures were preserved; the old key is ${replacement.registryStatus} and its local vault was deleted.`;
       await refresh();
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       replacing = false;
     }

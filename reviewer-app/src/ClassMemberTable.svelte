@@ -6,6 +6,7 @@
    * page and offers the rest, so an umbrella class of thousands stays responsive.
    */
 
+  import { wireLabel as label } from "./lib/presentation";
   import { carvedOut, memberStance, type ClassDraft } from "./lib/classLabEffects";
   import { coMedicationKey, type CoMedicationChoice } from "./lib/labEffects";
   import type { ClassMemberEvidence, MemberState } from "./lib/classLabEffectTypes";
@@ -40,11 +41,6 @@
 
   let visible = $derived(showAll ? members : members.slice(0, MEMBER_PAGE_SIZE));
 
-  /** Render a wire spelling as words. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
-  }
-
   /** Name a co-medication condition from the form's choices (the UUID when no choice names it). */
   function coMedicationText(coMedication: CoMedication): string {
     if (coMedication.kind === "none") return "drug alone";
@@ -61,7 +57,7 @@
     <tbody>
       {#each visible as member (member.moietyUuid)}
         <tr>
-          <th scope="row">{member.displayName}{#if member.drugTargetKey}<br /><button class="secondary-button" type="button" onclick={() => onOpenDrug(member)}>Open drug panel</button>{/if}</th>
+          <th scope="row">{member.displayName}{#if member.drugTargetKey}<br /><button class="secondary-button" type="button" aria-label={`Open drug panel for ${member.displayName}`} onclick={() => onOpenDrug(member)}>Open drug panel</button>{/if}</th>
           <td>
             {#if member.state === "has_readings"}
               {#each member.readings as reading, position (position)}<div>{label(reading.direction)} · {label(reading.roleRead)} · {coMedicationText(reading.coMedication)} · {reading.labelCount} {reading.labelCount === 1 ? "label" : "labels"} ({label(reading.strongestSection)})</div>{/each}

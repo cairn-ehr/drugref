@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Top-level reviewer lifecycle, navigation, and live queue orchestration. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import UserManagement from "./UserManagement.svelte";
   import KeyTrust from "./KeyTrust.svelte";
@@ -107,7 +108,7 @@
       const state = await startupState();
       screen = state.bootstrapRequired ? "bootstrap" : "login";
     } catch (error) {
-      authError = String(error);
+      authError = errorText(error);
       screen = "unavailable";
     }
   }
@@ -125,7 +126,7 @@
       activeView = "queue";
       screen = "workspace";
     } catch (error) {
-      authError = `The review workspace still could not load: ${String(error)}`;
+      authError = `The review workspace still could not load: ${errorText(error)}`;
     } finally {
       loading = false;
     }
@@ -139,7 +140,7 @@
     try {
       await openWorkspace(await authenticate(username, password));
     } catch (error) {
-      authError = String(error);
+      authError = errorText(error);
     } finally {
       loading = false;
     }
@@ -157,7 +158,7 @@
     try {
       await openWorkspace(await bootstrapAdmin(bootstrapInput));
     } catch (error) {
-      authError = String(error);
+      authError = errorText(error);
     } finally {
       loading = false;
     }
@@ -172,7 +173,7 @@
       screen = "workspace";
     } catch (error) {
       screen = "unavailable";
-      throw new Error(`Account access succeeded, but the review workspace could not load: ${String(error)}`);
+      throw new Error(`Account access succeeded, but the review workspace could not load: ${errorText(error)}`);
     }
   }
 
@@ -196,7 +197,7 @@
       selectedId = retained?.id ?? "";
     } catch (error) {
       if (request !== queueRequest) return;
-      queueError = String(error);
+      queueError = errorText(error);
       if (!workspace) throw error;
     } finally {
       if (request === queueRequest) queueLoading = false;
@@ -256,6 +257,11 @@
   /** Select reviewed grades that stopped reaching drugs they once graded (#283). */
   function showDepartures(): void {
     activeView = "departures";
+  }
+
+  /** Select the class lab-effect rulings screen (#294). */
+  function showClassRulings(): void {
+    activeView = "classes";
   }
 
   /** Select the reviewer-account administration view. */
@@ -358,7 +364,7 @@
           type="button"
           onclick={showDepartures}
         ><span class="nav-icon" aria-hidden="true">↯</span>Departed grades</button>
-        <button class="nav-item" class:active={activeView === "classes"} type="button" onclick={() => (activeView = "classes")}><span class="nav-icon" aria-hidden="true">⚗</span>Class rulings</button>
+        <button class="nav-item" class:active={activeView === "classes"} type="button" onclick={showClassRulings}><span class="nav-icon" aria-hidden="true">⚗</span>Class rulings</button>
         <p class="nav-label nav-label--spaced">Administration</p>
         {#if currentUser.role === "administrator"}<button class="nav-item" class:active={activeView === "users"} type="button" onclick={showUsers}><span class="nav-icon" aria-hidden="true">♙</span>Reviewers</button><button class="nav-item" class:active={activeView === "trust"} type="button" onclick={showKeyTrust}><span class="nav-icon" aria-hidden="true">◈</span>Key trust</button>{/if}
         <button class="nav-item" class:active={activeView === "signing"} type="button" onclick={showSigningKeys}><span class="nav-icon" aria-hidden="true">◇</span>Signing keys</button>

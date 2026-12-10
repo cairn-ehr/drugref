@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Append-only working-history panel for one selected review target. */
 
+  import { errorText } from "./lib/commandError";
   import { onDestroy, onMount } from "svelte";
   import {
     ANNOTATION_MAX_LENGTH,
@@ -46,7 +47,7 @@
       const loaded = await loadReviewRecord({ kind: item.kind, targetKey: item.targetKey });
       if (mounted) reviewRecord = loaded;
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
     } finally {
       if (mounted) loading = false;
     }
@@ -69,7 +70,7 @@
       reviewRecord = { ...current, annotations: [...current.annotations, created] };
       annotationMarkdown = "";
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
     } finally {
       if (mounted) saving = false;
     }
@@ -98,7 +99,7 @@
       referenceValue = "";
       referenceNote = "";
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
     } finally {
       if (mounted) saving = false;
     }

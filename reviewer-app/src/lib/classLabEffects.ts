@@ -1,7 +1,7 @@
 /**
  * Class lab-effect rulings (#294): the native adapter and the pure helpers the class screen's
- * counts and guards rest on. There is no TS test runner yet (#318), so every display decision
- * lives here as a small pure function a reviewer can check by reading.
+ * counts and guards rest on. Every display decision lives here as a small pure function, tested
+ * in `classLabEffects.test.ts`.
  *
  * The counts are a reading aid only: no threshold here decides anything, and nothing here
  * decides which rows a class ruling reaches (the database does, db/092).
@@ -118,13 +118,15 @@ export function summaryLine(record: ClassLabEffectRecord, draft: ClassDraft): st
 
 /**
  * Co-medication options: "none" first, then each distinct co-medication the members' readings
- * name. Readings carry no name, so one is borrowed from a ruling that names it, else the UUID.
+ * or the class's own rulings name (a revision or withdrawal must be able to show its key even
+ * when no reading carries it any more). Readings carry no name, so one is borrowed from a
+ * ruling that names it, else the UUID.
  */
 export function classCoMedicationChoices(record: ClassLabEffectRecord): CoMedicationChoice[] {
   const named = [...record.rulings, ...record.members.flatMap((member) => member.otherClassRulings)];
   const choices: CoMedicationChoice[] = [{ label: "None — the drug alone", value: { kind: "none" } }];
   const seen = new Set(["none"]);
-  for (const { coMedication } of record.members.flatMap((member) => member.readings)) {
+  for (const { coMedication } of [...record.members.flatMap((member) => member.readings), ...record.rulings]) {
     const key = coMedicationKey(coMedication);
     if (seen.has(key) || coMedication.kind === "none") continue;
     seen.add(key);
