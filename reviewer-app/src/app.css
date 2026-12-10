@@ -322,7 +322,7 @@ button { color: inherit; }
 .signed-field-list > .signed-field--wide { grid-column: 1 / -1; }
 .signed-field-list dt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
 .signed-field-list dt span, .signature-metadata dt, .signature-confirmation label span { color: #6f8077; font-size: 7px; font-weight: 750; text-transform: uppercase; }
-.signed-field-list dt code { color: #9aa49f; font: 8px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.signed-field-list dt code { color: #9aa49f; font: 8px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .signed-field-list dd { margin: 0; color: #33483f; font-size: 9px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
 .signed-field-list dd.signed-field-null { color: #8a7770; font-style: italic; }
 .signature-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 9px 0; border-top: 1px solid #d5e1d8; border-bottom: 1px solid #d5e1d8; }

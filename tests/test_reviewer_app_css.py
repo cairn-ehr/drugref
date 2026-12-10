@@ -16,7 +16,7 @@ CSS = pathlib.Path(__file__).parent.parent / "reviewer-app" / "src" / "app.css"
 # The smallest font for text a reviewer must read to check a record. It is NOT a
 # floor for all text: badges, pills and field labels stay at 7px on purpose (owner
 # decision on issue 368).
-MIN_PROVENANCE_PX = 8
+MIN_MUST_READ_PX = 8
 
 # The rules that carry such text. Add a selector here only when its text is
 # something a reviewer has to read to check a record.
@@ -55,7 +55,18 @@ def test_text_a_reviewer_must_read_is_at_least_the_minimum_size(selector):
     """Text a reviewer checks a record against must not be set in 7px or 6px type."""
     font = re.search(r"font:\s*(\d+)px", _declarations(CSS.read_text(), selector))
     assert font, f"the {selector!r} rule no longer sets its size with a `font:` shorthand"
-    assert int(font.group(1)) >= MIN_PROVENANCE_PX
+    assert int(font.group(1)) >= MIN_MUST_READ_PX
+
+
+def test_a_long_signed_field_name_wraps_inside_its_cell():
+    """A field name such as ``co_medication_moiety_uuid`` has no place to break.
+
+    At 8px it is wider than a cell of the two-column signed field list in a small
+    window, so without this declaration it would run past the cell's border.
+    """
+    assert "overflow-wrap: anywhere" in _declarations(
+        CSS.read_text(), ".signed-field-list dt code"
+    )
 
 
 def test_the_metrics_grid_collapses_to_two_columns_in_narrow_windows():
