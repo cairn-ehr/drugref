@@ -13,8 +13,8 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-09): Debt round 4** (PROJECT-NOTES § of that name): #312 one `gap_kind`; #320 the ruling forms
-branch on the service's `code: "stale_form"` and the shell's `unconfirmed`, never on wording. Before: #304 long headings
+**Last round (2026-12-10): #371** (quote warning amber in reading cards; the loop fixed #313, #368). **Debt round 4**:
+#312 one `gap_kind`; #320 the ruling forms branch on `code: "stale_form"` and `unconfirmed`, never wording. #304 headings
 (owner rulings **#360**); class aliases (**`db/099`**, SPL run 22). Last SPL_LAB: run 21. **Service `lib.rs` and
 `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`).** **A screen that
 branches on why a request failed: `invokeChecked` over `send_json_checked`, and a code, never text.** **Standing (§ Debt

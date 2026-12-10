@@ -7537,8 +7537,9 @@ and 6px text (**fixed by PR #372**; the owner ruled that **8px is the floor for 
 check a record, not for all text**, so only `.lab-quote-warning`, `.provenance-card dd` and
 `.signed-field-list dt code` went to 8px, and the 7px badges, pills and field labels stay on purpose; a new rule
 that carries must-read text joins `MUST_READ_SELECTORS` in `tests/test_reviewer_app_css.py`; the warning showing
-grey instead of amber inside open-reading cards is **#371**); **#314** three dev-only `npm audit` advisories
-(production: 0); **#315** the ruling form's residual wording and input edge cases.
+grey instead of amber inside open-reading cards was **#371**, **fixed 2026-12-10**: the rule is now
+`.lab-quote .lab-quote-warning`, two classes, which outranks `.decision-revision small`); **#314** three
+dev-only `npm audit` advisories (production: 0); **#315** the ruling form's residual wording and input edge cases.
 
 ## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
 
@@ -9323,7 +9324,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4391 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4392 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -437,7 +437,7 @@ button { color: inherit; }
 }
 .lab-quote { margin: 7px 0 0; padding: 7px 9px; color: #40534a; background: #f7f8f5; border-left: 3px solid #b9cbbf; border-radius: 0 5px 5px 0; font: 9px/1.55 Georgia, serif; }
 .lab-quote mark { padding: 0 2px; color: #5b3d12; background: #f6dfae; border-radius: 2px; }
-.lab-quote-warning { display: block; margin-top: 4px; color: #8a4b12; font: 8px ui-sans-serif, sans-serif; }
+.lab-quote .lab-quote-warning { display: block; margin-top: 4px; color: #8a4b12; font: 8px ui-sans-serif, sans-serif; }
 .lab-quote footer { margin-top: 4px; color: #8c9791; font: 8px ui-sans-serif, sans-serif; }
 .lab-quote--muted, .lab-other-evidence .lab-quote { color: #7d8983; background: #f3f5f1; border-left-color: #dce1dd; }
 .lab-quote--muted mark, .lab-other-evidence .lab-quote mark { color: inherit; background: #e6e9e4; }
