@@ -189,7 +189,7 @@ button { color: inherit; }
 .provenance-card dl { display: grid; gap: 5px; margin: 0; }
 .provenance-card dl div { display: grid; grid-template-columns: 80px 1fr; }
 .provenance-card dt { color: #8b9791; font-size: 7px; }
-.provenance-card dd { overflow: hidden; margin: 0; color: #66756d; font: 7px ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; }
+.provenance-card dd { overflow: hidden; margin: 0; color: #66756d; font: 8px ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; }
 .annotation { width: 100%; min-height: 60px; resize: vertical; }
 .record-status, .record-empty, .record-error { margin: 0 0 9px; padding: 9px 10px; border-radius: 5px; font-size: 8px; line-height: 1.5; }
 .record-status, .record-empty { color: #748078; background: #f3f5f1; }
@@ -322,7 +322,7 @@ button { color: inherit; }
 .signed-field-list > .signed-field--wide { grid-column: 1 / -1; }
 .signed-field-list dt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
 .signed-field-list dt span, .signature-metadata dt, .signature-confirmation label span { color: #6f8077; font-size: 7px; font-weight: 750; text-transform: uppercase; }
-.signed-field-list dt code { color: #9aa49f; font: 6px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.signed-field-list dt code { color: #9aa49f; font: 8px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .signed-field-list dd { margin: 0; color: #33483f; font-size: 9px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
 .signed-field-list dd.signed-field-null { color: #8a7770; font-style: italic; }
 .signature-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 9px 0; border-top: 1px solid #d5e1d8; border-bottom: 1px solid #d5e1d8; }
@@ -437,7 +437,7 @@ button { color: inherit; }
 }
 .lab-quote { margin: 7px 0 0; padding: 7px 9px; color: #40534a; background: #f7f8f5; border-left: 3px solid #b9cbbf; border-radius: 0 5px 5px 0; font: 9px/1.55 Georgia, serif; }
 .lab-quote mark { padding: 0 2px; color: #5b3d12; background: #f6dfae; border-radius: 2px; }
-.lab-quote-warning { display: block; margin-top: 4px; color: #8a4b12; font: 7px ui-sans-serif, sans-serif; }
+.lab-quote-warning { display: block; margin-top: 4px; color: #8a4b12; font: 8px ui-sans-serif, sans-serif; }
 .lab-quote footer { margin-top: 4px; color: #8c9791; font: 8px ui-sans-serif, sans-serif; }
 .lab-quote--muted, .lab-other-evidence .lab-quote { color: #7d8983; background: #f3f5f1; border-left-color: #dce1dd; }
 .lab-quote--muted mark, .lab-other-evidence .lab-quote mark { color: inherit; background: #e6e9e4; }
