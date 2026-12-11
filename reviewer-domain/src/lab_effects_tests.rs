@@ -177,3 +177,27 @@ fn wire_spellings_are_stable() {
     );
     assert_eq!(LabEffectDirection::parse("sideways"), None);
 }
+
+/// JSON uses the literal in the `vocabulary!` table, as `as_str` and `parse` do. The
+/// variant names here are chosen so that a spelling derived from them would differ.
+#[test]
+fn vocabulary_spells_json_from_its_table() {
+    vocabulary! {
+        /// A vocabulary whose spellings are not its variants' snake_case names.
+        Sample {
+            /// Would be `first` if derived.
+            First => "one",
+            /// Would be `second` if derived.
+            Second => "two",
+        }
+    }
+    for (value, text) in [(Sample::First, "one"), (Sample::Second, "two")] {
+        assert_eq!(serde_json::to_value(value).unwrap(), json!(text));
+        assert_eq!(
+            serde_json::from_value::<Sample>(json!(text)).unwrap(),
+            value
+        );
+        assert_eq!(value.as_str(), text);
+        assert_eq!(Sample::parse(text), Some(value));
+    }
+}

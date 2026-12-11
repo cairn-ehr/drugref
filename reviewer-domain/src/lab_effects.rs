@@ -13,14 +13,14 @@ use crate::{decisions::normalised_optional, SignatureStatus, ValidationError};
 /// Prefix of a lab-effect target key: `LABEFFECT:<moiety uuid>:<analyte code>`.
 pub(crate) const LAB_EFFECT_KEY_PREFIX: &str = "LABEFFECT:";
 
-/// Define a closed snake_case vocabulary with `as_str` and `parse` over one spelling table.
+/// Define a closed snake_case vocabulary whose JSON spelling, `as_str` and `parse` all come
+/// from one spelling table (#322).
 macro_rules! vocabulary {
     ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-        #[serde(rename_all = "snake_case")]
         pub enum $name {
-            $($(#[$vmeta])* $variant),+
+            $($(#[$vmeta])* #[serde(rename = $text)] $variant),+
         }
 
         impl $name {

@@ -1,6 +1,8 @@
 //! Live (`#[ignore]`) tests for `class_lab_effects`: each seeds its own fresh class.
 
 use crate::class_lab_effect_members::reaching_class_rulings;
+use crate::class_lab_effect_write::create_class;
+use crate::class_lab_effect_write_tests::holds;
 use crate::class_lab_effects::{digest_of, load_class, members_of, search};
 use crate::lab_effects::label_release_of;
 use crate::live_class_seed::{
@@ -86,6 +88,31 @@ async fn live_class_search_lists_classes_with_members_and_counts() {
     assert_eq!(found.classes[0].class_uuid, seed.class_uuid);
     let short = search(&pool, " a ").await.expect_err("too short");
     assert_eq!(short.status(), StatusCode::BAD_REQUEST);
+}
+
+/// A class that lost every member stays findable while a ruling of its own still stands,
+/// so the ruling can be taken back before members return and it applies again (#322).
+/// Once withdrawn, nothing stands and the class is skipped like any memberless one.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_search_lists_a_memberless_class_with_a_standing_ruling() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let class = (Some(seed.empty_class_uuid), None);
+    let ruling = insert_ruling(&pool, class, "potassium", "holds").await;
+    let found = search(&pool, &seed.class_name).await.expect("search");
+    let listed = found
+        .classes
+        .iter()
+        .find(|c| c.class_uuid == seed.empty_class_uuid)
+        .expect("memberless class with a ruling listed");
+    assert_eq!(listed.member_count, 0);
+    supersede_ruling(&pool, class, "potassium", ruling, "withdrawn").await;
+    let found = search(&pool, &seed.class_name).await.expect("search");
+    assert!(found
+        .classes
+        .iter()
+        .all(|c| c.class_uuid != seed.empty_class_uuid));
 }
 
 /// `%`, `_` and `\` are literal text, not LIKE wildcards.
@@ -244,6 +271,24 @@ async fn live_class_record_lists_other_class_rulings() {
     let reading = member(&record, seed.reading_member);
     assert!(reading.other_class_rulings[0].carved_out);
     assert_eq!(reading.own_rulings.len(), 1);
+}
+
+/// A ruling on a class or analyte that does not exist is a 404, as the record read is,
+/// not "reaches no drug" or "no evidence" (#322).
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_class_ruling_on_an_unknown_target_is_not_found() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let unknown_class = holds(&pool, Uuid::new_v4()).await;
+    let mut unknown_analyte = holds(&pool, seed.class_uuid).await;
+    unknown_analyte.analyte_code = "unobtainium".into();
+    for input in [unknown_class, unknown_analyte] {
+        let error = create_class(&pool, &input, "tester")
+            .await
+            .expect_err("unknown target");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+    }
 }
 
 /// An analyte the vocabulary does not know is a 404, as is an unknown class.

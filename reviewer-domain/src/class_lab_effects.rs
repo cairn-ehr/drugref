@@ -254,7 +254,8 @@ pub struct CreateClassLabEffectRulingRequest {
     pub method: Option<String>,
     /// Revision the reviewer saw as current; required to withdraw.
     pub expected_revision_id: Option<i64>,
-    /// Reach digest the reviewer saw; required for `holds`.
+    /// Reach digest the reviewer saw; required for `holds`, ignored for `withdrawn`
+    /// (a membership change never blocks taking a ruling back).
     pub expected_reach_digest: Option<String>,
 }
 

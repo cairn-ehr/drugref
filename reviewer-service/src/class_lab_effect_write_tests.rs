@@ -16,8 +16,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 /// A `holds` / `causes` / `high` potassium ruling on `class_uuid`, no co-medication,
-/// carrying the class's current digest and no expected revision (a new key).
-async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffectRulingRequest {
+/// carrying the class's current digest and no expected revision (a new key). Shared with
+/// the other class tests.
+pub(crate) async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffectRulingRequest {
     CreateClassLabEffectRulingRequest {
         class_uuid,
         analyte_code: "potassium".into(),

@@ -10,14 +10,15 @@
 
 use axum::{extract::State, http::HeaderMap, http::StatusCode, Json};
 use reviewer_domain::{
-    ClassLabEffectRecord, ClassLabEffectTarget, CreateClassLabEffectRulingRequest, LabEffectVerdict,
+    ClassLabEffectRecord, ClassLabEffectTarget, CreateClassLabEffectRulingRequest,
+    LabEffectVerdict, ReviewKind, ReviewRecordQuery,
 };
 use sqlx::PgPool;
 
 use crate::{
     authenticate_headers,
     class_lab_effects::{digest_of, load_class_in, members_of},
-    decision_targets::lock_target,
+    decision_targets::{commit_ruling, lock_target, read_target_connection},
     lab_effect_rows::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
@@ -50,8 +51,14 @@ pub async fn create_class(
         analyte_code: input.analyte_code.clone(), // `validate()` checked its shape
     };
     let mut transaction = pool.begin().await?;
-    // 1. Serialise on the class key (`LABCLASS:<class>:<analyte>`).
-    lock_target(&mut transaction, &target.target_key()).await?;
+    // 1. Serialise on the class key (`LABCLASS:<class>:<analyte>`), then 404 an unknown
+    //    class or analyte, which the checks below would misreport.
+    let query = ReviewRecordQuery {
+        kind: ReviewKind::ClassLabEffect,
+        target_key: target.target_key(),
+    };
+    lock_target(&mut transaction, &query.target_key).await?;
+    read_target_connection(&mut transaction, &query).await?;
     // 2. A `holds` needs a class that reaches someone, with the members the reviewer saw.
     //    A withdrawal skips both: taking a ruling back is always allowed.
     let members = members_of(&mut transaction, target.class_uuid).await?;
@@ -125,7 +132,7 @@ pub async fn create_class(
     .await?;
     // 7. The refreshed record, read before commit so it shows the new row.
     let record = load_class_in(&mut transaction, &target).await?;
-    transaction.commit().await?;
+    commit_ruling(transaction, STALE).await?;
     Ok(record)
 }
 

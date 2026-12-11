@@ -13,19 +13,18 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-10): #322's reviewer-app minors** (PROJECT-NOTES § of that name; #322 keeps its service / DB /
-router-test items). Before: #318 vitest (CI `reviewer-app-frontend`); #360; `db/099`. Last SPL_LAB: run 21.
-**Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module
-(`src/signing/`).** **A screen that branches on why a request failed: `invokeChecked` over `send_json_checked`, and a
-code, never text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
-`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
-in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
-a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-11): #322's service minors** (PROJECT-NOTES § of that name). Last SPL_LAB: run 21. **A new ruling
+write commits through `decision_targets::commit_ruling`** (a lost race is the stale-form 409, not a 500). **Service
+`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`).** **A
+screen that branches on why a request failed: `invokeChecked` over `send_json_checked`, and a code, never text.**
+**Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py`
+(a live row may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
+`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper,
+a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
-**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
-SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**
-biotin-type rulings; a live GUI walk (browser preview only). Deferred review minors: **#322**.
-
+**Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
+when SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**
+biotin-type rulings; a live GUI walk (browser preview only).
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
 name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
@@ -33,7 +32,6 @@ ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading ne
 **#321** a class `does_not_hold` from the GUI (holds only: a class "no" gives every member with no statement of its
 own "no effect"); a new class ruling needs a member reading on the analyte; the typed count above 200 members
 applies to withdrawals too. **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
-
 **⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
 (a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
 co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls (tuned §1: no
@@ -41,14 +39,16 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT:** #292 is owner rulings only. **⇒ OWNER:** close #304 (left: previous-sentence partners, out of reach), #311,
-#301? Rule #355, **#356** ("ACE inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
+**⇒ NEXT (no owner input needed): #376**, two overlapping commits on one new key leave two live rulings; a migration of
+the shared trigger function. **⇒ OWNER, #322's last call:** a newer app against an older service shows no "From a class
+ruling" section; say "class rulings unavailable" (recommended), or fail loudly? #292 is owner rulings only. **⇒ OWNER:**
+close #304 (left: previous-sentence partners, out of reach), #311, #301? Rule #355, **#356** ("ACE inhibitors" → which
+class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
-reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing
-with it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`,
-`drugref_alias304`). No
-`ruff format` here. **Never VALIDATE `db/078`'s `NOT VALID` CHECK.** **No `-p no:cacheprovider` on a full run.**
+reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
+it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`,
+`drugref_alias304`). No `ruff format`. **Never VALIDATE `db/078`'s `NOT VALID` CHECK. No `-p no:cacheprovider` in full runs.**
 
 **⇒ OWNER:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
 release record lists the PBS run; fine node-local, decide before archives are shared. **#244** (brand → composition:
@@ -106,13 +106,13 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311, #314,
-#315 (#313 closed by PR #369), #321, #322, #355, #356, #358;** **open from #258: #260, #263, #265**
-(diff fallback, PBS in the archive, drift scope); #224 partly done. **#244.** **#214; filed #245, #246.** **Open from
-allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** FDA-CYP names:
-**#239**. Open: **#164**, **#169**. Standing: **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab
-effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #124, #94. Before production: re-run
-every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311,
+#314, #315, #321, #322, #355, #356, #358, #376;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
+archive, drift scope). **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open
+from class profiles: #203, #204. From class mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**,
+**#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158** untouched. Also
+#148, #152, #128/#129, #124, #94. Before production: re-run every parser on current releases **with `DRUGREF_ARCHIVE`
+set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
