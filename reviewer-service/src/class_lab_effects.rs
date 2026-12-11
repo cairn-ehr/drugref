@@ -54,8 +54,10 @@ fn contains_pattern(text: &str) -> String {
     pattern
 }
 
-/// Classes that reach at least one drug and whose name contains `q` (case-insensitive),
-/// most members first. `q` is trimmed and must keep at least two characters.
+/// Classes whose name contains `q` (case-insensitive) and that reach at least one drug,
+/// most members first. A class that reaches none is listed too while a ruling of its own
+/// stands: the ruling applies again if members return, so it must stay withdrawable
+/// (#322). `q` is trimmed and must keep at least two characters.
 pub(crate) async fn search(pool: &PgPool, q: &str) -> Result<ClassSearchResponse, AppError> {
     let q = q.trim();
     if q.chars().count() < MIN_SEARCH_CHARS {
@@ -66,11 +68,15 @@ pub(crate) async fn search(pool: &PgPool, q: &str) -> Result<ClassSearchResponse
     // One row more than the limit tells us whether the list was cut.
     let rows: Vec<(Uuid, String, String, Option<String>, i64)> = sqlx::query_as(
         "SELECT sc.class_uuid, sc.class_name, sc.source, sc.concept_type, \
-                count(*) AS member_count \
+                count(m.moiety_uuid) AS member_count \
          FROM drugref.substance_class sc \
-         JOIN drugref.lab_effect_class_member m ON m.class_uuid = sc.class_uuid \
+         LEFT JOIN drugref.lab_effect_class_member m ON m.class_uuid = sc.class_uuid \
          WHERE sc.class_name ILIKE $1 \
          GROUP BY sc.class_uuid \
+         HAVING count(m.moiety_uuid) > 0 \
+             OR EXISTS (SELECT 1 FROM drugref.curated_lab_effect r \
+                        WHERE r.subject_class_uuid = sc.class_uuid \
+                          AND r.superseded_by IS NULL AND r.verdict <> 'withdrawn') \
          ORDER BY member_count DESC, sc.class_name, sc.class_uuid \
          LIMIT $2",
     )

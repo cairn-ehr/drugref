@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    decision_targets::{lock_target, parse_target, resolve_question, ReviewTarget},
+    decision_targets::{commit_ruling, lock_target, parse_target, resolve_question, ReviewTarget},
     lab_effect_rows::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
@@ -405,6 +405,6 @@ pub async fn create(
     }
     // 5. The refreshed record, read before commit so it shows the new row.
     let record = load_in(&mut transaction, &input.target_key).await?;
-    transaction.commit().await?;
+    commit_ruling(transaction, STALE).await?;
     Ok(record)
 }

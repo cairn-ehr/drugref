@@ -10,12 +10,15 @@ use uuid::Uuid;
 
 use crate::{
     decision_targets::{
-        lock_target, parse_target, predecessor_release, read_target_connection, resolve_question,
-        reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
+        commit_ruling, lock_target, parse_target, predecessor_release, read_target_connection,
+        resolve_question, reviewed_against, ReviewTarget, LAB_EFFECT_ROUTES,
     },
     signing::verification::{read_snapshot, relabel_unverified},
     AppError,
 };
+
+/// The stale-form conflict's display text; clients branch on its code (#320).
+const STALE: &str = "decision changed since this form was loaded; reload its history";
 
 /// Shared projection of either curated overlay table's immutable history.
 #[derive(FromRow)]
@@ -97,9 +100,7 @@ pub async fn create(
     let question_uuid = resolve_question(&mut transaction, input.kind, &input.target_key).await?;
     let current_revision_id = current_revision(&mut transaction, &target).await?;
     if current_revision_id != input.expected_revision_id {
-        return Err(AppError::stale(
-            "decision changed since this form was loaded; reload its history",
-        ));
+        return Err(AppError::stale(STALE));
     }
     let reviewed_against = reviewed_against(&mut transaction, &target).await?;
     let reviewed_against = match reviewed_against {
@@ -125,7 +126,7 @@ pub async fn create(
     let history = load_history_transaction(&mut transaction, &target).await?;
     let record = build_record(input.target_key.clone(), history)?;
     let record = verified(&mut transaction, &target, record).await?;
-    transaction.commit().await?;
+    commit_ruling(transaction, STALE).await?;
     Ok(record)
 }
 
@@ -280,9 +281,7 @@ async fn supersede(
         }
     };
     if result.rows_affected() != 1 {
-        return Err(AppError::internal(
-            "decision predecessor could not be superseded",
-        ));
+        return Err(AppError::stale(STALE)); // a writer without our lock revised it first
     }
     Ok(())
 }

@@ -109,6 +109,9 @@ READERS = {
     #    is signed like any other revision, and the queue prints the verdict.
     # 2. `class_lab_effect_fields`: one row by id and subject class, to sign what it says.
     "reviewer-service/src/class_lab_effect_signing.rs": 2,
+    # The class search: a class with no member is listed only while a live ruling of its
+    # own stands, `verdict <> 'withdrawn'` (#322).
+    "reviewer-service/src/class_lab_effects.rs": 1,
     # The class write's `live_ruling` call. It compares the row's id with the one the
     # form was loaded with, and `refuse_empty_withdrawal` reads its verdict.
     "reviewer-service/src/class_lab_effect_write.rs": 1,

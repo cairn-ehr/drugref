@@ -1,7 +1,7 @@
 //! Canonical target parsing, locking, question resolution, and release provenance.
 
 use reviewer_domain::{ClassLabEffectTarget, LabEffectTarget, ReviewKind, ReviewRecordQuery};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{postgres::PgDatabaseError, PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppError;
@@ -145,6 +145,32 @@ pub(super) async fn lock_target(
     Ok(())
 }
 
+/// Commit a ruling write, turning a lost race into the stale-form 409 with `stale` as
+/// its text (#322).
+///
+/// `lock_target` only serialises this service's own writes. The Python CLI takes no such
+/// lock, so on a key with no live row both can insert, and the database's deferred
+/// single-live trigger then refuses the second COMMIT. That trigger raises a plain
+/// `P0001` with no constraint name, and other deferred triggers may raise one too, so it
+/// is recognised by its function's name in the error's context, never by its message.
+pub(super) async fn commit_ruling(
+    transaction: Transaction<'_, Postgres>,
+    stale: &str,
+) -> Result<(), AppError> {
+    transaction.commit().await.map_err(|error| {
+        let lost_race = error
+            .as_database_error()
+            .and_then(|detail| detail.try_downcast_ref::<PgDatabaseError>())
+            .and_then(PgDatabaseError::r#where)
+            .is_some_and(|context| context.contains("forbid_multiple_live_assertions"));
+        if lost_race {
+            AppError::stale(stale)
+        } else {
+            error.into()
+        }
+    })
+}
+
 /// Resolve the service-owned question UUID inside the write transaction.
 pub(super) async fn resolve_question(
     transaction: &mut Transaction<'_, Postgres>,
@@ -261,6 +287,9 @@ pub(super) async fn predecessor_release(
         }
     }
 }
+
+#[cfg(test)]
+mod commit_tests;
 
 #[cfg(test)]
 mod tests {

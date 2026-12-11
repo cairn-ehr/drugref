@@ -7553,11 +7553,12 @@ schema ended at `db/095` with this round** (`db/097` since).
 - **`db/095`:** `curated_lab_effect.verdict` gains `withdrawn`, **class subjects only** (a CHECK refuses a moiety
   `withdrawn`; `db/096` has since lifted that); no view changes. The Python writer `curation_lab_effect.py` skips
   its "class reaches no drug" refusal for `withdrawn`, so a class that lost every member can still be taken back.
-- **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`,
-  with member counts; `q` at least 2 characters, `%` `_` `\` matched literally, 50 shown);
-  `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` (members with their readings, own rulings and other
-  class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
-  `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
+- **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`, plus,
+  since § "#322 service minors", a memberless one with a standing ruling, with member counts; `q` at least 2
+  characters, `%` `_` `\` matched literally, 50 shown); `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`
+  (members with their readings, own rulings and other class rulings, the analyte picker with members-with-readings
+  counts, the class's ruling history, the `reach_digest`; one `REPEATABLE READ` snapshot); `POST
+  /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
   Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
   a withdrawal is never refused for membership); no member has a reading on the analyte 409 (a new key only: a
   revision or withdrawal carries the live row's citation); stale revision 409 (the drug path's text). Each write
@@ -8940,6 +8941,46 @@ counts unchanged; **vitest 69 → 92** (three new files: `classLabEffects.test.t
 Code map: `reviewer-app/src/lib/presentation.ts`, `classLabEffects.ts`, `ClassLabEffects.svelte`,
 `ClassRulingForm.svelte`, `LabEffectRulingForm.svelte`, `PendingSignatures.svelte`.
 
+## #322 service minors (2026-12-11) — no migration, Python suite unchanged
+
+The service items of the #322 epic. Rust counts: `reviewer-domain` 50 → 51; `reviewer-service` 31 database-free
+(unchanged), **53 → 59 live**. No figure moved and no reviewer-app code changed.
+
+- **A ruling that loses a race to the Python CLI is a stale form, not a 500.** `lock_target` serialises only the
+  service's own writes. On a key with no live ruling, the CLI and the service could both read "nothing is live" and
+  insert; the deferred single-live trigger then refused the second COMMIT, and the reviewer saw "review service
+  error". `decision_targets::commit_ruling` now maps exactly that refusal to the 409 `stale_form` the forms reload
+  on. **All three ruling writes use it**: drug and class lab effects, and the generic decision
+  (`decisions::create`), which the issue did not name. The trigger raises a plain `P0001` with no constraint name,
+  so it is recognised by its function's name in the error context; any other commit failure stays a 500.
+- **The generic decision had a second 500 on the same race:** when the CLI revised the live row first,
+  `decisions::supersede` found nothing to supersede and answered "internal". The lab-effect writes already answered
+  stale there. It does too now.
+- **How the race is tested** (`decision_targets/commit_tests.rs`, 4 live tests): a rival transaction locks the table
+  against INSERT, writes its row, and commits only once `pg_locks` shows the real write waiting at its own INSERT. So
+  the write has always read the old state, with no timing guess. All four failed with 500 before the fix.
+- **An unknown class or analyte on a class ruling is a 404**, as the record read is. Before, they were a 400 "reaches
+  no drug" and a 409 "needs evidence". Reuses `read_target_connection`. API-only: the GUI cannot send either.
+- **Class search lists a memberless class while a live ruling of its own stands** (any verdict but `withdrawn`), shown
+  as "0 members". It could not be reached to withdraw, yet the ruling would silently apply again if members returned.
+  On `drugref_alias304` the new query returns the same rows as the old for three searches and stays at about 0.1 s.
+  It is a new reader of `curated_lab_effect`, listed in `tests/test_lab_effect_reader_contract.py`.
+- **`vocabulary!` has one spelling source.** serde derived the JSON name from the variant identifier while `as_str` and
+  `parse` used the literal; now all three use the literal. No wire spelling changed.
+- **README:** the lab-effect routes are described, and the opening step no longer says to migrate only to `db/048`.
+- **Looked at and left as they are:** a withdrawal's blank `method` stays refused (a test pins it on purpose since PR
+  #328); a withdrawal's `expectedReachDigest` stays ignored, now documented on the field (a membership change never
+  blocks taking a ruling back); `db/095`'s header is in an applied migration.
+- **Already done before this round:** the withdrawal CHECK (`db/097`) and the router-level refusal tests for every
+  lab-effect route (§ "Debt round 3").
+- **Found and filed, not fixed: #376.** If both commits overlap, neither transaction sees the other's row, the trigger
+  passes twice and the key has two live rows (reproduced on a scratch database). It needs a migration of a function
+  every curated table shares.
+- **Left in #322:** the class screen's default analyte, and the `classRulings` `serde(default)` owner call.
+
+Code map: `reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`,
+`decisions.rs`, `class_lab_effect_write.rs`, `class_lab_effects.rs` (`search`), `reviewer-domain/src/lab_effects.rs`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9311,8 +9352,9 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
 rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
-reviewer-app minors"); open: the service, database and router-test items, the class screen's default analyte, and the
-`classRulings` `serde(default)` owner call.
+reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"); open: the class screen's
+default analyte and the `classRulings` `serde(default)` owner call · from that round: **#376** two overlapping commits
+on one new key both pass the single-live trigger.
 
 ## Verify before the first production load
 

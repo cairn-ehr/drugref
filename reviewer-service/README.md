@@ -1,7 +1,8 @@
 # Drugref reviewer service
 
 Authenticated service boundary between the native reviewer application and PostgreSQL.
-Apply migrations through `db/048_unknown_signature_status.sql`, then run:
+Apply every migration (`uv run drugref --dsn ... migrate` from the repository root), then
+run:
 
 ```sh
 DATABASE_URL='postgresql://postgres@localhost:5532/drugref_reviewer_dev' cargo run
@@ -40,6 +41,22 @@ target. `POST /v1/review-decision` records an interaction judgement or condition
 through the existing insert-then-supersede overlay transaction. The service derives
 authorship and reviewed releases itself and rejects a stale `expectedRevisionId`; the
 new row remains unsigned until the separate local-signing action succeeds.
+
+Lab-effect rulings have their own routes, because `POST /v1/review-decision` refuses
+them. For one drug and analyte, `GET /v1/lab-effect-record?targetKey=` returns the open
+label readings, their quoted evidence, the drug's rulings and the class rulings that reach
+it; `POST /v1/lab-effect-rulings` records, revises or withdraws a ruling. For a whole
+class, `GET /v1/lab-effect-classes?q=` searches classes by name (those that reach a drug,
+plus any left without members while a ruling of their own stands),
+`GET /v1/lab-effect-class-record?classUuid=&analyteCode=` returns the members with their
+readings and rulings, and `POST /v1/lab-effect-class-rulings` records `holds` or
+`withdrawn`. A class `holds` must echo the record's `reachDigest`, so it is refused if the
+members changed since the record was read.
+
+A ruling write refused because someone else ruled first answers 409 with the code
+`stale_form`, and the client reloads the record. That includes a ruling from the Python
+CLI, which takes no lock and may only be noticed when the database checks the commit (two
+overlapping commits can still both pass: #376).
 
 `GET` and `POST /v1/signing-keys/current` expose the authenticated reviewer's public
 key enrolments; private key material never enters this service. `GET
@@ -112,6 +129,9 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_r
   cargo test -- --ignored --test-threads=1
 dropdb -h localhost -p 5532 -U postgres drugref_review_class_scratch
 ```
+
+`src/decision_targets/commit_tests.rs` runs each ruling write against a rival writer that
+takes the same key first, and expects the 409 `stale_form` (#322).
 
 The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 `src/class_lab_effects_tests.rs` (class search and record),

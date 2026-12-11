@@ -154,9 +154,11 @@ analyte).
 - **Withdraw** takes back a live class ruling. Every member loses the class-confirmed
   effect; members' own rulings and label readings are unchanged, and nothing is marked
   "no effect". A withdrawal is never refused because the class's members changed. A
-  withdrawn ruling offers **Re-assert**, which opens the form filled in from it; after
-  the preview it is recorded again as a new revision. A live ruling offers **Revise**
-  the same way.
+  class that has lost all its members still appears in the search ("0 members") while a
+  ruling of its own stands, so you can withdraw it; the ruling would apply again if
+  members returned. A withdrawn ruling offers **Re-assert**, which opens the form filled
+  in from it; after the preview it is recorded again as a new revision. A live ruling
+  offers **Revise** the same way.
 - Class rulings and withdrawals are signed like any other ruling, under **Pending
   signatures**.
 
