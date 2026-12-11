@@ -153,6 +153,8 @@ pub(super) async fn lock_target(
 /// single-live trigger then refuses the second COMMIT. That trigger raises a plain
 /// `P0001` with no constraint name, and other deferred triggers may raise one too, so it
 /// is recognised by its function's name in the error's context, never by its message.
+/// The same function also refuses a NULL key column (a schema bug no current table can
+/// hit), so the refusal is logged: a 409 that keeps recurring can then be diagnosed.
 pub(super) async fn commit_ruling(
     transaction: Transaction<'_, Postgres>,
     stale: &str,
@@ -164,6 +166,7 @@ pub(super) async fn commit_ruling(
             .and_then(PgDatabaseError::r#where)
             .is_some_and(|context| context.contains("forbid_multiple_live_assertions"));
         if lost_race {
+            tracing::warn!(error = %error, "ruling commit refused by the single-live check");
             AppError::stale(stale)
         } else {
             error.into()

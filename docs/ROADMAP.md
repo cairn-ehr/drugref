@@ -1762,7 +1762,7 @@ other or a write's reply, and nothing remounts the class form while its write is
 waits for it); one shared helper each for wire labels, co-medication text and error text. vitest 69 → 92. The service, database and router-test items stay in
 #322. PROJECT-NOTES § "#322 reviewer-app minors".
 
-### #322 service minors ✅ DONE (2026-12-11) — no migration, no Python code change
+### #322 service minors ✅ DONE (2026-12-11) — no migration, no Python source change
 The service items of the #322 epic. A ruling that loses a race to the Python CLI answers the stale-form 409 instead of
 a 500, for all three ruling writes; an unknown class or analyte is a 404; a class that lost all its members stays in
 the class search while a ruling of its own stands, so it can be withdrawn; the vocabulary macro has one spelling

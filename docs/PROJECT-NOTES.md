@@ -8944,21 +8944,26 @@ Code map: `reviewer-app/src/lib/presentation.ts`, `classLabEffects.ts`, `ClassLa
 ## #322 service minors (2026-12-11) — no migration, Python suite unchanged
 
 The service items of the #322 epic. Rust counts: `reviewer-domain` 50 → 51; `reviewer-service` 31 database-free
-(unchanged), **53 → 59 live**. No figure moved and no reviewer-app code changed.
+(unchanged), **53 → 60 live**. No figure moved and no reviewer-app code changed.
 
 - **A ruling that loses a race to the Python CLI is a stale form, not a 500.** `lock_target` serialises only the
   service's own writes. On a key with no live ruling, the CLI and the service could both read "nothing is live" and
-  insert; the deferred single-live trigger then refused the second COMMIT, and the reviewer saw "review service
-  error". `decision_targets::commit_ruling` now maps exactly that refusal to the 409 `stale_form` the forms reload
-  on. **All three ruling writes use it**: drug and class lab effects, and the generic decision
-  (`decisions::create`), which the issue did not name. The trigger raises a plain `P0001` with no constraint name,
-  so it is recognised by its function's name in the error context; any other commit failure stays a 500.
+  insert; the deferred single-live trigger then refused the second COMMIT, and the reviewer saw "review service error".
+  `decision_targets::commit_ruling` now maps that function's refusals to the 409 `stale_form` the forms reload on,
+  logging each at `warn`. **All three ruling writes use it**: drug and class lab effects, and the generic decision
+  (`decisions::create`), which the issue did not name. The trigger raises a plain `P0001` with no constraint name, so it
+  is recognised by its function's name in the error context; any other commit failure stays a 500 (pinned by a live
+  test). The same function also refuses a NULL key column, which no current table can hit; the `warn` log is what tells
+  that apart from a real race.
 - **The generic decision had a second 500 on the same race:** when the CLI revised the live row first,
   `decisions::supersede` found nothing to supersede and answered "internal". The lab-effect writes already answered
   stale there. It does too now.
-- **How the race is tested** (`decision_targets/commit_tests.rs`, 4 live tests): a rival transaction locks the table
-  against INSERT, writes its row, and commits only once `pg_locks` shows the real write waiting at its own INSERT. So
-  the write has always read the old state, with no timing guess. All four failed with 500 before the fix.
+- **How the race is tested** (`decision_targets/commit_tests.rs`, 4 race tests and one 500 test): a rival
+  transaction locks the table against INSERT, writes its row, and commits only once `pg_locks` shows the real write
+  waiting at its own INSERT. The test pool's sessions share an `application_name` unique to the test, and only the
+  pool's other session counts as that waiter, so another test's waiter cannot release the rival early. So the write
+  has always read the old state, with no timing guess. All four failed with 500 before the fix; with the mapping
+  disabled, the three COMMIT races fail again (the supersede race does not reach COMMIT).
 - **An unknown class or analyte on a class ruling is a 404**, as the record read is. Before, they were a 400 "reaches
   no drug" and a 409 "needs evidence". Reuses `read_target_connection`. API-only: the GUI cannot send either.
 - **Class search lists a memberless class while a live ruling of its own stands** (any verdict but `withdrawn`), shown

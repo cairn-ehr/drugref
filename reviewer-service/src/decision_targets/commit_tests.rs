@@ -4,7 +4,10 @@
 //! such lock. On a key with no live ruling, both can read "nothing is live" and insert;
 //! the second COMMIT then fails in the database's deferred single-live trigger. Each test
 //! runs the real write while a rival (standing in for the CLI) holds the table, so the
-//! write has already read "nothing is live" when the rival's row lands.
+//! write has already read "nothing is live" when the rival's row lands. The last test is
+//! the second race: a rival revises a live ruling first, and the write fails at its
+//! supersede rather than at COMMIT. A final test pins that any other commit failure stays
+//! a 500.
 
 use axum::http::StatusCode;
 use reviewer_domain::{
@@ -12,7 +15,10 @@ use reviewer_domain::{
     EvidenceGrade, LabEffectDirection, LabEffectRole, LabEffectVerdict, ReviewDecision, ReviewKind,
     Severity,
 };
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{
+    postgres::{PgConnectOptions, PgPoolOptions},
+    PgPool, Postgres, Transaction,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -20,10 +26,26 @@ use crate::{
     class_lab_effect_write_tests::holds,
     decisions, lab_effects,
     live_class_seed::{insert_ruling, seed_class},
-    live_graded_seed::{live_pool, seed_gui_moiety_ruling},
+    live_graded_seed::seed_gui_moiety_ruling,
     live_lab_seed::seed_lab_effect_pair,
     AppError,
 };
+
+use super::commit_ruling;
+
+/// A two-connection pool whose sessions all carry one `application_name` unique to this
+/// test, so `commit_once_awaited` can tell the write under test from any other session.
+async fn live_pool() -> PgPool {
+    let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
+        .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
+    let options: PgConnectOptions = url.parse().expect("database url");
+    let options = options.application_name(&format!("race-{}", Uuid::new_v4()));
+    PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(options)
+        .await
+        .expect("live test database")
+}
 
 /// Start the rival's transaction and take a lock on `table` that lets everyone else read
 /// it but makes their INSERT wait until the rival commits.
@@ -36,14 +58,18 @@ async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> 
     rival
 }
 
-/// Commit the rival once another session is waiting for `table`, i.e. once the write
-/// under test has done its reads and stands at its INSERT. Polls on the rival's own
-/// connection, because the test pool has only two.
+/// Commit the rival once the write under test is waiting for `table`, i.e. once it has
+/// done its reads and stands at its INSERT. Only the pool's other session counts (same
+/// `application_name`, not the rival's own pid), so another test's waiter cannot release
+/// the rival early and let the write fail at its pre-check instead. Polls on the rival's
+/// own connection, because the test pool has only two.
 async fn commit_once_awaited(mut rival: Transaction<'static, Postgres>, table: &str) {
     for _ in 0..200 {
         let awaited: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_locks \
-                            WHERE relation = to_regclass($1) AND NOT granted)",
+            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
+                            WHERE l.relation = to_regclass($1) AND NOT l.granted \
+                              AND a.application_name = current_setting('application_name') \
+                              AND l.pid <> pg_backend_pid())",
         )
         .bind(table)
         .fetch_one(&mut *rival)
@@ -222,4 +248,31 @@ async fn live_decision_revised_by_a_rival_first_is_stale() {
         commit_once_awaited(rival, TABLE)
     );
     assert_stale(result);
+}
+
+/// Only the single-live check's refusal is a stale form. Any other deferred failure at
+/// COMMIT stays a 500, even one whose message (not context) names that check.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_other_commit_failure_stays_internal() {
+    let pool = live_pool().await;
+    let mut transaction = pool.begin().await.expect("transaction");
+    for sql in [
+        "CREATE TEMP TABLE commit_probe (id int)",
+        "CREATE FUNCTION pg_temp.refuse_probe() RETURNS trigger LANGUAGE plpgsql AS \
+         $$BEGIN RAISE EXCEPTION 'forbid_multiple_live_assertions lookalike'; END$$",
+        "CREATE CONSTRAINT TRIGGER commit_probe_refuse AFTER INSERT ON commit_probe \
+         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_probe()",
+        "INSERT INTO commit_probe VALUES (1)",
+    ] {
+        sqlx::query(sql)
+            .execute(&mut *transaction)
+            .await
+            .expect("probe setup");
+    }
+    let error = commit_ruling(transaction, "stale")
+        .await
+        .expect_err("the probe trigger refuses the COMMIT");
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_ne!(error.code(), Some(ApiErrorCode::StaleForm));
 }
