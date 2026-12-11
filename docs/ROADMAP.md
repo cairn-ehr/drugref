@@ -1755,6 +1755,13 @@ ruling forms branch on. Another 409 ("no label readings left") is told apart by 
 form prefill and wire request, the expected revision, and the after-submit outcome. A new CI job,
 `reviewer-app-frontend`, runs them (`npm test`) after the type check (`npm run check`). Closes #318. PROJECT-NOTES § "Reviewer-app TypeScript tests".
 
+### #322 reviewer-app minors ✅ DONE (2026-12-10) — no migration, no Python or Rust change
+The reviewer-app items of the #322 epic. A ruling preview no longer offers a first ruling the service would refuse
+(no label reading left); a class revision shows its own co-medication; the class screen's loads cannot overtake each
+other or a write's reply, and nothing remounts the class form while its write is in flight (a drug panel's reload
+waits for it); one shared helper each for wire labels, co-medication text and error text. vitest 69 → 92. The service, database and router-test items stay in
+#322. PROJECT-NOTES § "#322 reviewer-app minors".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

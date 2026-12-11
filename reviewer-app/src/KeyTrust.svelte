@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Administrator-only public signing-key trust and review-impact workflow. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import { administerSigningKey, loadSigningKeyTrust } from "./lib/signing";
   import { workingRecordDate } from "./lib/presentation";
@@ -34,7 +35,7 @@
         selectedFingerprint = keys[0]?.keyFingerprint ?? "";
       }
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       loading = false;
     }
@@ -64,7 +65,7 @@
         ? `Compromise recorded. ${revisionCountLabel(result.revisionsAwaitingCounterSignature)} now require an unobjected counter-signature.`
         : `Retirement recorded. Earlier signatures remain governed by the time-scoped boundary.${result.withdrawnEnrolment ? " The reviewer enrolment was withdrawn." : ""}`;
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       saving = false;
     }

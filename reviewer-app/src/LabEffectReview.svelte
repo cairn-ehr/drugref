@@ -4,6 +4,7 @@
    * their quoted label spans, the rulings with their history and signing, and a ruling form.
    */
 
+  import { errorText } from "./lib/commandError";
   import { onDestroy, onMount } from "svelte";
   import LabEffectRulingForm from "./LabEffectRulingForm.svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
@@ -17,9 +18,8 @@
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
   import { classesRulingOnKey, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
-  import { signatureStatusLabel, workingRecordDate } from "./lib/presentation";
+  import { signatureStatusLabel, workingRecordDate, wireLabel as label, coMedicationText } from "./lib/presentation";
   import type {
-    CoMedication,
     CreateLabEffectRulingRequest,
     LabEffectEvidence,
     LabEffectReading,
@@ -70,7 +70,7 @@
       if (mounted) record = loaded;
       return true;
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
       return false;
     } finally {
       if (mounted) loading = false;
@@ -148,16 +148,6 @@
   function signed(updated: SignedRevisionRecord): void {
     if ("openReadings" in updated) record = updated;
     else void refresh();
-  }
-
-  /** Render a wire spelling as words. */
-  function label(value: string): string {
-    return value === "not_read" ? "role not read" : value.replaceAll("_", " ");
-  }
-
-  /** Say what the co-medication condition is, in words. */
-  function coMedicationText(coMedication: CoMedication, name: string | null): string {
-    return coMedication.kind === "none" ? "drug alone" : `with ${name ?? coMedication.uuid} (${coMedication.kind})`;
   }
 </script>
 

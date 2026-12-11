@@ -7,6 +7,7 @@
    * verifies and records all of them or none.
    */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import {
     ACK_SIGNATURE_BATCH_MAX,
@@ -72,7 +73,7 @@
       [acks, status] = await Promise.all([loadUnsignedDepartureAcks(), loadSigningStatus()]);
       loaded = true;
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     }
   }
 
@@ -90,7 +91,7 @@
       preview = await prepareAckSignatures(next);
       query = next;
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       busy = false;
     }
@@ -110,7 +111,7 @@
       // The retained challenge cannot succeed again (expired, changed, or already
       // recorded by an attempt whose reply was lost): drop it and reload, so the list
       // is current and Prepare is offered, keeping the error on screen.
-      const message = String(error);
+      const message = errorText(error);
       await refresh();
       errorMessage = message;
     } finally {

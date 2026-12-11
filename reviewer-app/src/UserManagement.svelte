@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Administrator-only reviewer lifecycle and append-only account corrections. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import {
     createUser,
@@ -66,7 +67,7 @@
       const retained = users.find((user) => user.reviewerUuid === selectedId);
       selectUser(retained ?? users.find((user) => user.reviewerUuid === currentUser.reviewerUuid) ?? users[0]);
     } catch (caught) {
-      error = String(caught);
+      error = errorText(caught);
     } finally {
       loading = false;
     }
@@ -127,7 +128,7 @@
       selectUser(user);
       success = `${user.fullName} can now sign in.`;
     } catch (caught) {
-      error = String(caught);
+      error = errorText(caught);
     } finally {
       submitting = false;
     }
@@ -166,7 +167,7 @@
         if (!result.reviewer.active) onCurrentSessionRevoked();
       }
     } catch (caught) {
-      error = String(caught);
+      error = errorText(caught);
     } finally {
       submitting = false;
     }
@@ -199,7 +200,7 @@
       success = `Password rotated; ${sessionCountLabel(result.revokedSessionCount)} revoked.`;
       if (result.reviewer.reviewerUuid === currentUser.reviewerUuid) onCurrentSessionRevoked();
     } catch (caught) {
-      error = String(caught);
+      error = errorText(caught);
       password = "";
       passwordConfirmation = "";
       passwordConfirming = false;
@@ -221,7 +222,7 @@
       success = `${sessionCountLabel(result.revokedSessionCount)} revoked.`;
       if (result.reviewer.reviewerUuid === currentUser.reviewerUuid) onCurrentSessionRevoked();
     } catch (caught) {
-      error = String(caught);
+      error = errorText(caught);
     } finally {
       submitting = false;
     }

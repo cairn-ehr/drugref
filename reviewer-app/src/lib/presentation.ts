@@ -1,5 +1,6 @@
 /** Pure presentation transformations shared across reviewer GUI components. */
 
+import type { CoMedication } from "./labEffectTypes";
 import type {
   PendingReviewSignature,
   ReviewKind,
@@ -116,4 +117,29 @@ export function retainedQueueSelection(
 /** Render the enrolled signing-key count with the correct English noun. */
 export function keyCountLabel(keyCount: number): string {
   return `${keyCount} ${keyCount === SINGULAR_COUNT ? "key" : "keys"}`;
+}
+
+/** Render a wire spelling as words ("does_not_hold" → "does not hold"); an unread role says so. */
+export function wireLabel(value: string): string {
+  return value === "not_read" ? "role not read" : value.replaceAll("_", " ");
+}
+
+/** Say what a co-medication condition is, in words; `name` falls back to the UUID. */
+export function coMedicationText(coMedication: CoMedication, name: string | null): string {
+  return coMedication.kind === "none" ? "drug alone" : `with ${name ?? coMedication.uuid} (${coMedication.kind})`;
+}
+
+/**
+ * The ruling preview's "Reviewed against" line. With no label reading left the service cites
+ * the live ruling's release, so only a revision can be recorded: null means a FIRST ruling on
+ * this key, which the service refuses (409), so the preview must not offer to record it.
+ * `noReadings` says why there is no release, e.g. "this pair has no label readings left".
+ */
+export function reviewedAgainstText(
+  nextReviewedAgainst: string | null,
+  expectedRevisionId: number | null,
+  noReadings: string,
+): string | null {
+  if (nextReviewedAgainst !== null) return nextReviewedAgainst;
+  return expectedRevisionId === null ? null : `the live ruling's release (${noReadings})`;
 }

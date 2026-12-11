@@ -6,6 +6,7 @@
    * of the panel never changes which revision this form claims to supersede.
    */
 
+  import { reviewedAgainstText, wireLabel as label } from "./lib/presentation";
   import {
     LAB_EFFECT_DIRECTIONS,
     LAB_EFFECT_ROLES,
@@ -48,6 +49,9 @@
     onUnconfirmed: (message: string) => void;
     onCancel: () => void;
   } = $props();
+  /** Why a pair has no release to review against. */
+  const NO_READINGS = "this pair has no label readings left";
+
   let previewing = $state(false);
   let saving = $state(false);
   let errorMessage = $state("");
@@ -66,6 +70,8 @@
     withdrawing ? withdrawRequest(withdrawing, record.targetKey) : formToRequest(form, record.targetKey, expectedRevisionId),
   );
   let onsetHint = $derived(withdrawing ? null : onsetProblem(form));
+  /** The release the ruling will cite; null when it is a first ruling with no reading left, which the service refuses. */
+  let reviewedAgainst = $derived(reviewedAgainstText(record.nextReviewedAgainst, expectedRevisionId, NO_READINGS));
   /** Classes whose ruling will state the effect for this drug once its own is taken back. */
   let statedByClasses = $derived(withdrawing ? classesRulingOnKey(record, withdrawing) : []);
   /** A withdrawal has nothing to edit: the fields only show the ruling being taken back. */
@@ -99,7 +105,7 @@
 
   /** Record the previewed ruling; a stale form or a lost reply goes back to the panel to reload. */
   async function submit(): Promise<void> {
-    if (!request) return;
+    if (!request || reviewedAgainst === null) return;
     saving = true;
     errorMessage = "";
     try {
@@ -115,11 +121,6 @@
     } finally {
       saving = false;
     }
-  }
-
-  /** Render a wire spelling as words. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
   }
 </script>
 
@@ -152,7 +153,7 @@
     <small><b>Analyte</b> {record.analyteName} ({record.analyteCode})</small>
     {#if !withdrawing}<small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>{/if}
     {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
-    <small><b>Reviewed against</b> {record.nextReviewedAgainst ?? "the live ruling's release (this pair has no label readings left)"}</small>
+    <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so only an existing ruling can be revised and this one cannot be recorded`}</small>
     <small><b>Question</b> {record.questionUuid}</small>
     {#if withdrawing}
     <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
@@ -162,6 +163,6 @@
     <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This is identical to revision #${expectedRevisionId}, so recording it writes nothing new.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
     <p><strong class="lab-preview-line">This ruling is read by consumers as soon as you submit it; signing comes after.</strong></p>
     {/if}
-    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={saving} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>
+    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={saving || reviewedAgainst === null} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>
   </article>
 {/if}

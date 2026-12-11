@@ -7,11 +7,12 @@
    * Acknowledgements are then signed below (`AckSigning`, db/088).
    */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import AckSigning from "./AckSigning.svelte";
   import { DEPARTURE_RATIONALE_MAX_LENGTH } from "./lib/constants";
   import { acknowledgeGradedPairDeparture, loadGradedPairDepartures } from "./lib/departures";
-  import { workingRecordDate } from "./lib/presentation";
+  import { workingRecordDate, wireLabel as label } from "./lib/presentation";
   import type { DepartureLeaver, GradedPairDeparture } from "./lib/types";
 
   let departures = $state<GradedPairDeparture[]>([]);
@@ -59,7 +60,7 @@
       if (!kept) statusMessage = message;
       loaded = true;
     } catch (error) {
-      loadError = String(error);
+      loadError = errorText(error);
     } finally {
       loading = false;
     }
@@ -85,18 +86,13 @@
       // Reload so a departure another reviewer closed (409) disappears; restore the
       // error after the reload, which clears it if the selection moved.
       // Reload the unsigned list too: the ack may have committed with its reply lost.
-      const message = String(error);
+      const message = errorText(error);
       ackVersion += 1;
       await refresh();
       ackError = message;
     } finally {
       saving = false;
     }
-  }
-
-  /** Render database spellings as compact human labels. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
   }
 </script>
 

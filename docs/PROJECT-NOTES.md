@@ -7602,7 +7602,7 @@ schema ended at `db/095` with this round** (`db/097` since).
 - **A lost reply is not "nothing saved".** The service commits before it replies. When the shell reports "cannot
   reach the review service" or "returned invalid JSON" for a class write, the screen reloads the record and says
   the ruling may or may not have been recorded (`isUnconfirmed` on the shell's `CommandError` since § "Debt round
-  4"; a text pattern before). The drug form has no such branch yet (#322).
+  4"; a text pattern before). The drug form has had the same branch since then too (`LabEffectRulingForm.svelte`).
 - **The Python writer refuses a class `withdrawn` on a key with no live ruling** (`ValueError`): a slip in the
   direction or role would otherwise report a write and leave the real ruling live. The Rust request already
   required `expectedRevisionId` to withdraw.
@@ -8903,6 +8903,43 @@ words are highlighted, were tested by nothing. Python suite and Rust counts unch
 Code map: `reviewer-app/package.json` (`test`), `reviewer-app/src/lib/*.test.ts`, `labEffectTestData.ts`,
 `.github/workflows/ci.yml` (job `reviewer-app-frontend`).
 
+## #322 reviewer-app minors (2026-12-10) — no migration, no Python or Rust change
+
+The reviewer-app items of the #322 epic (deferred review minors from the class-rulings round). Python suite and Rust
+counts unchanged; **vitest 69 → 92** (three new files: `classLabEffects.test.ts`, `presentation.test.ts` and
+`commandError.test.ts`).
+
+- **A preview no longer offers a write the service refuses.** With no label reading left, the service cites the
+  live ruling's release, and refuses a FIRST ruling on the key (409). `reviewedAgainstText`
+  (`src/lib/presentation.ts`) returns null in exactly that case: both ruling forms then say so on the "Reviewed
+  against" line and disable Record. Before, the copy promised "the live ruling's release" when there was none.
+- **A class revision or withdrawal shows its own co-medication.** `classCoMedicationChoices` reads the class's
+  rulings as well as the members' readings, so a key no reading carries any more no longer shows "None".
+- **The class screen's loads cannot overtake each other.** `load()` counts its calls (`loadSeq`); only the newest
+  sets the record, `loading` and `loadError`, and a write's reply bumps the count, so a load started before the
+  write cannot replace the record it returned. The members-changed reset now also clears the old status line.
+- **Nothing remounts the class form while its write is in flight.** The form's `saving` is bound to the screen,
+  which disables Revise / Re-assert / Withdraw, the class rows and the analyte picker meanwhile. A member's drug
+  panel stays usable, so its reload waits (`reloadAfterWrite`) until the class write settles: a mid-write reload
+  could otherwise fail and unmount the form (losing the write's refusal) or swap in a new membership digest under
+  a draft nobody re-checked. The form records the request it SENT, not the one re-derived from a reloaded record.
+  The stale / lost-reply warning is dropped if the reviewer opened another class or analyte, or recorded, first.
+- **One wording helper each**: `wireLabel` (every component's local `label()`; it says "role not read" for
+  `not_read` everywhere, including the class member table), `coMedicationText` (the member table keeps its own
+  one-argument version, which names a co-medication from the screen's choices), and `errorText` for every
+  `String(error)` (an `Error` no longer shows its "Error: " / "CommandError: " prefix).
+- Smaller: "Open drug panel" buttons carry the member's name as `aria-label`; Pending signatures points at the
+  error beside the queue instead of "Choose a revision" when a revision is not shown; `classKeyParts` runs only for class rows; the preview's
+  unreachable class-signing entries say why they exist; the sidebar's Class rulings button has a named handler.
+- **Tests**: the 200-member typed-count rule (it had none), co-medication choices without duplicates (the form's
+  `<select>` is keyed on them), and `errorText`.
+- **Already done before this round**: the drug form's "may or may not have been recorded" branch (§ "Debt round 4").
+- **Left in #322**: the class screen still opens on `potassium` (picking the analyte with most readings needs a
+  second load); the service, database and router-test items; the `classRulings` `serde(default)` owner call.
+
+Code map: `reviewer-app/src/lib/presentation.ts`, `classLabEffects.ts`, `ClassLabEffects.svelte`,
+`ClassRulingForm.svelte`, `LabEffectRulingForm.svelte`, `PendingSignatures.svelte`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9273,7 +9310,9 @@ builds the desktop app's Rust crate"), and what #319 left out is **#326**, **don
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers **done 2026-12-10**
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
-rulings") · **#322** that round's deferred review minors (class screen and flow).
+rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
+reviewer-app minors"); open: the service, database and router-test items, the class screen's default analyte, and the
+`classRulings` `serde(default)` owner call.
 
 ## Verify before the first production load
 
@@ -9632,7 +9671,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (69 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (92 tests).
 npm run check
 npm test
 npm run build

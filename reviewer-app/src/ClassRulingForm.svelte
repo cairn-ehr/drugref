@@ -6,6 +6,7 @@
    * for a large class, asks for the member count to be typed before Submit enables.
    */
 
+  import { reviewedAgainstText, wireLabel as label } from "./lib/presentation";
   import {
     LAB_EFFECT_DIRECTIONS,
     LAB_EFFECT_ROLES,
@@ -36,11 +37,14 @@
   /** Copy fixed by the design spec (§5.3), shown verbatim in the preview. */
   const HOLDS_COPY = "This ruling is read by consumers as soon as you submit it, for every member listed; signing comes after.";
   const WITHDRAW_COPY = "Every member loses this class-confirmed effect; members' own rulings and label readings are unchanged; nothing is marked 'no effect'.";
+  /** Why a class has no release to review against. */
+  const NO_READINGS = "no member has a label reading on this analyte";
 
   let {
     record,
     form = $bindable(),
     withdrawing,
+    saving = $bindable(false),
     onRecorded,
     onStale,
     onUnconfirmed,
@@ -51,6 +55,8 @@
     form: LabEffectRulingForm;
     /** The live class ruling being taken back (`holds`, or a CLI-written `does_not_hold`), or null when drafting a `holds`. */
     withdrawing: LabEffectRuling | null;
+    /** True while a write is in flight; the screen disables what would replace the draft and holds drug-panel reloads until the reply. */
+    saving?: boolean;
     onRecorded: (record: ClassLabEffectRecord, request: CreateClassLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
     /** The write's outcome is unknown (its reply was lost): the screen reloads to show the truth. */
@@ -58,7 +64,6 @@
     onCancel: () => void;
   } = $props();
   let previewing = $state(false);
-  let saving = $state(false);
   let errorMessage = $state("");
   let typedCount = $state("");
 
@@ -72,8 +77,12 @@
     withdrawing ? classWithdrawRequest(withdrawing, record) : classHoldsRequest(form, record, expectedRevisionId),
   );
   let onsetHint = $derived(withdrawing ? null : onsetProblem(form));
+  /** The release the ruling will cite; null when it is a first ruling and no member has a reading, which the service refuses. */
+  let reviewedAgainst = $derived(reviewedAgainstText(record.nextReviewedAgainst, expectedRevisionId, NO_READINGS));
   let needsCount = $derived(needsCountConfirmation(record.memberCount));
-  let canSubmit = $derived(!saving && (!needsCount || countConfirmed(record.memberCount, typedCount)));
+  let canSubmit = $derived(
+    !saving && reviewedAgainst !== null && (!needsCount || countConfirmed(record.memberCount, typedCount)),
+  );
   let coMedicationLabel = $derived(
     choices.find((choice): boolean => coMedicationKey(choice.value) === coMedicationKey(form.coMedication))?.label ??
       coMedicationKey(form.coMedication),
@@ -97,12 +106,14 @@
   /** Record the previewed ruling; a stale form or membership, or a lost reply, goes back to the screen to reload. */
   async function submit(): Promise<void> {
     if (!request || !canSubmit) return;
+    // `request` is derived from the live record, which may reload while the write is in flight.
+    const sent = request;
     saving = true;
     errorMessage = "";
     try {
-      const updated = await createClassRuling(request);
+      const updated = await createClassRuling(sent);
       previewing = false;
-      onRecorded(updated, request);
+      onRecorded(updated, sent);
     } catch (error) {
       const message = errorText(error);
       previewing = false;
@@ -112,11 +123,6 @@
     } finally {
       saving = false;
     }
-  }
-
-  /** Render a wire spelling as words. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
   }
 </script>
 
@@ -149,7 +155,7 @@
     {#if !withdrawing}
       <small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>
       {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
-      <small><b>Reviewed against</b> {record.nextReviewedAgainst ?? "the live ruling's release (no member has a label reading on this analyte)"}</small>
+      <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so a first class ruling on this direction, role and co-medication cannot be recorded`}</small>
     {/if}
     <p>{withdrawing ? `This takes back revision #${withdrawing.revisionId}.` : expectedRevisionId === null ? "This is the first class ruling on this direction, role and co-medication." : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`}</p>
     <p><strong class="lab-preview-line">{withdrawing ? WITHDRAW_COPY : HOLDS_COPY}</strong></p>

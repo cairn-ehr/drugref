@@ -1,11 +1,12 @@
 <script lang="ts">
   /** Transactional clinical-decision form and immutable revision history. */
 
+  import { errorText } from "./lib/commandError";
   import { onDestroy, onMount } from "svelte";
   import { CLINICAL_PROSE_MAX_LENGTH } from "./lib/constants";
   import ReviewSigning from "./ReviewSigning.svelte";
   import { createReviewDecision, loadReviewDecision } from "./lib/decisions";
-  import { signatureStatusLabel, workingRecordDate } from "./lib/presentation";
+  import { signatureStatusLabel, workingRecordDate, wireLabel as label } from "./lib/presentation";
   import type {
     EvidenceGrade,
     ReviewDecision,
@@ -78,7 +79,7 @@
         management = current.management ?? "";
       }
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
     } finally {
       if (mounted) loading = false;
     }
@@ -116,15 +117,10 @@
       previewing = false;
       onRecorded(item.targetKey);
     } catch (error) {
-      if (mounted) errorMessage = String(error);
+      if (mounted) errorMessage = errorText(error);
     } finally {
       if (mounted) saving = false;
     }
-  }
-
-  /** Render a compact human label for a wire decision or grade. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
   }
 
   /** Replace local history with the service response after verified signing. */

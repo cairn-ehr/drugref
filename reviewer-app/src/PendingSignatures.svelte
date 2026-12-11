@@ -1,12 +1,13 @@
 <script lang="ts">
   /** Resumable queue for revisions without a registry-unobjected signature. */
 
+  import { errorText } from "./lib/commandError";
   import { onMount } from "svelte";
   import ReviewSigning from "./ReviewSigning.svelte";
   import { classKeyParts, loadClassRecord } from "./lib/classLabEffects";
   import { loadReviewDecision } from "./lib/decisions";
   import { loadLabEffectRecord } from "./lib/labEffects";
-  import { workingRecordDate } from "./lib/presentation";
+  import { workingRecordDate, wireLabel as label } from "./lib/presentation";
   import { loadPendingReviewSignatures } from "./lib/signing";
   import type { PendingReviewSignature, SignedRevisionRecord } from "./lib/types";
 
@@ -42,7 +43,7 @@
       if (selected) await loadSelected(selected);
       else record = null;
     } catch (error) {
-      errorMessage = String(error);
+      errorMessage = errorText(error);
     } finally {
       loading = false;
     }
@@ -55,17 +56,16 @@
     recordLoading = true;
     errorMessage = "";
     try {
-      const { classUuid, analyteCode } = classKeyParts(item.targetKey);
-      const loaded =
-        item.kind === "lab_effect"
-          ? await loadLabEffectRecord(item.targetKey)
-          : item.kind === "class_lab_effect"
-            ? await loadClassRecord(classUuid, analyteCode)
-            : await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
+      let loaded: SignedRevisionRecord;
+      if (item.kind === "lab_effect") loaded = await loadLabEffectRecord(item.targetKey);
+      else if (item.kind === "class_lab_effect") {
+        const { classUuid, analyteCode } = classKeyParts(item.targetKey);
+        loaded = await loadClassRecord(classUuid, analyteCode);
+      } else loaded = await loadReviewDecision({ kind: item.kind, targetKey: item.targetKey });
       // A slower load for an earlier click must not show its record under a newer selection.
       if (selected === item) record = loaded;
     } catch (error) {
-      if (selected === item) errorMessage = String(error);
+      if (selected === item) errorMessage = errorText(error);
     } finally {
       if (selected === item) recordLoading = false;
     }
@@ -75,11 +75,6 @@
   function signed(updated: SignedRevisionRecord): void {
     record = updated;
     void refresh();
-  }
-
-  /** Render database decision spellings as compact human labels. */
-  function label(value: string): string {
-    return value.replaceAll("_", " ");
   }
 </script>
 
@@ -116,6 +111,8 @@
       {/if}
     {:else if recordLoading}
       <p class="admin-empty">Loading revision history…</p>
+    {:else if selected && errorMessage}
+      <p class="admin-empty">Revision #{selected.revisionId} is not shown; see the error beside the queue.</p>
     {:else}
       <p class="admin-empty">Choose a revision to resume signing.</p>
     {/if}
