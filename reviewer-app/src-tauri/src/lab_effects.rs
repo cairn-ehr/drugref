@@ -66,11 +66,12 @@ pub async fn search_lab_effect_classes(
     get_json(&client, CLASSES_PATH, &ClassSearchQuery { q }).await
 }
 
-/// Load one class's members, their evidence on the analyte, and the class rulings.
+/// Load one class's members, their evidence on the analyte, and the class rulings. With no
+/// analyte the service picks the one most members have a reading on.
 #[tauri::command]
 pub async fn load_class_lab_effect_record(
     class_uuid: Uuid,
-    analyte_code: String,
+    analyte_code: Option<String>,
     client: tauri::State<'_, AccountClient>,
 ) -> Result<ClassLabEffectRecord, String> {
     let query = ClassLabEffectRecordQuery {
@@ -95,4 +96,33 @@ pub async fn create_class_lab_effect_ruling(
         true,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No analyte leaves `analyteCode` out of the URL: sent empty, the service would look up
+    /// an analyte named "" and answer 404 instead of picking one.
+    #[test]
+    fn a_class_record_request_omits_an_absent_analyte() {
+        let url = |analyte_code: Option<&str>| {
+            let query = ClassLabEffectRecordQuery {
+                class_uuid: Uuid::nil(),
+                analyte_code: analyte_code.map(String::from),
+            };
+            reqwest::Client::new()
+                .get("http://localhost/")
+                .query(&query)
+                .build()
+                .expect("request")
+                .url()
+                .query()
+                .map(String::from)
+        };
+        let class = "classUuid=00000000-0000-0000-0000-000000000000";
+        assert_eq!(url(None).as_deref(), Some(class));
+        let named = format!("{class}&analyteCode=sodium");
+        assert_eq!(url(Some("sodium")), Some(named));
+    }
 }

@@ -8,9 +8,8 @@ use crate::live_class_seed::{
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
-    ApiErrorCode, ClassLabEffectRecord, ClassLabEffectTarget, CoMedication,
-    CreateClassLabEffectRulingRequest, LabEffectDirection, LabEffectRole, LabEffectRuling,
-    LabEffectVerdict,
+    ApiErrorCode, ClassLabEffectRecord, CoMedication, CreateClassLabEffectRulingRequest,
+    LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -401,11 +400,9 @@ async fn live_class_withdraw_with_stale_revision_is_a_conflict() {
     }
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 2);
     assert_eq!(class_rows(&pool, seed.subclass_uuid).await, 0);
-    let target = ClassLabEffectTarget {
-        class_uuid: seed.class_uuid,
-        analyte_code: "potassium".into(),
-    };
-    let record = load_class(&pool, &target).await.expect("record");
+    let record = load_class(&pool, seed.class_uuid, Some("potassium"))
+        .await
+        .expect("record");
     let ruling = live(&record);
     assert_eq!(
         (ruling.revision_id, ruling.verdict, ruling.onset_max_days),

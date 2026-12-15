@@ -7556,9 +7556,9 @@ schema ended at `db/095` with this round** (`db/097` since).
 - **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`, plus,
   since § "#322 service minors", a memberless one with a standing ruling, with member counts; `q` at least 2
   characters, `%` `_` `\` matched literally, 50 shown); `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`
-  (members with their readings, own rulings and other class rulings, the analyte picker with members-with-readings
-  counts, the class's ruling history, the `reach_digest`; one `REPEATABLE READ` snapshot); `POST
-  /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
+  (`analyteCode` optional since § "The class screen's default analyte"; members with their readings, own rulings and
+  other class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
+  `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
   Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
   a withdrawal is never refused for membership); no member has a reading on the analyte 409 (a new key only: a
   revision or withdrawal carries the live row's citation); stale revision 409 (the drug path's text). Each write
@@ -9018,6 +9018,31 @@ force. **Reproduced by a test** on `curated_lab_effect` and `question_state` (2 
 Code map: `db/100_single_live_commit_lock.sql`, `tests/test_single_live_races.py`,
 `reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`.
 
+## The class screen's default analyte (#322, 2026-12-15) — no migration, Python suite unchanged
+
+The class lab-effect screen opened every class on `potassium`. **Measured on `drugref_alias304`:** of the 2,108 classes
+with any reading, another analyte has more member readings in 1,724, and 799 opened on a table with no potassium
+reading at all. Haemoglobin is the best-evidenced analyte of about half of them (1,049).
+
+- **The service picks it, in the same read.** `analyteCode` is optional on `GET /v1/lab-effect-class-record`. Left out,
+  the record is about the analyte most members have a reading on (`default_analyte`); a tie, or no reading at all,
+  takes the first in the picker's order. The screen sends none for a freshly picked class, then keeps the analyte the
+  record names, so a later reload never jumps to another one. The note in § "#322 reviewer-app minors" that this needs
+  a second load was wrong: the picker's counts, the slow part of the read, were already there.
+- **Membership is still read once**, now by `members_of`, before the analyte is known. `member_rows` takes that array
+  instead of walking the class view. On the 3,626-member class both give the same rows, in about the same time (84 ms
+  plus 23 ms, against 101 ms).
+- **A new app needs the new service** for this screen: an older one refuses the missing `analyteCode` with a 400.
+- **A memberless class opens on its standing ruling's analyte** (`standing_ruling_analyte`): that ruling is the only
+  reason the search lists it. A new reader of `curated_lab_effect`, counted in `tests/test_lab_effect_reader_contract.py`.
+- **Tests:** the pick (most, tie, none), the query without `analyteCode`, the desktop shell leaving it out of the URL
+  (sent empty it would be a 404), one new live test and one extended. Service unit tests 31 → 33, live 61 → 62,
+  desktop shell 18 → 19. The screen itself was not walked: it needs a live service inside Tauri.
+- **Left in #322:** only the `classRulings` `serde(default)` owner call.
+
+Code map: `reviewer-service/src/class_lab_effects.rs` (`default_analyte`, `load_class_in`),
+`class_lab_effect_members.rs` (`member_rows`), `reviewer-app/src/ClassLabEffects.svelte`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9389,11 +9414,12 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
 rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
-reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"); open: the class screen's
-default analyte and the `classRulings` `serde(default)` owner call · from that round: **#376** two overlapping commits
-on one new key both passed the single-live trigger, **done 2026-12-15** (`db/100`, § "Single-live across overlapping
-commits") · from its review: **#379** a CLI write that loses that race at COMMIT prints a traceback where the commit
-sits outside the `try` (`cli_policy._write`); nothing is written either way.
+reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default analyte **done
+2026-12-15** (§ "The class screen's default analyte"); open: only the `classRulings` `serde(default)` owner call ·
+from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
+2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
+that race at COMMIT prints a traceback where the commit sits outside the `try` (`cli_policy._write`); nothing is
+written either way.
 
 ## Verify before the first production load
 

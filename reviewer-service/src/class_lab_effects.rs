@@ -137,40 +137,67 @@ pub(crate) async fn digest_of(
 /// about them (readings, rulings, the release cited) cannot straddle a re-ingest.
 pub(crate) async fn load_class(
     pool: &PgPool,
-    target: &ClassLabEffectTarget,
+    class_uuid: Uuid,
+    analyte: Option<&str>,
 ) -> Result<ClassLabEffectRecord, AppError> {
     let mut snapshot = read_snapshot(pool).await?;
-    let record = load_class_in(&mut snapshot, target).await?;
+    let record = load_class_in(&mut snapshot, class_uuid, analyte).await?;
     snapshot.commit().await?;
     Ok(record)
 }
 
+/// The analyte a class opens on when the reviewer named none: the one most members have a
+/// reading on. A tie, and a class with no reading at all, take the first in picker order.
+fn default_analyte(analytes: &[AnalyteChoice]) -> Option<&AnalyteChoice> {
+    // `min_by_key` keeps the FIRST of equals (`max_by_key` would keep the last).
+    analytes
+        .iter()
+        .min_by_key(|a| std::cmp::Reverse(a.members_with_readings))
+}
+
+/// An analyte the class's own live ruling is on, if any (`withdrawn` states nothing). A
+/// memberless class opens on it: the ruling is the only reason the search lists the class,
+/// so the reviewer is there to take it back (#322).
+async fn standing_ruling_analyte(
+    conn: &mut PgConnection,
+    class_uuid: Uuid,
+) -> Result<Option<String>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT analyte_code FROM drugref.curated_lab_effect \
+         WHERE subject_class_uuid = $1 AND superseded_by IS NULL AND verdict <> 'withdrawn' \
+         ORDER BY analyte_code LIMIT 1",
+    )
+    .bind(class_uuid)
+    .fetch_optional(conn)
+    .await?)
+}
+
 /// Read the class record on a caller-owned connection or transaction (so the write
 /// path and signing can read their own uncommitted rows). 404 for an unknown class or
-/// analyte; a class with no member is a record with no member rows.
+/// analyte; a class with no member is a record with no member rows. With no `analyte`
+/// the record is about the `default_analyte` (memberless: `standing_ruling_analyte`).
 ///
-/// Membership is read ONCE (`member_rows`); the member list, every per-member read and
+/// Membership is read ONCE (`members_of`); the member list, every per-member read and
 /// the reach digest all come from that one array. The write and signing call this in
 /// their own READ COMMITTED transactions, where a second membership read could see an
 /// ingest that committed in between and pair the old member list with the new digest
 /// (the next `holds` would then pass the digest check for members nobody previewed).
 pub(crate) async fn load_class_in(
     conn: &mut PgConnection,
-    target: &ClassLabEffectTarget,
+    class_uuid: Uuid,
+    analyte: Option<&str>,
 ) -> Result<ClassLabEffectRecord, AppError> {
-    let analyte = target.analyte_code.as_str();
     let (class_name, class_source, concept_type): (String, String, Option<String>) =
         sqlx::query_as(
             "SELECT class_name, source, concept_type FROM drugref.substance_class \
              WHERE class_uuid = $1",
         )
-        .bind(target.class_uuid)
+        .bind(class_uuid)
         .fetch_optional(&mut *conn)
         .await?
         .ok_or_else(|| AppError::not_found("unknown class"))?;
 
-    let rows = member_rows(&mut *conn, target.class_uuid, analyte).await?;
-    let uuids: Vec<Uuid> = rows.iter().map(|m| m.moiety_uuid).collect();
+    let uuids = members_of(&mut *conn, class_uuid).await?;
 
     // Every analyte in `lab_analyte`, each with how many members have a reading on it;
     // also the analyte's existence check (an unknown code is not in this list). DISTINCT
@@ -197,24 +224,34 @@ pub(crate) async fn load_class_in(
         },
     )
     .collect();
-    let analyte_name = analytes
-        .iter()
-        .find(|a| a.analyte_code == analyte)
-        .map(|a| a.analyte_name.clone())
-        .ok_or_else(|| AppError::not_found("unknown analyte"))?;
+    let requested = match analyte {
+        None if uuids.is_empty() => standing_ruling_analyte(&mut *conn, class_uuid).await?,
+        named => named.map(String::from),
+    };
+    let chosen = match requested {
+        Some(code) => analytes.iter().find(|a| a.analyte_code == code),
+        None => default_analyte(&analytes),
+    }
+    .ok_or_else(|| AppError::not_found("unknown analyte"))?;
+    let analyte_name = chosen.analyte_name.clone();
+    let target = ClassLabEffectTarget {
+        class_uuid,
+        analyte_code: chosen.analyte_code.clone(),
+    };
+    let analyte = target.analyte_code.as_str();
 
     let members = build_members(
-        rows,
+        member_rows(&mut *conn, &uuids, analyte).await?,
         readings_by_member(&mut *conn, &uuids, analyte).await?,
         own_rulings_by_member(&mut *conn, &uuids, analyte).await?,
-        other_class_rulings_by_member(&mut *conn, &uuids, analyte, target.class_uuid).await?,
+        other_class_rulings_by_member(&mut *conn, &uuids, analyte, class_uuid).await?,
         analyte,
     );
 
     let reach_digest = digest_of(&mut *conn, &uuids).await?;
     Ok(ClassLabEffectRecord {
         target_key: target.target_key(),
-        class_uuid: target.class_uuid,
+        class_uuid,
         class_name,
         class_source,
         concept_type,
@@ -225,8 +262,7 @@ pub(crate) async fn load_class_in(
         members,
         reach_digest,
         next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
-        rulings: ruling_history(&mut *conn, RulingSubject::Class(target.class_uuid), analyte)
-            .await?,
+        rulings: ruling_history(&mut *conn, RulingSubject::Class(class_uuid), analyte).await?,
     })
 }
 
@@ -240,28 +276,64 @@ pub(crate) async fn search_handler(
     Ok(Json(search(&state.pool, &query.q).await?))
 }
 
-/// `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`: one class and analyte.
+/// `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`: one class and analyte
+/// (no `analyteCode`: the analyte most members have a reading on).
 pub(crate) async fn record_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<ClassLabEffectRecordQuery>,
 ) -> Result<Json<ClassLabEffectRecord>, AppError> {
     authenticate_headers(&state, &headers).await?;
-    let target = ClassLabEffectTarget {
-        class_uuid: query.class_uuid,
-        analyte_code: query.analyte_code.trim().to_string(),
-    };
-    Ok(Json(load_class(&state.pool, &target).await?))
+    let analyte = query.analyte_code.as_deref().map(str::trim);
+    Ok(Json(
+        load_class(&state.pool, query.class_uuid, analyte).await?,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::contains_pattern;
+    use super::*;
 
     /// LIKE wildcards and the escape character are matched literally.
     #[test]
     fn search_text_is_escaped_for_ilike() {
         assert_eq!(contains_pattern("ace"), "%ace%");
         assert_eq!(contains_pattern("50%_a\\b"), "%50\\%\\_a\\\\b%");
+    }
+
+    /// Picker entries with these member counts, in the picker's order.
+    fn choices(counts: &[(&str, i64)]) -> Vec<AnalyteChoice> {
+        counts
+            .iter()
+            .map(|&(code, members_with_readings)| AnalyteChoice {
+                analyte_code: code.into(),
+                analyte_name: code.to_uppercase(),
+                members_with_readings,
+            })
+            .collect()
+    }
+
+    /// Most members wins; a tie, and no reading at all, take the first in picker order.
+    #[test]
+    fn the_default_analyte_has_the_most_member_readings() {
+        let pick = |counts: &[(&str, i64)]| {
+            default_analyte(&choices(counts)).map(|a| a.analyte_code.clone())
+        };
+        let most = pick(&[("creatinine", 2), ("inr", 9), ("sodium", 4)]);
+        assert_eq!(most.as_deref(), Some("inr"));
+        let tied = pick(&[("creatinine", 0), ("potassium", 3), ("sodium", 3)]);
+        assert_eq!(tied.as_deref(), Some("potassium"));
+        let none = pick(&[("creatinine", 0), ("sodium", 0)]);
+        assert_eq!(none.as_deref(), Some("creatinine"));
+        assert_eq!(pick(&[]), None);
+    }
+
+    /// The endpoint accepts a request that names no analyte.
+    #[test]
+    fn the_record_query_may_omit_the_analyte() {
+        let uri = "/v1/lab-effect-class-record?classUuid=00000000-0000-0000-0000-000000000000";
+        let query = Query::<ClassLabEffectRecordQuery>::try_from_uri(&uri.parse().expect("uri"))
+            .expect("a query without analyteCode");
+        assert_eq!(query.analyte_code, None);
     }
 }
