@@ -1,12 +1,12 @@
 # A curated correction needs a deferred check, not a unique index
 
 **Status:** Active
-**Last reviewed:** 2026-08-04
-**Applies to:** every append-only curated assertion table — `question_state` (`db/007`), Plan C's
-`additive_effect`, `effect_contribution`, `interaction_group_assertion`, `interaction_group_member`
-(`db/020`, `db/023`), and `class_expansion_policy` (`db/027`)
+**Last reviewed:** 2026-12-15
+**Applies to:** every append-only table that keeps one live row per natural key — `question_state` (`db/007`),
+Plan C's `additive_effect`, `effect_contribution`, `interaction_group_assertion`, `interaction_group_member`
+(`db/020`, `db/023`), `class_expansion_policy` (`db/027`), and every later table of this shape (15 as of `db/100`)
 **Full derivation:** the [additive-effect & open-question design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-07-25-drugref-additive-effect-and-open-question-design.md)
-(§5.0, §5.4) and `db/005`, `db/007`, `db/020`, `db/023`, `db/027`
+(§5.0, §5.4) and `db/005`, `db/007`, `db/020`, `db/023`, `db/027`, `db/100`
 
 ## Context
 
@@ -45,7 +45,15 @@ Enforce single-live with a **`DEFERRABLE INITIALLY DEFERRED` constraint trigger*
 
 `db/007` reached this first for `question_state`. `db/020` adopts it for all four Plan C assertion tables
 through one generic function, `forbid_multiple_live_assertions()`, parameterised by the natural-key
-columns — so one rule lives in one place rather than in four near-copies that can drift apart.
+columns — so one rule lives in one place rather than in near-copies that can drift apart. Every table with
+this shape uses that function, `question_state` included (`db/100`).
+
+**The check takes turns.** A count at `COMMIT` cannot see a row another transaction has inserted but not
+yet committed, so two commits overlapping on one new key could both pass and leave two live rulings. Since
+`db/100` the function takes a transaction-scoped advisory lock on the table before it counts: the second
+commit waits for the first, then sees its row and is refused. The lock is per table rather than per key, so
+a bulk load holds one lock instead of thousands. It relies on each statement seeing what has just been
+committed, so the function refuses to run at any isolation level other than `READ COMMITTED`.
 
 **Generic must not mean unindexable.** `db/020` compared a `jsonb` projection of the natural key
 (`to_jsonb(t) @> $1`), which is readable, generic, and which no index can serve. Because this is a

@@ -2,12 +2,12 @@
 //!
 //! The service serialises its own writes with `lock_target`, but the Python CLI takes no
 //! such lock. On a key with no live ruling, both can read "nothing is live" and insert;
-//! the second COMMIT then fails in the database's deferred single-live trigger. Each test
-//! runs the real write while a rival (standing in for the CLI) holds the table, so the
-//! write has already read "nothing is live" when the rival's row lands. The last test is
-//! the second race: a rival revises a live ruling first, and the write fails at its
-//! supersede rather than at COMMIT. A final test pins that any other commit failure stays
-//! a 500.
+//! the second COMMIT then fails in the database's deferred single-live trigger. Each race
+//! test runs the real write while a rival (standing in for the CLI) holds the table, so
+//! the write has already read "nothing is live" when the rival's row lands. The last race
+//! test is the second race: a rival revises a live ruling first, and the write fails at
+//! its supersede rather than at COMMIT. The final two tests pin that any other commit
+//! failure stays a 500.
 
 use axum::http::StatusCode;
 use reviewer_domain::{
@@ -273,6 +273,37 @@ async fn live_other_commit_failure_stays_internal() {
     let error = commit_ruling(transaction, "stale")
         .await
         .expect_err("the probe trigger refuses the COMMIT");
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_ne!(error.code(), Some(ApiErrorCode::StaleForm));
+}
+
+/// Since `db/100` the single-live check waits for a rival's COMMIT, so it can also fail
+/// WITHOUT having refused anything (a timeout, a deadlock, a cancelled statement). The
+/// error's context names the check all the same, but nothing was found stale: a 500.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_commit_that_fails_waiting_for_a_rival_stays_internal() {
+    let pool = live_pool().await;
+    let seed = seed_lab_effect_pair(&pool).await;
+    let mut rival = pool.begin().await.expect("rival transaction");
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('drugref.single_live.curated_lab_effect', 0))",
+    )
+    .execute(&mut *rival)
+    .await
+    .expect("rival lock");
+    let mut transaction = pool.begin().await.expect("transaction");
+    let subject = (None, Some(seed.moiety_uuid));
+    insert_ruling(&mut *transaction, subject, "potassium", "holds").await;
+    // Set after the INSERT, so only the COMMIT's wait can time out: another test may
+    // hold the table.
+    sqlx::query("SET LOCAL lock_timeout = '100ms'")
+        .execute(&mut *transaction)
+        .await
+        .expect("lock timeout");
+    let error = commit_ruling(transaction, "stale")
+        .await
+        .expect_err("the wait for the rival times out");
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_ne!(error.code(), Some(ApiErrorCode::StaleForm));
 }

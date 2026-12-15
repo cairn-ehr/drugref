@@ -437,7 +437,7 @@ plus two read views and four gap views, **gap kinds 8–11**. New: `class_subtre
   without re-measuring.
 - **Spec §5.0's partial unique index cannot work here** — a correction keeps the SAME natural key, so both rows are live
   between the INSERT and the UPDATE (`db/007` met this on `question_state` first). One **deferred** constraint trigger,
-  generalised over the key, now carrying five tables (`db/027` is the fifth); published as
+  generalised over the key, now carrying 15 tables (`question_state` since `db/100`); published as
   `decisions/correcting-a-curated-assertion.md`. **A test that never commits proves nothing** — force it with `SET CONSTRAINTS
   ALL IMMEDIATE`, which switches the mode for the rest of the transaction.
 - **FOUR ruling columns the spec does not have, all because NOTHING COULD BE RETIRED** (supersession must point at a later row
@@ -7517,7 +7517,7 @@ byte-identical to the Python vectors, including a null-heavy vector added throug
 - **Unasked special rulings (biotin interference) are not in the app.** With no question there are no structured
   evidence refs. Open owner question (lab-effects design §12): may a ruling hide readings only when it cites the
   pair's question?
-- **The live tests need `db/098` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
+- **The live tests need `db/100` now (`db/094` when this round shipped); `drugref_test` is at `db/078`.** Recipe in
   § "How to run / test" and `reviewer-service/README.md`.
 
 **Builder's calls for the owner to confirm.** Co-medication choices are "none" plus those named by the pair's labels
@@ -7616,7 +7616,7 @@ query took **22.8 ms** with four live class roots, including the 3,626-member "C
 [MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
-- **The live Rust tests need `db/098` now (`db/095` in this round):** a `drugref_test` copy migrated forward
+- **The live Rust tests need `db/100` now (`db/095` in this round):** a `drugref_test` copy migrated forward
   (`reviewer-service/README.md`; this round used `drugref_review_class_scratch`). Never a lab database.
 - **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
   browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
@@ -8986,6 +8986,38 @@ The service items of the #322 epic. Rust counts: `reviewer-domain` 50 → 51; `r
 Code map: `reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`,
 `decisions.rs`, `class_lab_effect_write.rs`, `class_lab_effects.rs` (`search`), `reviewer-domain/src/lab_effects.rs`.
 
+## Single-live across overlapping commits (#376, 2026-12-15) — `db/100`, suite 4392 → 4398
+
+Two writers committing at the same moment on one NEW key could both pass the single-live check and leave two rulings in
+force. **Reproduced by a test** on `curated_lab_effect` and `question_state` (2 live rows), then fixed.
+
+- **The fix:** `forbid_multiple_live_assertions` takes a transaction-scoped advisory lock before it counts. The second
+  COMMIT waits for the first, counts in a fresh snapshot, and is refused with the same error as before (so the service
+  answers 409 `stale_form`, and the CLI fails as it did on the ordinary form of the race).
+- **One lock per TABLE**, not per key as the issue suggested: a bulk load would need one lock per key, against a shared
+  table sized by `max_locks_per_transaction`, and two loads in different key orders would deadlock. No measurable cost:
+  2,000 keys check in about 40 ms and 10,000 in about 200 ms, before and after. Two transactions that write SEVERAL of
+  these tables in opposite orders could still deadlock; PostgreSQL aborts one, loudly. The writers that touch more than
+  one write them in the same order today.
+- **READ COMMITTED only, as `db/086`.** At a higher isolation level the snapshot predates the wait and the race comes
+  back silently, so the check refuses to run there. No writer uses one. The refusal carries SQLSTATE `25000`, not the
+  plain `P0001` of a lost race, so the service answers it 500 and not "stale".
+- **`question_state` moved onto the shared function.** `db/007`'s own copy had the same race; it is dropped, and the
+  index is renamed `question_state_live_key`, so the index guard test covers it. 15 tables now share one rule.
+- **Keys that already hold two live rows:** the migration checks every table once and refuses, naming the key; the
+  operator points `superseded_by` of each older row at the newest and migrates again. Supersession only points at a
+  LATER row, so if an older row should stand, a new row restating it goes in first. No standing audit: no new pair can
+  form. All 59 local `drugref*` databases were checked read-only, none has one.
+- **The service no longer calls every failure of that check "stale".** Now that the check waits, a timeout or a deadlock
+  carries its name in the error context too, and was answered 409. `commit_ruling` also requires the code `P0001`;
+  anything else stays a 500 (one live test, failing before). `reviewer-service` live tests 60 → 61.
+- **#376 had been closed by accident** when PR #377 merged: its description read "Found, not fixed" followed by a colon
+  and the number, which GitHub takes as a closing keyword. The commit hook cannot see a PR description (#124). **Check
+  the issue list, not only the merge, when a PR names an issue it leaves open.**
+
+Code map: `db/100_single_live_commit_lock.sql`, `tests/test_single_live_races.py`,
+`reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9359,7 +9391,9 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"); open: the class screen's
 default analyte and the `classRulings` `serde(default)` owner call · from that round: **#376** two overlapping commits
-on one new key both pass the single-live trigger.
+on one new key both passed the single-live trigger, **done 2026-12-15** (`db/100`, § "Single-live across overlapping
+commits") · from its review: **#379** a CLI write that loses that race at COMMIT prints a traceback where the commit
+sits outside the `try` (`cli_policy._write`); nothing is written either way.
 
 ## Verify before the first production load
 
@@ -9439,7 +9473,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4392 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4398 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -9727,7 +9761,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/098 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/100 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.
