@@ -118,9 +118,10 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
   cargo test live_account_administration_round_trip -- --ignored
 ```
 
-The lab-effect checks (#294 step 4) and the unsigned-ack list (#299) need a database at
-`db/100`, and `drugref_test` stops at `db/078`. Copy it, migrate the copy, run the whole
-ignored set, then drop the copy. Never point these tests at a lab database:
+The live tests need a database at `db/100` (the lab-effect checks and the unsigned-ack
+list need `db/098`; the commit-wait test of #376 needs `db/100`), and `drugref_test` stops
+at `db/078`. Copy it, migrate the copy, run the whole ignored set, then drop the copy.
+Never point these tests at a lab database:
 
 ```sh
 createdb -h localhost -p 5532 -U postgres -T drugref_test drugref_review_class_scratch

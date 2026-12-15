@@ -341,7 +341,7 @@ projection's.
 #### Slice 5c — The curated overlay (the moat)
 Append-only, **signed** overlay (5c.4, `db/030`) adding **severity + mechanism + management + evidence grading** — the dimensions the
 projections lack — **referencing** the 5a/5b candidate rows. **Plan C has already built the overlay MECHANISM** (surrogate key
-+ deferred single-live + one-way supersession, generalised over five tables since `db/027`), so 5c inherits a working
++ deferred single-live + one-way supersession, generalised over 15 tables by `db/100`), so 5c inherits a working
 correction shape rather than inventing one, and owns #51, #52, #55 and now **#67**.
 The **"moat" is quality-control — who may assert — not access or leverage**: data ships paywall-free under copyleft.
 Institutionally owned, never a volunteer wiki.

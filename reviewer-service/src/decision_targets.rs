@@ -155,7 +155,8 @@ pub(super) async fn lock_target(
 /// is recognised by its function's name in the error's context, never by its message.
 /// The code must be `P0001` as well: since `db/100` the check first waits for a rival's
 /// COMMIT, and a timeout or deadlock in that wait carries the same context but refuses
-/// nothing, so it stays a 500.
+/// nothing, so it stays a 500. So does the check's refusal to run above READ COMMITTED,
+/// which `db/100` raises as `25000`.
 /// The same function also refuses a NULL key column (a schema bug no current table can
 /// hit), so the refusal is logged: a 409 that keeps recurring can then be diagnosed.
 pub(super) async fn commit_ruling(

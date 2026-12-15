@@ -1,12 +1,12 @@
 # A curated correction needs a deferred check, not a unique index
 
 **Status:** Active
-**Last reviewed:** 2026-08-04
-**Applies to:** every append-only curated assertion table — `question_state` (`db/007`), Plan C's
-`additive_effect`, `effect_contribution`, `interaction_group_assertion`, `interaction_group_member`
-(`db/020`, `db/023`), and `class_expansion_policy` (`db/027`)
+**Last reviewed:** 2026-12-15
+**Applies to:** every append-only table that keeps one live row per natural key — `question_state` (`db/007`),
+Plan C's `additive_effect`, `effect_contribution`, `interaction_group_assertion`, `interaction_group_member`
+(`db/020`, `db/023`), `class_expansion_policy` (`db/027`), and every later table of this shape (15 as of `db/100`)
 **Full derivation:** the [additive-effect & open-question design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-07-25-drugref-additive-effect-and-open-question-design.md)
-(§5.0, §5.4) and `db/005`, `db/007`, `db/020`, `db/023`, `db/027`
+(§5.0, §5.4) and `db/005`, `db/007`, `db/020`, `db/023`, `db/027`, `db/100`
 
 ## Context
 
@@ -53,7 +53,7 @@ yet committed, so two commits overlapping on one new key could both pass and lea
 `db/100` the function takes a transaction-scoped advisory lock on the table before it counts: the second
 commit waits for the first, then sees its row and is refused. The lock is per table rather than per key, so
 a bulk load holds one lock instead of thousands. It relies on each statement seeing what has just been
-committed, so the function refuses to run above `READ COMMITTED`.
+committed, so the function refuses to run at any isolation level other than `READ COMMITTED`.
 
 **Generic must not mean unindexable.** `db/020` compared a `jsonb` projection of the natural key
 (`to_jsonb(t) @> $1`), which is readable, generic, and which no index can serve. Because this is a

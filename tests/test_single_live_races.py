@@ -21,16 +21,16 @@ from tests.test_schema_question_registry import _question, _run, _state
 
 
 def _lab_effect(setup):
-    """(table, insert) for one `curated_lab_effect` key: the case #376 reproduced."""
+    """(table, insert, key value) for one `curated_lab_effect` key: #376's own case."""
     moiety = w.moiety(setup, w.run(setup), "drugA")
-    return "curated_lab_effect", lambda c: _raw_live(c, moiety)
+    return "curated_lab_effect", lambda c: _raw_live(c, moiety), moiety
 
 
 def _question_state(setup):
-    """(table, insert) for one question's state: until db/100 it had a check of its own."""
+    """The same for one question's state: until db/100 it had a check of its own."""
     run = _run(setup)
     question = _question(setup, run)
-    return "question_state", lambda c: _state(c, run, question)
+    return "question_state", lambda c: _state(c, run, question), question
 
 
 @pytest.mark.parametrize("seed", [_lab_effect, _question_state])
@@ -39,7 +39,7 @@ def test_the_second_of_two_overlapping_commits_is_refused(databases, seed):  # n
     must wait for it, then count its row and refuse."""
     origin, _ = databases
     with psycopg.connect(origin) as setup:
-        table, insert = seed(setup)
+        table, insert, _key = seed(setup)
     with psycopg.connect(origin) as first, \
             psycopg.connect(origin, **_THREADED) as second, \
             psycopg.connect(origin, autocommit=True) as observer:
@@ -58,29 +58,30 @@ def test_the_second_of_two_overlapping_commits_is_refused(databases, seed):  # n
     assert "live rows for natural key" in str(errors[0])
 
 
-def test_the_check_refuses_a_snapshot_taken_before_its_wait(conn):
-    """Under REPEATABLE READ the snapshot predates the wait, so the count would miss
-    the other writer's row with no error. The check refuses to run there instead."""
-    conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+@pytest.mark.parametrize("level", [psycopg.IsolationLevel.REPEATABLE_READ,
+                                   psycopg.IsolationLevel.SERIALIZABLE])
+def test_the_check_refuses_a_snapshot_taken_before_its_wait(conn, level):
+    """Above READ COMMITTED the snapshot predates the wait, so the count would miss
+    the other writer's row with no error. The check refuses to run there instead, with
+    a code of its own: the reviewer service reads the plain one as "a rival's row won"."""
+    conn.isolation_level = level
     run = _run(conn)
     _state(conn, run, _question(conn, run))
-    with pytest.raises(psycopg.errors.RaiseException, match="READ COMMITTED"):
+    with pytest.raises(psycopg.errors.InvalidTransactionState, match="READ COMMITTED"):
         conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
 
 
-def test_the_migration_refuses_a_key_that_already_has_two_live_rows(conn):
+@pytest.mark.parametrize("seed", [_lab_effect, _question_state])
+def test_the_migration_refuses_a_key_that_already_has_two_live_rows(conn, seed):
     """A pair the race left before db/100 would go on serving two rulings, and no
-    later check looks at a key nobody writes. So the migration names it and stops."""
+    later check looks at a key nobody writes. So the migration names it and stops,
+    whether the key is one column (`question_state`) or several."""
     (migration,) = db.migration_dir().glob("100_*.sql")
     conn.execute(migration.read_text())                  # no duplicates: no raise
-    run = _run(conn)
-    question = _question(conn, run)
-    conn.execute("ALTER TABLE drugref.question_state "
-                 "DISABLE TRIGGER question_state_single_live")
-    _state(conn, run, question)
-    _state(conn, run, question)
-    conn.execute("ALTER TABLE drugref.question_state "
-                 "ENABLE TRIGGER question_state_single_live")
-    with pytest.raises(psycopg.errors.RaiseException,
-                       match=rf"question_state.*\({question}\)"):
+    table, insert, key = seed(conn)
+    conn.execute(f"ALTER TABLE drugref.{table} DISABLE TRIGGER {table}_single_live")
+    insert(conn)
+    insert(conn)
+    conn.execute(f"ALTER TABLE drugref.{table} ENABLE TRIGGER {table}_single_live")
+    with pytest.raises(psycopg.errors.RaiseException, match=rf"{table}.*{key}"):
         conn.execute(migration.read_text())

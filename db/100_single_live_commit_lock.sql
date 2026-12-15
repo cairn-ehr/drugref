@@ -16,7 +16,9 @@
 -- the end of that COMMIT.
 --
 -- READ COMMITTED ONLY, as db/086: at REPEATABLE READ and above the snapshot predates
--- the wait and the race returns with no error, so the check refuses to run there.
+-- the wait and the race returns with no error, so the check refuses to run there. That
+-- refusal has a code of its own (25000, invalid_transaction_state), because a caller
+-- such as the reviewer service reads this function's plain P0001 as "a rival's row won".
 --
 -- Idempotent: the function is replaced, and the trigger and index steps are guarded.
 
@@ -50,7 +52,8 @@ BEGIN
         RAISE EXCEPTION
             'drugref.%: must be written under READ COMMITTED, not %; a snapshot taken '
             'before the single-live lock wait cannot see a rival live row (db/100, #376)',
-            TG_TABLE_NAME, current_setting('transaction_isolation');
+            TG_TABLE_NAME, current_setting('transaction_isolation')
+            USING ERRCODE = 'invalid_transaction_state';
     END IF;
     -- A statement of its own, so the count below takes its snapshot AFTER the wait.
     PERFORM pg_advisory_xact_lock(
@@ -75,10 +78,10 @@ COMMENT ON FUNCTION drugref.forbid_multiple_live_assertions() IS
     'key, so both rows are briefly live and an immediate check would reject the only '
     'sequence that can express a correction. The natural key is the trigger''s '
     'arguments, compared by EQUALITY so the <table>_live_key partial indexes serve it '
-    '(db/023: the jsonb-containment version took 5.8 s for 2,000 rows). Since db/100 it '
-    'takes one advisory lock per table before counting, so overlapping commits take '
-    'turns and the later one sees the earlier one''s row; it refuses outside READ '
-    'COMMITTED, where that would not hold.';
+    '(since db/023; db/020''s jsonb-containment version took 5.8 s for 2,000 rows). '
+    'Since db/100 it takes one advisory lock per table before counting, so overlapping '
+    'commits take turns and the later one sees the earlier one''s row; it refuses '
+    'outside READ COMMITTED, where that would not hold.';
 
 -- question_state had db/007's one-table ancestor of this function, with the same race.
 -- It moves onto the shared function, so there is one copy of the rule to get right.
@@ -116,9 +119,11 @@ BEGIN
             guarded.key_columns, guarded.relname) INTO doubled;
         IF doubled IS NOT NULL THEN
             RAISE EXCEPTION
-                'drugref.%: more than one live row for (%) = %. Decide which row stands, '
-                'point superseded_by of each older row at the newest, then migrate again '
-                '(db/100, #376)', guarded.relname, guarded.key_columns, doubled;
+                'drugref.%: more than one live row for (%) = %. Point superseded_by of '
+                'each older row at the newest, then migrate again. A row can only be '
+                'superseded by a LATER one: if an older row is the one that should stand, '
+                'first insert a new row restating it (db/100, #376)',
+                guarded.relname, guarded.key_columns, doubled;
         END IF;
     END LOOP;
 END;

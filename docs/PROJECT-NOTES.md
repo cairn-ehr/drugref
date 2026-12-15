@@ -8986,7 +8986,7 @@ The service items of the #322 epic. Rust counts: `reviewer-domain` 50 → 51; `r
 Code map: `reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`,
 `decisions.rs`, `class_lab_effect_write.rs`, `class_lab_effects.rs` (`search`), `reviewer-domain/src/lab_effects.rs`.
 
-## Single-live across overlapping commits (#376, 2026-12-15) — `db/100`, suite 4392 → 4396
+## Single-live across overlapping commits (#376, 2026-12-15) — `db/100`, suite 4392 → 4398
 
 Two writers committing at the same moment on one NEW key could both pass the single-live check and leave two rulings in
 force. **Reproduced by a test** on `curated_lab_effect` and `question_state` (2 live rows), then fixed.
@@ -9000,11 +9000,13 @@ force. **Reproduced by a test** on `curated_lab_effect` and `question_state` (2 
   these tables in opposite orders could still deadlock; PostgreSQL aborts one, loudly. The writers that touch more than
   one write them in the same order today.
 - **READ COMMITTED only, as `db/086`.** At a higher isolation level the snapshot predates the wait and the race comes
-  back silently, so the check refuses to run there. No writer uses one.
+  back silently, so the check refuses to run there. No writer uses one. The refusal carries SQLSTATE `25000`, not the
+  plain `P0001` of a lost race, so the service answers it 500 and not "stale".
 - **`question_state` moved onto the shared function.** `db/007`'s own copy had the same race; it is dropped, and the
   index is renamed `question_state_live_key`, so the index guard test covers it. 15 tables now share one rule.
 - **Keys that already hold two live rows:** the migration checks every table once and refuses, naming the key; the
-  operator points `superseded_by` of the older row at the newest and migrates again. No standing audit: no new pair can
+  operator points `superseded_by` of each older row at the newest and migrates again. Supersession only points at a
+  LATER row, so if an older row should stand, a new row restating it goes in first. No standing audit: no new pair can
   form. All 59 local `drugref*` databases were checked read-only, none has one.
 - **The service no longer calls every failure of that check "stale".** Now that the check waits, a timeout or a deadlock
   carries its name in the error context too, and was answered 409. `commit_ruling` also requires the code `P0001`;
@@ -9390,7 +9392,8 @@ rulings") · **#322** that round's deferred review minors: the reviewer-app ones
 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"); open: the class screen's
 default analyte and the `classRulings` `serde(default)` owner call · from that round: **#376** two overlapping commits
 on one new key both passed the single-live trigger, **done 2026-12-15** (`db/100`, § "Single-live across overlapping
-commits").
+commits") · from its review: **#379** a CLI write that loses that race at COMMIT prints a traceback where the commit
+sits outside the `try` (`cli_policy._write`); nothing is written either way.
 
 ## Verify before the first production load
 
@@ -9470,7 +9473,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4396 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4398 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
