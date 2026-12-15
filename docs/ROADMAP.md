@@ -1769,6 +1769,12 @@ the class search while a ruling of its own stands, so it can be withdrawn; the v
 source. Filed **#376** (two overlapping commits can still leave two live rulings). Left in #322: the class screen's
 default analyte and one owner call. PROJECT-NOTES § "#322 service minors".
 
+### Single-live across overlapping commits (#376) ✅ DONE (2026-12-15) — `db/100`
+Two commits overlapping on one new key could leave two live rulings. The check now takes one advisory lock per table
+before it counts, so the second commit waits, sees the first one's row and is refused. `question_state` uses the same
+function now, and the migration refuses a database that already holds such a pair. PROJECT-NOTES § "Single-live across
+overlapping commits".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

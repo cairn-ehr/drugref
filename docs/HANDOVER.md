@@ -13,18 +13,17 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-11): #322's service minors** (PROJECT-NOTES § of that name). Last SPL_LAB: run 21. **A new ruling
-write commits through `decision_targets::commit_ruling`** (a lost race is the stale-form 409, not a 500). **Service
-`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module (`src/signing/`).** **A
-screen that branches on why a request failed: `invokeChecked` over `send_json_checked`, and a code, never text.**
+**Last round (2026-12-15): #376, `db/100`** (PROJECT-NOTES § "Single-live across overlapping commits"). Last SPL_LAB: run
+21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new ruling write commits
+through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code
+goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text.**
 **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py`
 (a live row may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
 `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper,
 a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
-when SAVED, not signed. **Live Rust tests need `db/098`+** (`reviewer-service/README.md`; CI runs them). **Not done:**
-biotin-type rulings; a live GUI walk (browser preview only).
+when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin-type rulings; a live GUI walk.
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
 name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
@@ -39,11 +38,12 @@ co-medication from tables, first word as the salt link, non-claims read `not_rea
 combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
-**⇒ NEXT (no owner input needed): #376**, two overlapping commits on one new key leave two live rulings; a migration of
-the shared trigger function. **⇒ OWNER, #322's last call:** a newer app against an older service shows no "From a class
-ruling" section; say "class rulings unavailable" (recommended), or fail loudly? #292 is owner rulings only. **⇒ OWNER:**
-close #304 (left: previous-sentence partners, out of reach), #311, #301? Rule #355, **#356** ("ACE inhibitors" → which
-class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
+**⇒ NEXT (no owner input needed): #322's default analyte**: the class screen opens on `potassium`, not on the analyte
+with most member readings. Every other open issue waits on a ruling, a trigger or data. **⇒ OWNER: #124**, a CI check on
+PR descriptions for closing keywords (PR #377's closed #376 by accident): opt out by label (recommended) or marker?
+**#322:** a newer app against an older service shows no "From a class ruling" section; say "class rulings unavailable"
+(recommended), or fail loudly? Close #304, #311, #301? Rule #292, #355, **#356** ("ACE inhibitors" → which class?),
+**#358** (MeSH `has_PA` own classes; rank `own_class_skips`).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -107,7 +107,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #304, #311,
-#314, #315, #321, #322, #355, #356, #358, #376;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
+#314, #315, #321, #322, #355, #356, #358;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
 archive, drift scope). **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open
 from class profiles: #203, #204. From class mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158** untouched. Also

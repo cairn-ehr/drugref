@@ -45,7 +45,15 @@ Enforce single-live with a **`DEFERRABLE INITIALLY DEFERRED` constraint trigger*
 
 `db/007` reached this first for `question_state`. `db/020` adopts it for all four Plan C assertion tables
 through one generic function, `forbid_multiple_live_assertions()`, parameterised by the natural-key
-columns — so one rule lives in one place rather than in four near-copies that can drift apart.
+columns — so one rule lives in one place rather than in near-copies that can drift apart. Every table with
+this shape uses that function, `question_state` included (`db/100`).
+
+**The check takes turns.** A count at `COMMIT` cannot see a row another transaction has inserted but not
+yet committed, so two commits overlapping on one new key could both pass and leave two live rulings. Since
+`db/100` the function takes a transaction-scoped advisory lock on the table before it counts: the second
+commit waits for the first, then sees its row and is refused. The lock is per table rather than per key, so
+a bulk load holds one lock instead of thousands. It relies on each statement seeing what has just been
+committed, so the function refuses to run above `READ COMMITTED`.
 
 **Generic must not mean unindexable.** `db/020` compared a `jsonb` projection of the natural key
 (`to_jsonb(t) @> $1`), which is readable, generic, and which no index can serve. Because this is a

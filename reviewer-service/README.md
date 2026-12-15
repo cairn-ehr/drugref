@@ -119,7 +119,7 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
 ```
 
 The lab-effect checks (#294 step 4) and the unsigned-ack list (#299) need a database at
-`db/098`, and `drugref_test` stops at `db/078`. Copy it, migrate the copy, run the whole
+`db/100`, and `drugref_test` stops at `db/078`. Copy it, migrate the copy, run the whole
 ignored set, then drop the copy. Never point these tests at a lab database:
 
 ```sh
