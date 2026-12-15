@@ -194,7 +194,7 @@ export async function searchClasses(q: string): Promise<ClassSearchResponse> {
 
 /**
  * Load one class's members, their evidence on the analyte, and its rulings. `null` lets the
- * service pick the analyte most members have a reading on; the record says which.
+ * service pick (normally the analyte with readings from the most members); the record says which.
  */
 export async function loadClassRecord(classUuid: string, analyteCode: string | null): Promise<ClassLabEffectRecord> {
   if (!isTauri) throw new Error(CLASS_PREVIEW_MESSAGE);

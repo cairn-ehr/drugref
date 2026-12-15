@@ -67,7 +67,7 @@ pub async fn search_lab_effect_classes(
 }
 
 /// Load one class's members, their evidence on the analyte, and the class rulings. With no
-/// analyte the service picks the one most members have a reading on.
+/// analyte the service picks (normally the one with readings from the most members).
 #[tauri::command]
 pub async fn load_class_lab_effect_record(
     class_uuid: Uuid,

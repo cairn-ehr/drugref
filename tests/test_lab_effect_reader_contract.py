@@ -111,7 +111,7 @@ READERS = {
     "reviewer-service/src/class_lab_effect_signing.rs": 2,
     # 1. The class search: a class with no member is listed only while a live ruling of
     #    its own stands, `verdict <> 'withdrawn'` (#322).
-    # 2. `standing_ruling_analyte`: the analyte such a class opens on, the same verdicts.
+    # 2. `standing_ruling_analyte`: the analyte a class with no reading opens on, same verdicts.
     "reviewer-service/src/class_lab_effects.rs": 2,
     # The class write's `live_ruling` call. It compares the row's id with the one the
     # form was loaded with, and `refuse_empty_withdrawal` reads its verdict.

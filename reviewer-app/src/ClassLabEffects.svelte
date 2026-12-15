@@ -123,7 +123,7 @@
     }
   }
 
-  /** Open a class (or another analyte of it) with a fresh draft; null = its best-evidenced analyte. */
+  /** Open a class (or another analyte of it) with a fresh draft; null = the service picks the analyte. */
   function open(next: ClassSearchResult, code: string | null): void {
     selected = next;
     analyteCode = code;

@@ -1776,7 +1776,7 @@ function now, and the migration refuses a database that already holds such a pai
 overlapping commits".
 
 ### The class screen's default analyte (#322) ✅ DONE (2026-12-15) — no migration, no Python change
-A class now opens on the analyte most of its members have a label reading on, instead of always `potassium` (which was
+A class now opens on the analyte with label readings from the most members, instead of always `potassium` (which was
 not the best-evidenced one for 1,724 of 2,108 classes). The service picks it in the one record read. Left in #322: one
 owner call. PROJECT-NOTES § "The class screen's default analyte".
 

@@ -49,11 +49,12 @@ it; `POST /v1/lab-effect-rulings` records, revises or withdraws a ruling. For a 
 class, `GET /v1/lab-effect-classes?q=` searches classes by name (those that reach a drug,
 plus any left without members while a ruling of their own stands),
 `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` returns the members with their
-readings and rulings (leave `analyteCode` out and the service picks the analyte most
-members have a reading on, or for a class without members its standing ruling's; the
-record names it), and `POST /v1/lab-effect-class-rulings`
-records `holds` or `withdrawn`. A class `holds` must echo the record's `reachDigest`, so it
-is refused if the members changed since the record was read.
+readings and rulings (leave `analyteCode` out and the service picks the analyte with
+readings from the most members, or, if no member has a reading on any analyte, the one the
+class's standing ruling is on; the record names it), and
+`POST /v1/lab-effect-class-rulings` records `holds` or `withdrawn`. A class `holds` must
+echo the record's `reachDigest`, so it is refused if the members changed since the record
+was read.
 
 A ruling write refused because someone else ruled first answers 409 with the code
 `stale_form`, and the client reloads the record. That includes a ruling from the Python
@@ -138,6 +139,7 @@ takes the same key first, and expects the 409 `stale_form` (#322).
 
 The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 `src/class_lab_effects_tests.rs` (class search and record),
+`src/class_lab_effects/default_analyte_tests.rs` (the analyte a class opens on),
 `src/class_lab_effect_write_tests.rs` (class rulings and withdrawals) and
 `src/class_lab_effect_signing_tests.rs`, plus `live_lab_effect_queue_rows`
 (`src/queue.rs`) and `live_lab_effect_signing_round_trip` and

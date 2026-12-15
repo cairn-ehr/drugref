@@ -7591,7 +7591,7 @@ schema ended at `db/095` with this round** (`db/097` since).
 - **One member read in the write.** The digest check and the reach snapshot come from the same member read, taken
   once inside the write transaction, so the snapshot equals the membership the digest check approved (under READ
   COMMITTED, an ingest that commits after that read and before ours is not in it; Python's `snapshot_reach` has
-  the same window). **The record does the same:** `load_class_in` reads membership once (`member_rows`) and the
+  the same window). **The record does the same:** `load_class_in` reads membership once (`members_of`) and the
   member list, the per-member reads and `reach_digest` all come from that array (`digest_of` sorts in SQL). The
   write and signing return a record read under READ COMMITTED, where a second membership read could pair an old
   member list with a new digest, and the next `holds` would pass the digest check for members nobody previewed.
@@ -8935,8 +8935,8 @@ counts unchanged; **vitest 69 → 92** (three new files: `classLabEffects.test.t
 - **Tests**: the 200-member typed-count rule (it had none), co-medication choices without duplicates (the form's
   `<select>` is keyed on them), and `errorText`.
 - **Already done before this round**: the drug form's "may or may not have been recorded" branch (§ "Debt round 4").
-- **Left in #322**: the class screen still opens on `potassium` (picking the analyte with most readings needs a
-  second load); the service, database and router-test items; the `classRulings` `serde(default)` owner call.
+- **Left in #322**: the class screen's default analyte (since done, with no second load: § "The class screen's
+  default analyte"); the service, database and router-test items; the `classRulings` `serde(default)` owner call.
 
 Code map: `reviewer-app/src/lib/presentation.ts`, `classLabEffects.ts`, `ClassLabEffects.svelte`,
 `ClassRulingForm.svelte`, `LabEffectRulingForm.svelte`, `PendingSignatures.svelte`.
@@ -9025,23 +9025,25 @@ with any reading, another analyte has more member readings in 1,724, and 799 ope
 reading at all. Haemoglobin is the best-evidenced analyte of about half of them (1,049).
 
 - **The service picks it, in the same read.** `analyteCode` is optional on `GET /v1/lab-effect-class-record`. Left out,
-  the record is about the analyte most members have a reading on (`default_analyte`); a tie, or no reading at all,
-  takes the first in the picker's order. The screen sends none for a freshly picked class, then keeps the analyte the
-  record names, so a later reload never jumps to another one. The note in § "#322 reviewer-app minors" that this needs
-  a second load was wrong: the picker's counts, the slow part of the read, were already there.
+  the record is about the analyte with readings from the most members (`default_analyte`); a tie takes the first in the
+  picker's order. The screen sends none for a freshly picked class, then keeps the analyte the record names, so a later
+  reload never jumps to another one. The earlier belief that this needs a second load was wrong: the picker's counts,
+  the slow part of the read, were already there.
 - **Membership is still read once**, now by `members_of`, before the analyte is known. `member_rows` takes that array
   instead of walking the class view. On the 3,626-member class both give the same rows, in about the same time (84 ms
   plus 23 ms, against 101 ms).
 - **A new app needs the new service** for this screen: an older one refuses the missing `analyteCode` with a 400.
-- **A memberless class opens on its standing ruling's analyte** (`standing_ruling_analyte`): that ruling is the only
-  reason the search lists it. A new reader of `curated_lab_effect`, counted in `tests/test_lab_effect_reader_contract.py`.
+- **A class with no reading on any analyte opens on its standing ruling's** (`standing_ruling_analyte`), else on the
+  picker's first. That covers a memberless class, which the search lists only for that ruling, and one whose members
+  lost their readings. A new reader of `curated_lab_effect`, counted in `tests/test_lab_effect_reader_contract.py`.
 - **Tests:** the pick (most, tie, none), the query without `analyteCode`, the desktop shell leaving it out of the URL
-  (sent empty it would be a 404), one new live test and one extended. Service unit tests 31 → 33, live 61 → 62,
+  (sent empty it would be a 404), two new live tests and two extended. Service unit tests 31 → 33, live 61 → 63,
   desktop shell 18 → 19. The screen itself was not walked: it needs a live service inside Tauri.
 - **Left in #322:** only the `classRulings` `serde(default)` owner call.
 
 Code map: `reviewer-service/src/class_lab_effects.rs` (`default_analyte`, `load_class_in`),
-`class_lab_effect_members.rs` (`member_rows`), `reviewer-app/src/ClassLabEffects.svelte`.
+`class_lab_effects/default_analyte_tests.rs`, `class_lab_effect_members.rs` (`member_rows`),
+`reviewer-app/src/ClassLabEffects.svelte`.
 
 ## The standing open-issue ledger
 

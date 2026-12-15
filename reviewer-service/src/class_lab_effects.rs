@@ -146,8 +146,8 @@ pub(crate) async fn load_class(
     Ok(record)
 }
 
-/// The analyte a class opens on when the reviewer named none: the one most members have a
-/// reading on. A tie, and a class with no reading at all, take the first in picker order.
+/// The analyte a class opens on when the reviewer named none: the one with readings from
+/// the most members. A tie, and no reading at all, take the first in picker order.
 fn default_analyte(analytes: &[AnalyteChoice]) -> Option<&AnalyteChoice> {
     // `min_by_key` keeps the FIRST of equals (`max_by_key` would keep the last).
     analytes
@@ -156,8 +156,8 @@ fn default_analyte(analytes: &[AnalyteChoice]) -> Option<&AnalyteChoice> {
 }
 
 /// An analyte the class's own live ruling is on, if any (`withdrawn` states nothing). A
-/// memberless class opens on it: the ruling is the only reason the search lists the class,
-/// so the reviewer is there to take it back (#322).
+/// class with no reading left (or no member) opens on it: no evidence points at another
+/// analyte, and the ruling would otherwise go unseen when it may need taking back (#322).
 async fn standing_ruling_analyte(
     conn: &mut PgConnection,
     class_uuid: Uuid,
@@ -175,7 +175,8 @@ async fn standing_ruling_analyte(
 /// Read the class record on a caller-owned connection or transaction (so the write
 /// path and signing can read their own uncommitted rows). 404 for an unknown class or
 /// analyte; a class with no member is a record with no member rows. With no `analyte`
-/// the record is about the `default_analyte` (memberless: `standing_ruling_analyte`).
+/// the record is about the `standing_ruling_analyte` if no member has a reading on any
+/// analyte, else (or if no ruling stands) about the `default_analyte`.
 ///
 /// Membership is read ONCE (`members_of`); the member list, every per-member read and
 /// the reach digest all come from that one array. The write and signing call this in
@@ -225,7 +226,9 @@ pub(crate) async fn load_class_in(
     )
     .collect();
     let requested = match analyte {
-        None if uuids.is_empty() => standing_ruling_analyte(&mut *conn, class_uuid).await?,
+        None if analytes.iter().all(|a| a.members_with_readings == 0) => {
+            standing_ruling_analyte(&mut *conn, class_uuid).await?
+        }
         named => named.map(String::from),
     };
     let chosen = match requested {
@@ -277,7 +280,7 @@ pub(crate) async fn search_handler(
 }
 
 /// `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`: one class and analyte
-/// (no `analyteCode`: the analyte most members have a reading on).
+/// (no `analyteCode`: the service picks one, see `load_class_in`).
 pub(crate) async fn record_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -289,6 +292,9 @@ pub(crate) async fn record_handler(
         load_class(&state.pool, query.class_uuid, analyte).await?,
     ))
 }
+
+#[cfg(test)]
+mod default_analyte_tests;
 
 #[cfg(test)]
 mod tests {

@@ -118,16 +118,18 @@ offers **Rule on this again**. A withdrawal is signed like any other ruling.
 
 A class often shares a lab effect with most of its members (ACE inhibitors raise
 potassium). **Class rulings** in the sidebar records that once, for the class. Search
-class names and choose a class. It opens on the analyte most of its members have a label
-reading on; the picker shows that number for every analyte and changes to another. The
-record lists every member drug (direct members and members of subclasses) with its label
-readings, its own rulings and the other class rulings reaching it. Each member is shown
-as having label readings, as "labels read, nothing found", or as "no label read";
-neither of the last two counts against the class. Once a role is chosen, a summary line
-counts how many members support the drafted ruling, contradict it (their own "does not
-hold" on the same key, or readings only in the opposite direction), or neither. **Open
-drug panel** opens a member's own lab-effect panel; it is shown for members that have a
-lab-effect question (a label reading on the analyte).
+class names and choose a class. It opens on the analyte with label readings from the most
+members; the picker shows that number for every analyte and changes to another. If no
+member has a label reading on any analyte, it opens on the analyte of a class ruling
+still in force, or else on the first in the picker. The record lists every member drug
+(direct members and members of subclasses) with its label readings, its own rulings and
+the other class rulings reaching it. Each member is shown as having label readings, as
+"labels read, nothing found", or as "no label read"; neither of the last two counts
+against the class. Once a role is chosen, a summary line counts how many members support
+the drafted ruling, contradict it (their own "does not hold" on the same key, or readings
+only in the opposite direction), or neither. **Open drug panel** opens a member's own
+lab-effect panel; it is shown for members that have a lab-effect question (a label
+reading on the analyte).
 
 - **A class ruling can only say the effect holds.** To disagree for one drug, rule
   **does not hold** on that drug: its own ruling carves it out of the class ruling. (A
