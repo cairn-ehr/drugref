@@ -192,8 +192,11 @@ export async function searchClasses(q: string): Promise<ClassSearchResponse> {
   return invoke<ClassSearchResponse>("search_lab_effect_classes", { q });
 }
 
-/** Load one class's members, their evidence on the analyte, and its rulings. */
-export async function loadClassRecord(classUuid: string, analyteCode: string): Promise<ClassLabEffectRecord> {
+/**
+ * Load one class's members, their evidence on the analyte, and its rulings. `null` lets the
+ * service pick (normally the analyte with readings from the most members); the record says which.
+ */
+export async function loadClassRecord(classUuid: string, analyteCode: string | null): Promise<ClassLabEffectRecord> {
   if (!isTauri) throw new Error(CLASS_PREVIEW_MESSAGE);
   return invoke<ClassLabEffectRecord>("load_class_lab_effect_record", { classUuid, analyteCode });
 }

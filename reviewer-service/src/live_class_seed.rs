@@ -85,7 +85,7 @@ pub(crate) async fn insert_membership(
 
 /// Give a drug one read label whose `warnings` section holds one occurrence of `term`
 /// (read as `role`, `direction`), in a wording of its own.
-async fn insert_label(
+pub(crate) async fn insert_label(
     tx: &mut sqlx::PgConnection,
     run_id: i64,
     moiety_uuid: Uuid,

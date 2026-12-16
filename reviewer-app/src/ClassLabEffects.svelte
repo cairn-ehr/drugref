@@ -28,16 +28,14 @@
   import type { LabEffectRuling } from "./lib/labEffectTypes";
   import type { ReviewRecordQuery } from "./lib/types";
 
-  /** The analyte a freshly picked class opens on; the picker then offers every analyte. */
-  const DEFAULT_ANALYTE = "potassium";
-
   let { reviewerName }: { reviewerName: string } = $props();
   let query = $state("");
   let results = $state<ClassSearchResponse | null>(null);
   let searching = $state(false);
   let searchError = $state("");
   let selected = $state<ClassSearchResult | null>(null);
-  let analyteCode = $state(DEFAULT_ANALYTE);
+  /** The analyte shown; null until a freshly picked class's record says which one it opened on. */
+  let analyteCode = $state<string | null>(null);
   let record = $state<ClassLabEffectRecord | null>(null);
   let loading = $state(false);
   let loadError = $state("");
@@ -114,6 +112,7 @@
           "The class's members changed since this record was loaded. The record has been reloaded; check it, then draft the ruling again.";
       }
       record = loaded;
+      analyteCode = loaded.analyteCode; // a later reload stays on the analyte the class opened on
       return true;
     } catch (error) {
       if (mine !== loadSeq) return true;
@@ -124,8 +123,8 @@
     }
   }
 
-  /** Open a class (or another analyte of it) with a fresh draft. */
-  function open(next: ClassSearchResult, code: string): void {
+  /** Open a class (or another analyte of it) with a fresh draft; null = the service picks the analyte. */
+  function open(next: ClassSearchResult, code: string | null): void {
     selected = next;
     analyteCode = code;
     record = null;
@@ -232,7 +231,7 @@
     {#if results?.truncated}<p class="record-status">More classes match; showing the first {results.classes.length}. Refine the search.</p>{/if}
     <div class="pending-list">
       {#each results?.classes ?? [] as item (item.classUuid)}
-        <button class="pending-row" class:active={selected?.classUuid === item.classUuid} type="button" disabled={saving} onclick={() => open(item, DEFAULT_ANALYTE)}>
+        <button class="pending-row" class:active={selected?.classUuid === item.classUuid} type="button" disabled={saving} onclick={() => open(item, null)}>
           <span><strong>{item.className}</strong><small>{item.source}{item.conceptType ? ` · ${item.conceptType}` : ""}</small></span>
           <span><b>{item.memberCount} {item.memberCount === 1 ? "member" : "members"}</b></span>
         </button>

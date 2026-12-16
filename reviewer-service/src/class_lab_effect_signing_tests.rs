@@ -216,11 +216,7 @@ async fn live_class_ruling_with_a_forged_signature_reads_bad_signature() {
         .expect("still pending");
     assert_eq!(item.pending_reason, PendingSignatureReason::BadSignature);
     assert_eq!(item.objected_signature_count, 0);
-    let target = ClassLabEffectTarget {
-        class_uuid: seed.class_uuid,
-        analyte_code: "potassium".into(),
-    };
-    let loaded = crate::class_lab_effects::load_class(&pool, &target)
+    let loaded = crate::class_lab_effects::load_class(&pool, seed.class_uuid, Some("potassium"))
         .await
         .expect("class record");
     assert_eq!(

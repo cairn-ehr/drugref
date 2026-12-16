@@ -2,9 +2,9 @@
 //! label readings, its own live rulings, and other classes' rulings that reach it.
 //!
 //! Every query takes the class's member UUIDs as an array (`= ANY($1)`), read once by
-//! `member_rows`, so the recursive class view is not re-walked per query and the
-//! planner sees how many drugs it is looking up (spec §5.2: the record of a 3,626-member
-//! class must still load).
+//! `class_lab_effects::members_of`, so the recursive class view is not re-walked per
+//! query and the planner sees how many drugs it is looking up (spec §5.2: the record of
+//! a 3,626-member class must still load).
 
 use std::collections::HashMap;
 
@@ -37,26 +37,24 @@ pub(crate) struct MemberRow {
     has_question: bool,
 }
 
-/// Every drug the class reaches (`lab_effect_class_member`), with whether any label of
-/// it was read and whether its (drug, analyte) question is registered.
+/// Each member's name, whether any label of it was read and whether its (drug, analyte)
+/// question is registered.
 pub(crate) async fn member_rows(
     connection: &mut PgConnection,
-    class_uuid: Uuid,
+    members: &[Uuid],
     analyte_code: &str,
 ) -> Result<Vec<MemberRow>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT m.moiety_uuid, sm.display_name, \
+        "SELECT sm.moiety_uuid, sm.display_name, \
                 EXISTS (SELECT 1 FROM drugref.spl_lab_label_subject s \
-                        WHERE s.moiety_uuid = m.moiety_uuid) AS label_read, \
+                        WHERE s.moiety_uuid = sm.moiety_uuid) AS label_read, \
                 EXISTS (SELECT 1 FROM drugref.open_question q \
                         WHERE q.gap_kind = 'unconfirmed_label_lab_effect' \
-                          AND q.gap_key = 'LABEFFECT:' || m.moiety_uuid || ':' || $2) \
+                          AND q.gap_key = 'LABEFFECT:' || sm.moiety_uuid || ':' || $2) \
                     AS has_question \
-         FROM drugref.lab_effect_class_member m \
-         JOIN drugref.substance_moiety sm ON sm.moiety_uuid = m.moiety_uuid \
-         WHERE m.class_uuid = $1",
+         FROM drugref.substance_moiety sm WHERE sm.moiety_uuid = ANY($1)",
     )
-    .bind(class_uuid)
+    .bind(members)
     .bind(analyte_code)
     .fetch_all(connection)
     .await?)

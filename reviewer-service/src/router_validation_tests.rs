@@ -76,7 +76,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
 /// pin here: the extractor types the input and the function behind each handles it.
 const PARSED_BEHIND_THE_HANDLER: &[(&str, &str)] = &[
     ("GET", "/v1/lab-effect-classes"), // free search text, escaped for ILIKE
-    ("GET", "/v1/lab-effect-class-record"), // a UUID, and `load_class` looks the analyte up
+    ("GET", "/v1/lab-effect-class-record"), // a UUID; `load_class` looks up or picks the analyte
 ];
 
 /// Routes that take no body and no query string, so there is nothing to validate. A

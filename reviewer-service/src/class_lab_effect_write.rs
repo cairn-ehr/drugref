@@ -103,7 +103,12 @@ pub async fn create_class(
             && l.reviewed_by == reviewed_by
             && l.reviewed_against == reviewed_against
         {
-            return load_class_in(&mut transaction, &target).await;
+            return load_class_in(
+                &mut transaction,
+                target.class_uuid,
+                Some(&target.analyte_code),
+            )
+            .await;
         }
     }
     // 6. Insert, point the old live row at it, then snapshot who the new row reaches.
@@ -131,7 +136,12 @@ pub async fn create_class(
     .execute(&mut *transaction)
     .await?;
     // 7. The refreshed record, read before commit so it shows the new row.
-    let record = load_class_in(&mut transaction, &target).await?;
+    let record = load_class_in(
+        &mut transaction,
+        target.class_uuid,
+        Some(&target.analyte_code),
+    )
+    .await?;
     commit_ruling(transaction, STALE).await?;
     Ok(record)
 }

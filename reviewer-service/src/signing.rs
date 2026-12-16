@@ -135,13 +135,9 @@ pub async fn submit(
         decision_targets::ReviewTarget::ClassLabEffect {
             class_uuid,
             analyte_code,
-        } => {
-            let target = ClassLabEffectTarget {
-                class_uuid,
-                analyte_code,
-            };
-            SignedRevisionRecord::ClassLabEffect(load_class_in(&mut transaction, &target).await?)
-        }
+        } => SignedRevisionRecord::ClassLabEffect(
+            load_class_in(&mut transaction, class_uuid, Some(&analyte_code)).await?,
+        ),
         decision_targets::ReviewTarget::Interaction { .. }
         | decision_targets::ReviewTarget::Condition { .. } => {
             let query = ReviewRecordQuery {

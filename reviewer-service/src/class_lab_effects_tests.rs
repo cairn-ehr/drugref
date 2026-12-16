@@ -11,8 +11,8 @@ use crate::live_class_seed::{
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
-    ClassLabEffectRecord, ClassLabEffectTarget, ClassMemberEvidence, LabEffectDirection,
-    LabEffectRole, LabEffectVerdict, MemberState,
+    ClassLabEffectRecord, ClassMemberEvidence, LabEffectDirection, LabEffectRole, LabEffectVerdict,
+    MemberState,
 };
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use uuid::Uuid;
@@ -39,15 +39,13 @@ pub(crate) async fn digest(pool: &PgPool, class_uuid: Uuid) -> String {
 
 /// The seeded class's potassium record.
 async fn record(pool: &PgPool, seed: &ClassSeed) -> ClassLabEffectRecord {
-    let target = ClassLabEffectTarget {
-        class_uuid: seed.class_uuid,
-        analyte_code: seed.analyte_code.into(),
-    };
-    load_class(pool, &target).await.expect("class record")
+    load_class(pool, seed.class_uuid, Some(seed.analyte_code))
+        .await
+        .expect("class record")
 }
 
-/// The record's row for one member.
-fn member(record: &ClassLabEffectRecord, moiety_uuid: Uuid) -> &ClassMemberEvidence {
+/// The record's row for one member (the default-analyte tests share it).
+pub(crate) fn member(record: &ClassLabEffectRecord, moiety_uuid: Uuid) -> &ClassMemberEvidence {
     record
         .members
         .iter()
@@ -107,7 +105,13 @@ async fn live_class_search_lists_a_memberless_class_with_a_standing_ruling() {
         .find(|c| c.class_uuid == seed.empty_class_uuid)
         .expect("memberless class with a ruling listed");
     assert_eq!(listed.member_count, 0);
+    // It opens on the ruling's analyte, not on the picker's first (creatinine).
+    let opened = load_class(&pool, seed.empty_class_uuid, None).await;
+    assert_eq!(opened.expect("record").analyte_code, "potassium");
     supersede_ruling(&pool, class, "potassium", ruling, "withdrawn").await;
+    // Neither the withdrawal nor the `holds` it replaced stands: back to the picker's first.
+    let opened = load_class(&pool, seed.empty_class_uuid, None).await;
+    assert_eq!(opened.expect("record").analyte_code, "creatinine");
     let found = search(&pool, &seed.class_name).await.expect("search");
     assert!(found
         .classes
@@ -297,26 +301,24 @@ async fn live_class_ruling_on_an_unknown_target_is_not_found() {
 async fn live_class_record_unknown_analyte_is_not_found() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
-    for target in [
-        ClassLabEffectTarget {
-            class_uuid: seed.class_uuid,
-            analyte_code: "unobtainium".into(),
-        },
-        ClassLabEffectTarget {
-            class_uuid: Uuid::new_v4(),
-            analyte_code: "potassium".into(),
-        },
+    for (class_uuid, analyte) in [
+        (seed.class_uuid, Some("unobtainium")),
+        (seed.class_uuid, Some("")), // named, but empty: not the same as leaving it out
+        (Uuid::new_v4(), Some("potassium")),
+        (Uuid::new_v4(), None),
     ] {
-        let error = load_class(&pool, &target).await.expect_err("unknown");
+        let error = load_class(&pool, class_uuid, analyte)
+            .await
+            .expect_err("unknown");
         assert_eq!(error.status(), StatusCode::NOT_FOUND);
     }
-    // A known class that reaches no one still has a record.
-    let empty = ClassLabEffectTarget {
-        class_uuid: seed.empty_class_uuid,
-        analyte_code: "potassium".into(),
-    };
-    let record = load_class(&pool, &empty).await.expect("empty class");
-    assert_eq!((record.member_count, record.members.len()), (0, 0));
+    // A known class that reaches no one still has a record, with or without an analyte.
+    for analyte in [Some("potassium"), None] {
+        let record = load_class(&pool, seed.empty_class_uuid, analyte)
+            .await
+            .expect("empty class");
+        assert_eq!((record.member_count, record.members.len()), (0, 0));
+    }
 }
 
 /// #311: the drug panel's record lists the live class `holds` rulings that reach the drug

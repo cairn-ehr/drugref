@@ -95,8 +95,9 @@ pub struct ClassSearchResponse {
 pub struct ClassLabEffectRecordQuery {
     /// The class.
     pub class_uuid: Uuid,
-    /// Analyte vocabulary code.
-    pub analyte_code: String,
+    /// Analyte vocabulary code; absent = the service picks: the analyte with readings from
+    /// the most members, or with no reading at all the class's standing ruling's.
+    pub analyte_code: Option<String>,
 }
 
 /// What a class member's labels say about the analyte.

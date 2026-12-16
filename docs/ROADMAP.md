@@ -1775,6 +1775,11 @@ before it counts, so the second commit waits, sees the first one's row and is re
 function now, and the migration refuses a database that already holds such a pair. PROJECT-NOTES § "Single-live across
 overlapping commits".
 
+### The class screen's default analyte (#322) ✅ DONE (2026-12-15) — no migration, no Python change
+A class now opens on the analyte with label readings from the most members, instead of always `potassium` (which was
+not the best-evidenced one for 1,724 of 2,108 classes). The service picks it in the one record read. Left in #322: one
+owner call. PROJECT-NOTES § "The class screen's default analyte".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
