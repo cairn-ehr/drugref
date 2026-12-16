@@ -7539,7 +7539,8 @@ check a record, not for all text**, so only `.lab-quote-warning`, `.provenance-c
 that carries must-read text joins `MUST_READ_SELECTORS` in `tests/test_reviewer_app_css.py`; the warning showing
 grey instead of amber inside open-reading cards was **#371**, **fixed 2026-12-10**: the rule is now
 `.lab-quote .lab-quote-warning`, two classes, which outranks `.decision-revision small`); **#314** three
-dev-only `npm audit` advisories (production: 0); **#315** the ruling form's residual wording and input edge cases.
+dev-only `npm audit` advisories (production: 0; **fixed 2026-12-16**, § "The reviewer app's `npm audit` is clean
+again"); **#315** the ruling form's residual wording and input edge cases.
 
 ## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
 
@@ -9076,6 +9077,22 @@ Code map: `tests/test_cli_lost_races.py` (each handler at both places; **a new C
 its list**), `db.refusal`, `cli_policy._write`, `cli_signing._handle_keys_revoke`, `cli_curate._handle_curate_onchigh`,
 `cli_class_profile._handle_rule`.
 
+## The reviewer app's `npm audit` is clean again (#314, 2026-12-16) — lockfile only, no code or test change
+
+`npm audit` reported three high advisories in `reviewer-app/`, all in build tooling (`npm audit --omit=dev` was already
+0, so nothing a reviewer runs was affected). `npm audit fix --package-lock-only` cleared them.
+
+- **Three versions moved and nothing else:** `devalue` 5.9.0 → 5.9.4, `source-map-js` 1.2.1 → 1.3.0, `vite` 6.4.3 →
+  6.4.6. No package was added or removed, no dependency list changed, and `package.json` is untouched (all three were
+  inside its ranges).
+- **Licences (rule 6) are unchanged**, read from both the lockfile and the installed `package.json` files: MIT,
+  BSD-3-Clause, MIT. The whole lock is still MIT, Apache-2.0, ISC and BSD-3-Clause only.
+- **Verified from a clean `npm ci`:** `npm run check` (141 files, 0 diagnostics), `npm test` (92 passed), `npm run
+  build`, `npm audit` (0). The desktop shell was not launched.
+- **The triage note on the issue was out of date:** it said CI runs no npm step. Since #318 the `reviewer-app-frontend`
+  job runs `npm ci`, `npm run check` and `npm test`, so a lockfile change is checked on every PR. CI does not run
+  `npm audit`: a new advisory is found only when someone runs it.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9451,7 +9468,9 @@ reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service mi
 2026-12-15** (§ "The class screen's default analyte"); open: only the `classRulings` `serde(default)` owner call ·
 from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
-that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line").
+that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") · **#314**
+three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's `npm audit` is
+clean again").
 
 ## Verify before the first production load
 

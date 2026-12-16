@@ -1786,6 +1786,11 @@ key at the same moment. They now print one line and exit 2, as `keys register` d
 lines. The line says nothing was written, and that running the command again may replace the other writer's row.
 PROJECT-NOTES § "A CLI write that loses a race says so in one line".
 
+### The reviewer app's `npm audit` advisories (#314) ✅ DONE (2026-12-16) — lockfile only
+Three high advisories in the reviewer app's build tooling (none in what a reviewer runs) are cleared by three version
+bumps in `package-lock.json`: `devalue`, `source-map-js`, `vite`. No package added or removed, licences unchanged.
+PROJECT-NOTES § "The reviewer app's `npm audit` is clean again".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
