@@ -153,7 +153,10 @@ def _handle_rule(conn, args) -> int:
     except (ValueError, psycopg.errors.IntegrityError,
             psycopg.errors.RaiseException) as exc:
         conn.rollback()  # never rely on COMMIT of an aborted transaction rolling back
-        print(f"drugref: {exc}", file=sys.stderr)
+        # str() of a trigger's refusal adds a CONTEXT line naming a PL/pgSQL function.
+        reason = (exc.diag.message_primary
+                  if isinstance(exc, psycopg.errors.RaiseException) else exc)
+        print(f"drugref: {reason}", file=sys.stderr)
         return 2
     print(f"ruling {rid} " + ("recorded" if written else "already live (unchanged)"))
     if args.klass and args.verdict == "does_not_hold":

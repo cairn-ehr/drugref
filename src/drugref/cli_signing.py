@@ -57,15 +57,16 @@ lands.
 
 `_write` HERE TAKES A `catches` ARGUMENT `cli_policy._write` DOES NOT NEED, and
 the reason is the shape of the two libraries' writers. `interactions.py`'s
-writers only ever fail a CHECK, because every column an operator's flag can
-reach is CHECK-constrained. `signing_key.status` is a FOREIGN KEY into
-`signing_key_status_kind` instead (db/030 section 1's own reasoning: a
-vocabulary a verifier branches on belongs in a table, not a CHECK list), so an
-unrecognised `--status` on `keys revoke` raises `ForeignKeyViolation`, not
-`CheckViolation` -- a different exception class naming the identical hazard
-db/006 found. `release_manifest.release_tag` is UNIQUE rather than either, so
-a reused tag on `drugref publish` raises `UniqueViolation`. `keys register`
-on a fingerprint that is ALREADY live is a fourth shape again:
+writers only ever fail a CHECK or lose a race (#379), because every column an
+operator's flag can reach is CHECK-constrained. `signing_key.status` is a
+FOREIGN KEY into `signing_key_status_kind` instead (db/030 section 1's own
+reasoning: a vocabulary a verifier branches on belongs in a table, not a CHECK
+list), so an unrecognised `--status` on `keys revoke` raises
+`ForeignKeyViolation`, not `CheckViolation` -- a different exception class
+naming the identical hazard db/006 found. `release_manifest.release_tag` is
+UNIQUE rather than either, so a reused tag on `drugref publish` raises
+`UniqueViolation`. `keys register` on a fingerprint that is ALREADY live is a
+fourth shape again:
 `signing_key`'s single-live trigger is `DEFERRABLE INITIALLY DEFERRED` (db/030
 section 3, `keys.register`'s own docstring), so the INSERT itself succeeds
 and only the COMMIT raises -- as a bare PL/pgSQL `RAISE EXCEPTION`, which
@@ -168,16 +169,13 @@ def _write(conn, writer, catches, **kwargs) -> int | None:
     surfaces at the caller's COMMIT, not here." An operator re-running `keys
     register` for a key already registered (ordinary shell-history error) is
     exactly this case: the INSERT itself succeeds, and only `conn.commit()`
-    raises. A commit sitting after the try, as `cli_policy._write`'s own
-    shape has it, would let that exception reach `cli.main` as a raw
-    traceback. `cli_policy._write` never needed this -- but NOT because its
-    tables lack a deferred trigger: `class_expansion_policy` carries one
-    (db/027), and `interactions.record_expansion_decision`'s own docstring
-    says so. The real difference is SUPERSESSION: every `interactions.py`
-    writer supersedes within its own call, so it never leaves two live rows
-    for the deferred check to fire on, whereas `keys.register` deliberately
-    does not supersede -- which is what makes the deferred check reachable
-    from an ordinary re-run.
+    raises. A commit sitting after the try would let that exception reach
+    `cli.main` as a raw traceback. A writer that supersedes within its own
+    call (`keys.revoke`, every `interactions.py` writer) cannot reach the
+    check alone, but it can when ANOTHER writer rules on the same key at the
+    same moment (#379) -- so `cli_policy._write` commits inside its try too.
+    `keys.register` deliberately does not supersede, which is what makes the
+    check reachable from an ordinary re-run.
     `_handle_keys_register` therefore passes `psycopg.errors.RaiseException`
     (the class a bare PL/pgSQL `RAISE EXCEPTION` surfaces as) in its
     `catches` tuple alongside `CheckViolation`.
@@ -324,9 +322,11 @@ def _handle_keys_revoke(conn, args) -> int:
     # precedent, including quoting the constraint rather than restating it.
     # signing_key.status is a FOREIGN KEY, not a CHECK (unlike
     # class_expansion_policy.decision), so the violation this write can raise
-    # is ForeignKeyViolation.
+    # is ForeignKeyViolation. RaiseException is a lost race: somebody else changed this
+    # key's status at the same moment (#379).
     new_id = _write(
-        conn, keys.revoke, psycopg.errors.ForeignKeyViolation,
+        conn, keys.revoke,
+        (psycopg.errors.ForeignKeyViolation, psycopg.errors.RaiseException),
         key_fingerprint=args.key_fingerprint, status=args.status,
         revoked_by=args.revoked_by)
     if new_id is None:

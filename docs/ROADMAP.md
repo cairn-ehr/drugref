@@ -1780,6 +1780,11 @@ A class now opens on the analyte with label readings from the most members, inst
 not the best-evidenced one for 1,724 of 2,108 classes). The service picks it in the one record read. Left in #322: one
 owner call. PROJECT-NOTES § "The class screen's default analyte".
 
+### A CLI write that loses a race (#379) ✅ DONE (2026-12-16) — no migration
+`policy record|withdraw`, `curate onchigh` and `keys revoke` printed a traceback when another writer ruled on the same
+key at the same moment. They now print one line and exit 2, as `keys register` and `profile rule` did; nothing was ever
+written either way. PROJECT-NOTES § "A CLI write that loses a race says so in one line".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

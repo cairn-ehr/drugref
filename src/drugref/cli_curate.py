@@ -63,6 +63,8 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import psycopg
+
 import drugref
 from drugref import curation, graded_pairs
 from drugref.ingest import onchigh, onchigh_run
@@ -406,15 +408,26 @@ def _handle_curate_onchigh(conn, args) -> int:
     `--reviewed-by`/`--reviewed-against` ARE operator-typed, which is exactly
     why they get the blank guard below and the file's own values do not get a second
     one.
+
+    `RaiseException` IS CAUGHT, because it is neither a typo nor a bad file: it is how
+    the overlay's triggers refuse a rule that another writer graded at the same moment
+    (#379), from a write or, the single-live check being DEFERRED, from the COMMIT. The
+    whole run rolls back; running it again reads the other writer's grade first.
     """
     try:
         _reject_blank(args, "reviewed_by", "reviewed_against")
     except _BlankArgumentError as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
-    summary = curate_onchigh(conn, path=args.path, reviewed_by=args.reviewed_by,
-                             reviewed_against=args.reviewed_against)
-    conn.commit()
+    try:
+        summary = curate_onchigh(conn, path=args.path, reviewed_by=args.reviewed_by,
+                                 reviewed_against=args.reviewed_against)
+        conn.commit()
+    except psycopg.errors.RaiseException as exc:
+        conn.rollback()
+        print(f"drugref: {exc.diag.message_primary} -- nothing from this file was "
+              "written", file=sys.stderr)
+        return 2
     print(f"curate onchigh: {summary}")
     return 0
 

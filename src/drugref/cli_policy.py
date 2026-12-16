@@ -58,9 +58,15 @@ def _reject_blank(args, *dests: str) -> None:
 def _write(conn, writer, *values) -> int | None:
     """Call one interactions.py writer with operator-supplied values and COMMIT it.
 
-    Returns the new policy_id, or None having already reported a CHECK violation --
-    the caller turns that into exit 2, so a rejected command reads exactly like every
-    other error on this surface: one clean line, nothing written.
+    Returns the new policy_id, or None having already reported a refusal -- the caller
+    turns that into exit 2, so a rejected command reads exactly like every other error
+    on this surface: one clean line, nothing written.
+
+    TWO REFUSALS ARE THE OPERATOR'S TO HEAR: a CHECK violation (a typo), and a
+    RaiseException, which is how the overlay's triggers say another writer ruled on the
+    same class at the same moment (#379). The second can come from the writer call or,
+    the single-live check being DEFERRED, only from the COMMIT -- so the commit is
+    inside the try.
 
     WHY THE CATCH IS HERE AND NOT IN cli.main. main's `try` wraps every handler, ingest
     included, and psycopg.errors.CheckViolation means opposite things on the two
@@ -78,7 +84,8 @@ def _write(conn, writer, *values) -> int | None:
     """
     try:
         new_id = writer(conn, *values)
-    except psycopg.errors.CheckViolation as exc:
+        conn.commit()
+    except (psycopg.errors.CheckViolation, psycopg.errors.RaiseException) as exc:
         conn.rollback()
         # Rendered from exc.diag, NOT from a Python list of valid decisions/sources.
         # The vocabulary lives in the CHECK constraint and NOWHERE else (db/006's
@@ -94,7 +101,6 @@ def _write(conn, writer, *values) -> int | None:
         if definition:
             print(f"drugref: that constraint is {definition}", file=sys.stderr)
         return None
-    conn.commit()
     return new_id
 
 
