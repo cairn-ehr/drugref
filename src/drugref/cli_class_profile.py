@@ -13,7 +13,7 @@ import uuid
 import psycopg
 
 from drugref import class_profile_read as cpr
-from drugref import curation_property
+from drugref import curation_property, db
 
 
 def _prop(p: cpr.PropertyLine) -> str:
@@ -138,11 +138,11 @@ def _handle_drug(conn, args) -> int:
 
 
 def _handle_rule(conn, args) -> int:
-    # The values came straight off the command line, so a refusal is an operator's typo:
-    # one line and exit 2, the cli_policy._write pattern (cli.main deliberately does not
-    # catch database errors for every handler). CheckViolation is an IntegrityError; the
-    # DEFERRED single-live guard raises (RaiseException) at COMMIT, so the commit is
-    # inside the try too.
+    # The values came straight off the command line, so a refusal is an operator's typo
+    # (an IntegrityError) or a lost race (a RaiseException, #379): no traceback, exit 2,
+    # the cli_policy._write pattern (cli.main deliberately does not catch database
+    # errors for every handler). The single-live guard is DEFERRED and may raise only at
+    # COMMIT, so the commit is inside the try too.
     try:
         rid, written = curation_property.record_property_ruling(
             conn, subject_class_uuid=args.klass, subject_moiety_uuid=args.moiety,
@@ -150,10 +150,20 @@ def _handle_rule(conn, args) -> int:
             object_uuid=args.object, verdict=args.verdict, reviewed_by=args.reviewed_by,
             reviewed_against=args.reviewed_against, question_uuid=args.question)
         conn.commit()  # the writer never commits; the CLI owns the transaction
-    except (ValueError, psycopg.errors.IntegrityError,
-            psycopg.errors.RaiseException) as exc:
-        conn.rollback()  # never rely on COMMIT of an aborted transaction rolling back
+    except ValueError as exc:
+        conn.rollback()
         print(f"drugref: {exc}", file=sys.stderr)
+        return 2
+    except (psycopg.errors.IntegrityError, psycopg.errors.RaiseException) as exc:
+        conn.rollback()  # never rely on COMMIT of an aborted transaction rolling back
+        reason = db.refusal(exc)
+        if isinstance(exc, psycopg.errors.ForeignKeyViolation):
+            reason += f": {exc.diag.message_detail}"  # names the UUID that is unknown
+        print(f"drugref: {reason}", file=sys.stderr)
+        if isinstance(exc, psycopg.errors.CheckViolation):
+            definition = db.constraint_definition(
+                conn, exc.diag.table_name, exc.diag.constraint_name)
+            print(f"drugref: that constraint is {definition}", file=sys.stderr)
         return 2
     print(f"ruling {rid} " + ("recorded" if written else "already live (unchanged)"))
     if args.klass and args.verdict == "does_not_hold":

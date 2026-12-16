@@ -30,10 +30,9 @@ IDEMPOTENT BY COMPARISON, NOT BY LUCK -- this is the module's central discipline
 the reason `live_interaction_judgement` exists at all. `curated_interaction` is
 append-only, so writing unconditionally on every invocation would leave a PERMANENT
 duplicate for every rule in the file, and the deferred single-live trigger would only
-report the damage at COMMIT -- long after the write happened, and long after `drugref
-curate onchigh` had already printed a success line. `curate_onchigh` therefore reads
-the live row for each resolved rule BEFORE writing, and only calls
-`record_interaction_judgement` when something a curator actually judges has changed.
+report the damage at COMMIT. `curate_onchigh` therefore reads the live row for each
+resolved rule BEFORE writing, and only calls `record_interaction_judgement` when
+something a curator actually judges has changed.
 
 WHAT "CHANGED" MEANS IS DELIBERATELY NARROW: the five GRADED fields -- `applies`,
 `severity`, `mechanism`, `management`, `evidence_grade` -- and nothing else.
@@ -63,8 +62,10 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import psycopg
+
 import drugref
-from drugref import curation, graded_pairs
+from drugref import curation, db, graded_pairs
 from drugref.ingest import onchigh, onchigh_run
 
 log = logging.getLogger(__name__)
@@ -406,15 +407,25 @@ def _handle_curate_onchigh(conn, args) -> int:
     `--reviewed-by`/`--reviewed-against` ARE operator-typed, which is exactly
     why they get the blank guard below and the file's own values do not get a second
     one.
+
+    A LOST RACE IS CAUGHT, being neither a typo nor a bad file (#379): a trigger's
+    `RaiseException`, from a write or (the single-live check is DEFERRED) the COMMIT, or
+    a deadlock with a run that took the same rules in another order. The whole run rolls
+    back. RUNNING IT AGAIN SUPERSEDES THE OTHER WRITER'S GRADE where the file differs.
     """
     try:
         _reject_blank(args, "reviewed_by", "reviewed_against")
     except _BlankArgumentError as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
-    summary = curate_onchigh(conn, path=args.path, reviewed_by=args.reviewed_by,
-                             reviewed_against=args.reviewed_against)
-    conn.commit()
+    try:
+        summary = curate_onchigh(conn, path=args.path, reviewed_by=args.reviewed_by,
+                                 reviewed_against=args.reviewed_against)
+        conn.commit()
+    except (psycopg.errors.RaiseException, psycopg.errors.DeadlockDetected) as exc:
+        conn.rollback()
+        print(f"drugref: {db.refusal(exc)}", file=sys.stderr)
+        return 2
     print(f"curate onchigh: {summary}")
     return 0
 

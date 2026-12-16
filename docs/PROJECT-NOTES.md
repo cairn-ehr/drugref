@@ -9045,6 +9045,37 @@ Code map: `reviewer-service/src/class_lab_effects.rs` (`default_analyte`, `load_
 `class_lab_effects/default_analyte_tests.rs`, `class_lab_effect_members.rs` (`member_rows`),
 `reviewer-app/src/ClassLabEffects.svelte`.
 
+## A CLI write that loses a race says so in one line (#379, 2026-12-16) — no migration, suite 4398 → 4413
+
+Two operators, or the CLI and the reviewer service, can rule on the same key at the same moment. The database refuses the
+loser and keeps nothing of it, but four CLI commands then printed a traceback. They now print one line and exit 2.
+
+- **Every CLI writer of a single-live table was checked.** `policy record|withdraw`, `curate onchigh` and `keys revoke`
+  were fixed; `keys register` and `profile rule` already caught it. `audit replay` loads such rows too, but only into an
+  empty database, and reports any failure with exit 3. `curate acknowledge-departure`, `sign` and `publish` write no
+  single-live table, and the ingest orchestrators none either.
+- **`db.refusal` is the line's one home, and it says what the database does not.** "2 live rows for natural key" reads
+  as if the write went in, so an operator could believe a stolen key was revoked. The line adds that nothing was
+  written, and to check what stands now, because running the command again may replace the other writer's row.
+- **Only an OVERLAPPING rival is refused.** A ruling another writer committed moments before ours started is superseded
+  like any older one: no CLI command checks that what the operator last read still stands.
+- **The refusal has two places to come from, not one.** At COMMIT (the deferred check finds the rival's live row), or
+  inside `overlay.supersede`: when the rival's row is NEWER than ours, ours may not supersede it and
+  `forbid_overlay_rewrite` raises "must reference a LATER row". So a handler needs the writer call AND the commit inside
+  its `try`. Both are psycopg `RaiseException`.
+- **`keys revoke` was missed by the issue**, which listed `cli_signing.py` as done: its commit was inside the `try`, but
+  it caught only `ForeignKeyViolation`.
+- **`profile rule` printed two lines, not one:** `str(exc)` of a trigger's refusal carries a `CONTEXT:` line naming a
+  PL/pgSQL function, and of a bad value a `DETAIL:` line quoting the whole row. Never print `str(exc)` of a database
+  error. For an unknown UUID it keeps the detail, which names the UUID, on the same line.
+- **`curate onchigh` catches `RaiseException` and a deadlock only** (two files listing the same rules in opposite
+  orders). A bad value in the ONC file is still a `ForeignKeyViolation` or `CheckViolation` and still a traceback: that
+  is a defect in the file, not an operator's typo.
+
+Code map: `tests/test_cli_lost_races.py` (each handler at both places; **a new CLI write of a single-live table joins
+its list**), `db.refusal`, `cli_policy._write`, `cli_signing._handle_keys_revoke`, `cli_curate._handle_curate_onchigh`,
+`cli_class_profile._handle_rule`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9420,8 +9451,7 @@ reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service mi
 2026-12-15** (§ "The class screen's default analyte"); open: only the `classRulings` `serde(default)` owner call ·
 from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
-that race at COMMIT prints a traceback where the commit sits outside the `try` (`cli_policy._write`); nothing is
-written either way.
+that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line").
 
 ## Verify before the first production load
 
@@ -9501,7 +9531,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4398 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4413 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

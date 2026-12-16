@@ -55,10 +55,10 @@ and nothing catches it" for any of them.
 
 WHY `_NoCommit.commit()` ALSO NEEDS `SET CONSTRAINTS ALL IMMEDIATE`, NOT JUST
 `RELEASE SAVEPOINT` -- a second review-round finding, on the first one's
-heels. `signing_key`'s single-live check is one of NINE `DEFERRABLE INITIALLY
-DEFERRED` triggers in this schema, meaning it fires at a REAL `COMMIT`, not
-at `RELEASE SAVEPOINT` -- so the harness, left as `RELEASE SAVEPOINT` alone,
-silently disarmed all nine for every test in this file, which is a semantic
+heels. `signing_key`'s single-live check is one of this schema's `DEFERRABLE
+INITIALLY DEFERRED` triggers, meaning it fires at a REAL `COMMIT`, not at
+`RELEASE SAVEPOINT` -- so the harness, left as `RELEASE SAVEPOINT` alone,
+silently disarmed them all for every test in this file, which is a semantic
 difference from a real commit, not merely a durability one. `_NoCommit.
 commit()` now forces the pending deferred checks to run (and raise, if one
 fails) with `SET CONSTRAINTS ALL IMMEDIATE` before releasing the savepoint,
@@ -94,11 +94,11 @@ class _NoCommit:
     without ever letting a byte reach disk.
 
     `SET CONSTRAINTS ALL IMMEDIATE` RUNS FIRST, and this is the part a
-    review round found missing: nine triggers in this schema are
+    review round found missing: many triggers in this schema are
     `DEFERRABLE INITIALLY DEFERRED` (`signing_key`'s single-live check among
     them), meaning postgres checks them at a REAL `COMMIT`, never at
     `RELEASE SAVEPOINT` -- so `RELEASE SAVEPOINT` alone silently disarms
-    every one of the nine for the whole test, which is a SEMANTIC gap, not a
+    every one of them for the whole test, which is a SEMANTIC gap, not a
     durability one: a write this harness accepts could be one a real `drugref
     keys register` would reject at commit. Forcing an immediate check here,
     then releasing, is what makes `commit()` raise in exactly the cases a

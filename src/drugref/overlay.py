@@ -50,7 +50,9 @@ def supersede(conn: psycopg.Connection, table: str, pk_column: str, new_id: int,
 
     NOTHING HERE COMMITS. The caller owns the transaction, as everywhere in these
     modules, and the single-live check is DEFERRED -- so a mistake surfaces at the
-    caller's COMMIT, not here.
+    caller's COMMIT, not here. A LOST RACE CAN SURFACE IN EITHER PLACE (#379): here,
+    when the rival's live row is newer than `new_id` ("must reference a LATER row"), so
+    a caller that reports one needs this call AND its commit inside the `try`.
     """
     where = sql.SQL(" AND ").join(
         sql.SQL("{} = %s").format(sql.Identifier(col)) for col in key_columns)
