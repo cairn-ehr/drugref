@@ -59,14 +59,14 @@ def _write(conn, writer, *values) -> int | None:
     """Call one interactions.py writer with operator-supplied values and COMMIT it.
 
     Returns the new policy_id, or None having already reported a refusal -- the caller
-    turns that into exit 2, so a rejected command reads exactly like every other error
-    on this surface: one clean line, nothing written.
+    turns that into exit 2, so a rejected command reads like every other error on this
+    surface: no traceback, nothing written.
 
     TWO REFUSALS ARE THE OPERATOR'S TO HEAR: a CHECK violation (a typo), and a
     RaiseException, which is how the overlay's triggers say another writer ruled on the
-    same class at the same moment (#379). The second can come from the writer call or,
-    the single-live check being DEFERRED, only from the COMMIT -- so the commit is
-    inside the try.
+    same class at the same moment (#379; `db.refusal` names its rarer causes). The
+    second can come from the writer call or, the single-live check being DEFERRED, only
+    from the COMMIT -- so the commit is inside the try.
 
     WHY THE CATCH IS HERE AND NOT IN cli.main. main's `try` wraps every handler, ingest
     included, and psycopg.errors.CheckViolation means opposite things on the two
@@ -93,9 +93,8 @@ def _write(conn, writer, *values) -> int | None:
         # deny, allow, withdrawn" here to build a friendlier message would be exactly
         # the second-vocabulary defect that lesson exists to prevent. Quoting the
         # constraint is how the message becomes actionable without becoming a copy:
-        # what it prints IS the constraint. str(exc) is not used -- it carries a DETAIL
-        # line quoting the whole failing row, which is not one clean line.
-        print(f"drugref: {exc.diag.message_primary}", file=sys.stderr)
+        # what it prints IS the constraint.
+        print(f"drugref: {db.refusal(exc)}", file=sys.stderr)
         definition = db.constraint_definition(
             conn, exc.diag.table_name, exc.diag.constraint_name)
         if definition:

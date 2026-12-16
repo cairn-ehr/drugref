@@ -15,10 +15,10 @@
 
 **Last round (2026-12-16): #379, a CLI write that loses a race**, no migration (PROJECT-NOTES § "A CLI write that loses
 a race"). Last SPL_LAB: run 21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED;
-a new CLI write of one joins `tests/test_cli_lost_races.py`; a new ruling write in the service commits through
-`decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are
-at 500 lines: new service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`,
-and a code, never text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service
+commits through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new
+service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never
+text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
 `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
 in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
 a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".

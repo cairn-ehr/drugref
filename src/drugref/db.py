@@ -148,6 +148,26 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     return conn
 
 
+def refusal(exc: psycopg.Error) -> str:
+    """Why the database refused a write, as the one line an operator reads.
+
+    The primary message only: str(exc) adds a DETAIL line quoting the whole failing row
+    and, for a trigger, a CONTEXT line naming a PL/pgSQL function.
+
+    A trigger's RaiseException, or a deadlock, usually means ANOTHER WRITER GOT THERE
+    FIRST (#379), and the database's own words for that ("2 live rows for natural key")
+    read as if this write had gone in. So the line says it did not, and that running the
+    command again may replace the other writer's row. "If", because the same class also
+    reports a key that is already registered and db/086's wrong isolation level.
+    """
+    if isinstance(exc, (psycopg.errors.RaiseException,
+                        psycopg.errors.DeadlockDetected)):
+        return (f"{exc.diag.message_primary} -- nothing was written; if another "
+                "writer got there first, check what stands now: running this again "
+                "may replace it")
+    return exc.diag.message_primary or str(exc)
+
+
 def constraint_definition(conn: psycopg.Connection, table: str | None,
                           name: str | None) -> str | None:
     """The SQL text of one named constraint on a drugref table, or None if absent.

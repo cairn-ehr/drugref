@@ -66,13 +66,12 @@ list), so an unrecognised `--status` on `keys revoke` raises
 naming the identical hazard db/006 found. `release_manifest.release_tag` is
 UNIQUE rather than either, so a reused tag on `drugref publish` raises
 `UniqueViolation`. `keys register` on a fingerprint that is ALREADY live is a
-fourth shape again:
-`signing_key`'s single-live trigger is `DEFERRABLE INITIALLY DEFERRED` (db/030
-section 3, `keys.register`'s own docstring), so the INSERT itself succeeds
-and only the COMMIT raises -- as a bare PL/pgSQL `RAISE EXCEPTION`, which
-psycopg surfaces as `RaiseException`, not any of the other three. `db.
-constraint_definition` quotes the first three identically (it reads `pg_get_
-constraintdef`, which does not care what KIND of constraint it is
+fourth shape again: `signing_key`'s single-live trigger is `DEFERRABLE
+INITIALLY DEFERRED` (db/030 section 3, `keys.register`'s own docstring), so the
+INSERT itself succeeds and only the COMMIT raises -- as a bare PL/pgSQL `RAISE
+EXCEPTION`, which psycopg surfaces as `RaiseException`, not any of the other
+three. `db.constraint_definition` quotes the first three identically (it reads
+`pg_get_constraintdef`, which does not care what KIND of constraint it is
 describing) and does nothing for the fourth -- not because a
 constraint trigger has no `pg_constraint` row (it does, `contype = 't'`), but
 because a bare PL/pgSQL `RAISE EXCEPTION` populates neither `table_name` nor
@@ -154,12 +153,12 @@ def _reject_blank(args, *dests: str) -> None:
 def _write(conn, writer, catches, **kwargs) -> int | None:
     """Call one keyword-only writer from keys.py/releases.py and COMMIT it.
 
-    Returns the new id, or None having already reported a constraint violation
-    -- the caller turns that into exit 2. `catches` is the exception class (or
-    tuple) THIS call site expects a genuine operator typo to raise -- see the
-    module docstring for why that varies (CheckViolation, ForeignKeyViolation
-    or UniqueViolation depending on the writer) rather than being one constant
-    every caller shares.
+    Returns the new id, or None having already reported a refusal -- the caller
+    turns that into exit 2. `catches` is the exception class (or tuple) THIS
+    call site expects: an operator's typo (CheckViolation, ForeignKeyViolation
+    or UniqueViolation depending on the writer -- see the module docstring for
+    why that varies rather than being one constant every caller shares), or a
+    RaiseException, for a key already registered or a lost race (#379).
 
     THE COMMIT IS INSIDE THE TRY, NOT AFTER IT -- a defect a review round
     caught: `signing_key`'s single-live check
@@ -200,7 +199,7 @@ def _write(conn, writer, catches, **kwargs) -> int | None:
         # vocabulary lives in the constraint the database enforces, and
         # quoting it is what makes the message actionable without becoming a
         # second copy of it.
-        print(f"drugref: {exc.diag.message_primary}", file=sys.stderr)
+        print(f"drugref: {db.refusal(exc)}", file=sys.stderr)
         definition = db.constraint_definition(
             conn, exc.diag.table_name, exc.diag.constraint_name)
         if definition:

@@ -117,7 +117,22 @@ def test_profile_rule_with_a_bad_verdict_exits_2(conn, monkeypatch, capsys):
                    "--object", str(c), "--verdict", "maybe", "--reviewed-by", "t",
                    "--reviewed-against", "t"])
     assert rc == 2
-    assert capsys.readouterr().err.startswith("drugref: ")
+    refused, constraint = capsys.readouterr().err.splitlines()
+    assert refused.startswith("drugref: ") and "violates check constraint" in refused
+    assert constraint.startswith("drugref: that constraint is CHECK")
+
+
+def test_profile_rule_with_an_unknown_object_names_it_on_one_line(
+        conn, monkeypatch, capsys):
+    m = w.moiety(conn, w.run(conn), "bdrug")
+    _wire(conn, monkeypatch)
+    unknown = str(uuid.uuid4())
+    assert cli.main(["--dsn", "x", "profile", "rule", "--moiety", str(m),
+                     "--relationship", "CI_with", "--object-kind", "condition",
+                     "--object", unknown, "--verdict", "holds", "--reviewed-by", "t",
+                     "--reviewed-against", "t"]) == 2
+    (line,) = capsys.readouterr().err.splitlines()
+    assert line.startswith("drugref: ") and unknown in line
 
 
 def test_profile_rule_writes_through_the_writer(conn, monkeypatch, capsys):
