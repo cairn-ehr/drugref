@@ -240,7 +240,12 @@
     {/each}
   </div>
 
-  {#if record.classRulings.length}
+  {#if record.classRulings === null}
+    <!-- #322 (owner ruling): a service older than class rulings (#311) does not report them. Say so here, because
+         showing nothing would read as "no class ruling reaches this drug". `counter-sign-notice` is the amber notice
+         style; the name comes from its first use. -->
+    <p class="counter-sign-notice" role="status"><strong>Class rulings unavailable.</strong> This service is older than the app and does not report them, so a class ruling may already state this effect for this drug. Ask for the service to be updated.</p>
+  {:else if record.classRulings.length}
     <!-- #311: class rulings reach this drug read-only; they are ruled on (and withdrawn) on the Class rulings screen. -->
     <div class="section-heading"><div><p class="section-label">Class rulings</p><h3>From a class ruling</h3></div><span>{record.classRulings.length}</span></div>
     <div class="decision-history">

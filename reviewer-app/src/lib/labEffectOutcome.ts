@@ -61,12 +61,15 @@ export function readingKey(reading: LabEffectReading): string {
  * Name the classes whose live `holds` ruling sits on `key`'s direction, role and
  * co-medication. Once the drug has no ruling of its own on that key (a withdrawn one
  * carves nothing out, db/096), each of them states the effect for the drug.
+ *
+ * A record from a service that did not report class rulings (`null`, #322) names none:
+ * the panel itself says the list is unavailable.
  */
 export function classesRulingOnKey(
   record: LabEffectRecord,
   key: { direction: LabEffectDirection; role: LabEffectRole; coMedication: CoMedication },
 ): string[] {
-  return record.classRulings
+  return (record.classRulings ?? [])
     .filter(
       (ruling): boolean =>
         ruling.direction === key.direction &&

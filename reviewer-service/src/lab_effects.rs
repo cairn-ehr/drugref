@@ -220,7 +220,8 @@ pub(crate) async fn load_in(
     .await?;
 
     Ok(LabEffectRecord {
-        class_rulings,
+        // Always `Some`: this service looked. `None` is for older services (#322).
+        class_rulings: Some(class_rulings),
         target_key: target_key.to_string(),
         moiety_uuid: target.moiety_uuid,
         subject_name,

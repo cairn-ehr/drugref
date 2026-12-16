@@ -332,11 +332,12 @@ export async function createLabEffectRuling(
     signatureStatus: "unsigned",
   });
   // Preview stand-in for db/092 rule 3: only the drug's own `does_not_hold` on a class ruling's key carves it out.
-  record.classRulings = record.classRulings.map((ruling) =>
+  // `?? null`: a record whose class rulings are unknown (#322) stays unknown.
+  record.classRulings = record.classRulings?.map((ruling) =>
     ruling.direction === input.direction && ruling.role === input.role && sameCoMedication(ruling.coMedication, input.coMedication)
       ? { ...ruling, carvedOut: input.verdict === "does_not_hold" }
       : ruling,
-  );
+  ) ?? null;
   // Preview stand-in, not db/092: drop only the reading whose own key equals the ruling's key.
   // A withdrawal answers nothing; the preview keeps no closed readings, so it reopens none.
   if (input.verdict === "withdrawn") return structuredClone(record);

@@ -165,6 +165,10 @@ export interface LabEffectRecord {
   evidenceTruncated: boolean;
   /** Every ruling, live and superseded, in `reviewedAt` order. */
   rulings: LabEffectRuling[];
-  /** Live class rulings reaching this drug on this analyte (#311), shown read-only. */
-  classRulings: ReachingClassRuling[];
+  /**
+   * Live class rulings reaching this drug on this analyte (#311), shown read-only.
+   * `null` means UNKNOWN: the service is older than #311 and did not report them (#322).
+   * An empty list means the service looked and none reach the drug.
+   */
+  classRulings: ReachingClassRuling[] | null;
 }
