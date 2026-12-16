@@ -1,0 +1,39 @@
+name: pr-body
+
+# Issue 124. GitHub closes an issue when a merged pull request's DESCRIPTION puts a
+# closing keyword next to its number, even in a sentence saying the issue is NOT fixed
+# (PR 377 closed an open issue that way). The commit-msg hook cannot see a description,
+# so this workflow checks it. The rule and its tests are in Python
+# (src/drugref/pr_body_lint.py, tests/test_pr_body_lint.py); only the dispatch is here.
+#
+# A SEPARATE WORKFLOW, NOT A JOB IN ci.yml, because of `edited`. The way to fix a failed
+# check is to edit the description, so the check must run on `edited`. In ci.yml that
+# event would also restart the Rust jobs and the pytest job (about an hour) for every
+# typo fixed in a description.
+#
+# `synchronize` (a new push) is listed although a push does not change the description:
+# a check is reported on a commit, so the newest commit needs its own result.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  closing-keywords:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # No `uv sync`: the module imports only the standard library, so the runner's own
+      # python3 is enough and the check takes seconds.
+      #
+      # THE DESCRIPTION GOES THROUGH `env`, NEVER INTO THE SCRIPT. Anyone who can open a
+      # pull request controls that text. Written into `run:` it would be executed as
+      # shell; as an environment variable it is only ever data.
+      - name: Refuse a description that closes an issue by accident
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PYTHONPATH: src
+        run: python3 -m drugref.pr_body_lint
