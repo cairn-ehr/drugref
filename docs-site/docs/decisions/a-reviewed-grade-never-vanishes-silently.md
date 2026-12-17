@@ -1,8 +1,8 @@
 # A reviewed grade never vanishes silently
 
 **Status:** Active
-**Last reviewed:** 2026-11-26 (signed acknowledgements, #284)
-**Applies to:** `drugref interactions`, `drugref audit departures`, `drugref curate acknowledge-departure`, the reviewer GUI's *Departed grades* view, `db/083`, `db/084`, `db/085`, `db/086`, `db/087`, `db/088`
+**Last reviewed:** 2026-12-17 (only a drug that left can be acknowledged, #292)
+**Applies to:** `drugref interactions`, `drugref audit departures`, `drugref curate acknowledge-departure`, the reviewer GUI's *Departed grades* view, `db/083`, `db/084`, `db/085`, `db/086`, `db/087`, `db/088`, `db/101`
 **Full derivation:** the [ever-graded design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-24-drugref-ever-graded-design.md)
 
 ## Context
@@ -45,7 +45,11 @@ on every answer until `drugref curate acknowledge-departure`, or the reviewer GU
 who accepted the departure, when, against what and why. A warning a person cannot end teaches clinicians to ignore
 it. The acknowledgement covers that *episode*: if the pair is graded again and departs again, the warning returns.
 The warning's hint names the drug that actually left and says how many pairs acknowledging it closes, so a curator
-cannot silence departures they were not shown. `drugref audit departures` lists every open departure for the
+cannot silence departures they were not shown. **Only a drug that left can be acknowledged** (owner ruling, issue
+#292, `db/101`): naming a drug that is in the pair but stayed is refused, from the command line, the HTTP API and
+the GUI alike. Before this, acknowledging a moiety ruling's own subject, which is in every one of its pairs and
+never leaves, closed the whole departure in one step and removed the warning for every partner that had left. Each
+drug that left now needs its own acknowledgement and reason. `drugref audit departures` lists every open departure for the
 operator, counts orphaned rulings (whose candidate is gone, so their grade reaches nobody and they are not
 departures), and exits 3 when there are any of either, so it can gate a post-ingest checklist. An orphan's warning
 stays the orphan banner, which also names a drug the ruling was only ever observed grading.

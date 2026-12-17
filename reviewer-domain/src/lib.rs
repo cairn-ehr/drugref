@@ -37,8 +37,8 @@ pub use decisions::{
     ReviewDecisionRevision, Severity, SignatureStatus,
 };
 pub use departures::{
-    closes_per_leaver, AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver,
-    GradedPairDeparture, RuleGrain,
+    AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver, GradedPairDeparture,
+    RuleGrain,
 };
 pub use lab_effect_signing::{SignedRevisionRecord, CURATED_LAB_EFFECT_V1_FIELDS};
 pub use lab_effects::{

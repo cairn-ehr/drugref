@@ -50,7 +50,8 @@ pub struct DepartureLeaver {
     pub moiety_uuid: Uuid,
     /// The drug's display name.
     pub display_name: String,
-    /// Departed pairs of this ruling that name the drug on either side.
+    /// Distinct departed pairs of this ruling that the drug left: what
+    /// acknowledging it closes (db/101; counted in the service's list query).
     pub closes: u32,
 }
 
@@ -129,28 +130,11 @@ pub struct DepartureAcknowledgement {
     pub reviewed_against: String,
 }
 
-/// For each leaver, in the given order, how many `pairs` name it on either side.
-/// Given distinct pairs, that is exactly what acknowledging that drug closes,
-/// because the list a reviewer sees is the unfiltered departure (db/087 closes
-/// every pair of the key with the drug).
-pub fn closes_per_leaver(pairs: &[(Uuid, Uuid)], leavers: &[Uuid]) -> Vec<(Uuid, u32)> {
-    leavers
-        .iter()
-        .map(|drug| {
-            let closes = pairs
-                .iter()
-                .filter(|(subject, partner)| subject == drug || partner == drug)
-                .count();
-            (*drug, u32::try_from(closes).unwrap_or(u32::MAX))
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;
 
-    use super::{closes_per_leaver, AcknowledgeDepartureRequest, RuleGrain};
+    use super::{AcknowledgeDepartureRequest, RuleGrain};
 
     fn request(rationale: &str) -> AcknowledgeDepartureRequest {
         AcknowledgeDepartureRequest {
@@ -204,13 +188,5 @@ mod tests {
             serde_json::to_string(&RuleGrain::ClassRule).unwrap(),
             "\"class_rule\""
         );
-    }
-
-    #[test]
-    fn each_leaver_closes_the_pairs_it_is_in_on_either_side() {
-        let (x, y, p) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
-        // a class against itself: x appears as subject and as partner
-        let pairs = [(x, p), (y, p), (p, x)];
-        assert_eq!(closes_per_leaver(&pairs, &[x, p]), vec![(x, 2), (p, 3)]);
     }
 }
