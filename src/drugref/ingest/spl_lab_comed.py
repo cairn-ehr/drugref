@@ -11,7 +11,9 @@ co-administration cue ("in patients receiving warfarin") or, when no cue names
 one, in the sentence's heading before a colon ("Corticosteroids, ACTH: ...
 hypokalemia"). It is machine-read evidence, never a fact.
 """
+import collections
 import re
+from collections.abc import Iterable
 
 from drugref.ingest import spl_match
 
@@ -22,11 +24,39 @@ def _rx(pattern: str) -> re.Pattern[str]:
 
 #: Right after a drug name: the name is the head of a CLASS phrase ("angiotensin
 #: II receptor antagonists"), which the class vocabulary may not hold (#304).
-#: "system" may come between: "renin-angiotensin-aldosterone system inhibitors"
-#: is a class, not the drug aldosterone (6 readings read it before).
+#: Or of a body SYSTEM: "renin-angiotensin-aldosterone system", with or without
+#: "inhibitors" after it, is not the drug aldosterone (owner's ruling, #360).
 _CLASS_HEAD = _rx(
-    r"[\s-]+(?:system[\s-]+)?"
-    r"(?:receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
+    r"[\s-]+(?:system|receptors?|antagonists?|inhibitors?|blockers?|agonists?)\b")
+
+#: The classes a label phrase reaches when it folds onto several: `(source,
+#: class_name)` in `substance_class`. Owner's ruling (#356, 2026-12-17): "ACE
+#: inhibitors", "MAOIs" and "PPIs" each match a MeSH, a MED-RT EPC and a MED-RT
+#: MoA class, and the MeSH one is read. Its members include the non-US drugs
+#: (moclobemide, cilazapril, zofenopril); MAOI [MoA] holds the amphetamines.
+#: shortcut: three classes by name, because the owner saw only their member
+#: lists; a general rule for the other ~250 shared keys needs its own ruling.
+PREFERRED_CLASSES = (
+    ("MeSH", "Angiotensin-Converting Enzyme Inhibitors"),
+    ("MeSH", "Monoamine Oxidase Inhibitors"),
+    ("MeSH", "Proton Pump Inhibitors"),
+)
+
+
+def preferred_classes(
+    rows: Iterable[tuple[str, str, str]],
+) -> tuple[frozenset[str], list[tuple[str, str]]]:
+    """The class_uuids of `PREFERRED_CLASSES` among `(class_uuid, source,
+    class_name)` rows of `substance_class`, and the listed classes not found.
+
+    The second value is why this is not a bare lookup: the list is keyed by
+    NAME, so an upstream rename would silently turn "ACE inhibitors" back into
+    an ambiguous span. The run prints what is missing."""
+    found = {(source, name): str(uuid) for uuid, source, name in rows
+             if (source, name) in PREFERRED_CLASSES}
+    return (frozenset(found.values()),
+            [key for key in PREFERRED_CLASSES if key not in found])
+
 #: A co-administration cue: the drug or class named AFTER it is the co-medication.
 CO_MED_CUE = _rx(
     r"\bin\s+patients\s+(?:receiving|taking|treated\s+with|on)\b"
@@ -88,7 +118,7 @@ _OTHER = _rx(r"\b(?:any\s+)?other\s+$")
 _PATIENT_CUE = _rx(r"(?:in\s+)?patients\b")
 
 
-def _heading_end(heading: str) -> int | None:
+def _heading_end(heading: str, analyte: str | None = None) -> int | None:
     """Where partner names may be read up to in the text before a sentence's
     first colon (its length, or where an `_OTHER_DRUGS_TAIL` starts), or None
     when it is no heading. It is one when it can name a partner:
@@ -98,7 +128,14 @@ def _heading_end(heading: str) -> int | None:
     or lab words. The word list is searched in the WHOLE heading, brackets
     included: "(including warfarin)" rejects it, which loses a reading but never
     adds a wrong one. A partner list ending in ", and other drugs ..."
-    (`_OTHER_DRUGS_TAIL`) is judged without its tail and has no word limit."""
+    (`_OTHER_DRUGS_TAIL`) is judged without its tail and has no word limit.
+
+    A heading that is ONLY the term's `analyte` is none (#355): "Potassium:
+    Hyperkalemia occurred in 2% of patients" heads lab findings, and the registry
+    holds potassium as a drug. "Potassium supplements:" is still a heading."""
+    if analyte and re.fullmatch(rf"\W*{re.escape(analyte)}\W*",
+                                _HEADING_LEAD.sub("", heading), re.IGNORECASE):
+        return None
     tail = _OTHER_DRUGS_TAIL.search(heading)
     if tail is not None:
         heading = heading[:tail.start()]
@@ -111,7 +148,8 @@ def _heading_end(heading: str) -> int | None:
 
 
 def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
-                  term_spans, own_classes=frozenset()):
+                  term_spans, own_classes=frozenset(), *,
+                  preferred_classes=frozenset(), analyte=None):
     """`(moiety_uuid, class_uuid, own_class_skipped)` for the term at `at`: its
     co-medication, and the display name of the label's own class that was skipped
     where it would otherwise have been read (else None; the run counts these).
@@ -124,7 +162,10 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
     `_heading_end` accepts it ("Corticosteroids, ACTH: Intensified electrolyte
     depletion, particularly hypokalemia, may occur."). The cue wins, so a
     heading only fills a reading that had none. `own_classes` are the classes
-    holding the label's own drugs, skipped as candidates (see `_first_named`).
+    holding the label's own drugs, skipped as candidates (see `_first_named`),
+    and `preferred_classes` settle a span several classes share. `analyte` is
+    the name of the term's analyte: a heading holding nothing else names no
+    partner (`_heading_end`).
     """
     s0, s1 = scope
     cue = CO_MED_CUE.search(text, s0, s1)
@@ -132,27 +173,31 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
     if cue is not None:
         *found, skipped = _first_named(
             text, cue.end(), s1, occurrences, class_occurrences, own_moieties,
-            term_spans, own_classes,
+            term_spans, own_classes, preferred_classes,
             other_is_partner=not _PATIENT_CUE.match(cue.group()))
         if found != [None, None]:
             return (*found, skipped)
     colon = _HEADING_COLON.search(text, s0, at)
-    end = None if colon is None else _heading_end(text[s0:colon.start()])
+    end = (None if colon is None
+           else _heading_end(text[s0:colon.start()], analyte))
     if end is None:
         return None, None, skipped
     moiety, klass, in_heading = _first_named(
         text, s0, s0 + end, occurrences, class_occurrences, own_moieties,
-        term_spans, own_classes, other_is_partner=True)
+        term_spans, own_classes, preferred_classes, other_is_partner=True)
     return moiety, klass, skipped or in_heading
 
 
 def _first_named(text, lo, hi, occurrences, class_occurrences, own_moieties,
-                 term_spans, own_classes=frozenset(), other_is_partner=False):
+                 term_spans, own_classes=frozenset(), preferred_classes=frozenset(),
+                 other_is_partner=False):
     """`(moiety_uuid, class_uuid, own_class_skipped)` of the EARLIEST drug or
     class starting in `lo`..`hi`; `(None, None, ...)` when there is none.
 
     Skipped: an AMBIGUOUS name (the matcher's rule: ambiguity is unresolved,
-    never "pick the first"); the label's own drug; a drug inside a lab term
+    never "pick the first"), unless exactly one of the classes sharing the span
+    is in `preferred_classes` (#356), which is then the class read; the label's
+    own drug; a drug inside a lab term
     ("serum potassium" is the analyte); and a drug inside a class name
     ("angiotensin II receptor antagonist" is the class) or heading a class
     phrase. Drug or class, the earliest wins (#304: drugs-first took a drug
@@ -160,15 +205,25 @@ def _first_named(text, lo, hi, occurrences, class_occurrences, own_moieties,
     own drug is skipped like that drug, but still hides the drugs inside it: on
     an NSAID label "patients treated with NSAIDs" is the label's own drug. Only
     "other" right before it (`_OTHER`), when `other_is_partner`, keeps it:
-    "in combination with other diuretics" on spironolactone's label.
+    "in combination with other diuretics" on spironolactone's label. A shared
+    span is the label's own when ANY of its classes is: the drug may sit in the
+    EPC class and not in the preferred one.
     `own_class_skipped` is the display name of the earliest skipped own class
     that came before what was read (or when nothing was): the skip changed it.
     """
+    # span -> every class named there (one, unless the span is ambiguous)
+    at_span = collections.defaultdict(set)
+    for o in class_occurrences:
+        if lo <= o.char_start < hi:
+            at_span[o.char_start, o.char_end].add(o.class_uuid)
     in_span = [o for o in class_occurrences
-               if lo <= o.char_start < hi and not o.ambiguous]
+               if lo <= o.char_start < hi and (
+                   not o.ambiguous
+                   or at_span[o.char_start, o.char_end] & preferred_classes
+                   == {o.class_uuid})]
     classes, own = [], []
     for o in in_span:
-        keep = o.class_uuid not in own_classes or (
+        keep = not at_span[o.char_start, o.char_end] & own_classes or (
             other_is_partner and _OTHER.search(text, lo, o.char_start))
         (classes if keep else own).append(o)
 

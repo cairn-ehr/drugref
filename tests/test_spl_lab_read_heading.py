@@ -43,11 +43,17 @@ CLASS_VOCAB = spl_match.build_vocabulary([
                       ("low molecular weight heparin", LMWH))])
 
 
+#: `term_id -> ` its analyte's name (#355), as the run reads it from `lab_analyte`.
+ANALYTES = {"hyperkalemia": "potassium", "hypokalemia": "potassium",
+            "bleeding": "haemoglobin"}
+
+
 def _co(text, own=frozenset()):
     """The co-medication (drug or class) of the wording's LAST reading (the
     spironolactone heading names "hyperkalemia" too)."""
     reading = r.read_wording(text, directions=DIRECTIONS, vocab=VOCAB,
-                             class_vocab=CLASS_VOCAB, own_moieties=own)[-1]
+                             class_vocab=CLASS_VOCAB, own_moieties=own,
+                             analytes=ANALYTES)[-1]
     return reading.co_medication_moiety_uuid or reading.co_medication_class_uuid
 
 
@@ -265,3 +271,43 @@ _SEVEN = "Warfarin, heparin, clopidogrel, ticlopidine, dipyridamole, prasugrel, 
 ])
 def test_an_other_drugs_tail_takes_modifiers_and_other_nouns(tail):
     assert _co(_SEVEN + tail + ": Hyperkalemia.") == WARFARIN
+
+
+@pytest.mark.parametrize("text", [
+    # #355, the issue's sentence: the heading names the term's own ANALYTE, so
+    # the reading said "hyperkalemia with potassium"
+    "Potassium: Hyperkalemia occurred in 2% of patients.",
+    # constructed: a bullet and a section number are no words of the heading
+    "• 7.3 Potassium: Hypokalemia.",
+])
+def test_355_a_heading_that_is_only_the_terms_analyte_is_no_partner(text):
+    assert _co(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    # the correct partner on ACE-inhibitor, ARB and spironolactone labels: the
+    # heading holds more than the analyte's name (owner's ruling: option B)
+    "Potassium supplements: Hyperkalemia may result.",
+    # constructed: potassium is not the analyte of "bleeding"
+    "Potassium: Bleeding.",
+])
+def test_355_any_other_heading_naming_the_analyte_keeps_its_partner(text):
+    assert _co(text) == POTASSIUM
+
+
+def test_355_without_the_analytes_the_heading_is_read_as_before():
+    """Constructed: `analytes` is optional, as the vocabularies are."""
+    reading = r.read_wording(
+        "Potassium: Hyperkalemia occurred in 2% of patients.",
+        directions=DIRECTIONS, vocab=VOCAB, class_vocab=CLASS_VOCAB)[-1]
+    assert reading.co_medication_moiety_uuid == POTASSIUM
+
+
+def test_360_a_drug_before_system_alone_is_no_partner():
+    """Owner's ruling (#360 item 2): "Renin-angiotensin-aldosterone system:" is
+    a body system, not the drug aldosterone, with or without a class head
+    after "system". Constructed; the second sentence is the cue path."""
+    assert _co("Renin-angiotensin-aldosterone system: Monitor for hyperkalemia "
+               "(7.2)") is None
+    assert _co("Hyperkalemia may occur in patients receiving drugs acting on the "
+               "renin-angiotensin-aldosterone system or warfarin.") == WARFARIN

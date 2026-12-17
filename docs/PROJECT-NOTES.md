@@ -8673,9 +8673,10 @@ this round: 502,619 readings, 34,071 with a drug and 9,837 with a class co-medic
   digits (a ratio "1:1", a time "8:00") is skipped, and a heading with a bracket left open ("Warfarin (see 7.2:") is
   none (PR #354 review; neither occurred in the measured sentences, so the figures above stand). A term in the
   heading itself ("... drugs known to cause hyperkalemia:") gets no heading co-medication.
-- **A bare analyte heading is read as the partner: #355.** "Potassium: Hyperkalemia occurred ..." reads potassium
-  (the registry holds the analyte as a drug; "Hypertension Potassium:" is one of the 3 sampled misses). Skipping it
-  also loses "Potassium supplements:" partners, so the fix waits on a measurement and an owner ruling.
+- **A bare analyte heading was read as the partner: #355, fixed 2026-12-17** (§ "Lab effects: three owner rulings").
+  "Potassium: Hyperkalemia occurred ..." read potassium (the registry holds the analyte as a drug). A heading that is
+  ONLY the term's analyte is now no heading; "Potassium supplements:" keeps its partner, and "Hypertension Potassium:"
+  (a glued title, one of the 3 sampled misses) is still read wrongly.
 - **No bullet strip.** The sentence starts at a section number even after a bullet, and a bullet is no `\w` word,
   so `_HEADING_LEAD` strips only the number (the bullet part was dead code, removed in the PR #354 final check).
 - **The bound's words are a measured list, not a grammar.** `_NOT_A_HEADING` holds the verb words of the rejected
@@ -8756,7 +8757,8 @@ After: drug 30,822, class 19,343. 4,066 of the changes sit on wordings carried b
   combination-cue rule, `random.seed(355)`, read by the builder; Wilson 95% lower bound ≈ 89.5%). The one miss was
   spironolactone's "other diuretics", which that rule then fixed.
 - **Not reached:** ACE inhibitors, MAOIs and PPIs reach three classes each, so the reader skips them as ambiguous,
-  exactly as it already skipped their spelled-out forms: **#356**. Residual wrong partners measured and left: 13
+  exactly as it already skipped their spelled-out forms: **#356** (ruled 2026-12-17: they read the MeSH class, §
+  "Lab effects: three owner rulings"). Residual wrong partners measured and left: 13
   "oral bisphosphonates including alendronate sodium" (the own class skipped, its example drug read instead; the class
   was just as wrong), 8 flurbiprofen table rows (NSAID → iron, both wrong).
 
@@ -8770,7 +8772,8 @@ After: drug 30,822, class 19,343. 4,066 of the changes sit on wordings carried b
 - **Own classes come from ANY membership, MeSH `has_PA` included: #358.** The SSRI alias reaches only MeSH's SSRI
   class, whose PA members include clomipramine and olanzapine, so "SSRIs" is never a partner on their labels. Every
   skip is now counted: `Reading.own_class_skipped` (the class's display name, when the skip changed what was read)
-  → `LabSummary.own_class_skips`, printed on the run line. Rank it after the next SPL_LAB run to rule #358.
+  → `LabSummary.own_class_skips`, printed on the run line. **Ranked on SPL_LAB run 23** (§ "Lab effects: three owner
+  rulings"): 23 of 5,460 skips come from MeSH, and the SSRI case did not occur.
 - **The alias keys pass R16(b) and R19/P1 too** (PR #357 review): `class_vocabulary_for_run` drops an alias key
   equal to a moiety or official name and counts it with the other shadowed keys. None collides today.
 - **SPL_LAB prints its `ClassKeyCounts`** (`classes: ...`), so its unmatched-alias and exclusion WARNINGs show as on
@@ -8830,7 +8833,8 @@ artefact was (§ "Lab effects: a term that potentiates"); a standing limit, like
   new form needs a corpus count first.
 - **A list with a tail has NO word limit.** The verb and lab words are still searched in the list, and a bracket
   left open still rejects it. Nothing else guards a non-list lead-in with a tail ("Patients in the trial took
-  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360.
+  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360,
+  item 1, still open. Item 2 ("<drug> system" alone) was ruled 2026-12-17: § "Lab effects: three owner rulings".
 - **No name is read from the tail** (PR #359 review): it is not searched for verb words, so "Lisinopril, and other
   drugs that interact with warfarin:" read warfarin before the fix. `_heading_end` returns where the tail starts and
   the partner search stops there, so a name in a bracket inside the tail is not read either. Neither this nor the
@@ -9159,6 +9163,82 @@ that a class ruling already stated the effect.
 Code map: `reviewer-domain/src/lab_effects.rs` (`LabEffectRecord.class_rulings`), `lab_effects_tests.rs`,
 `reviewer-service/src/lab_effects.rs`, `reviewer-app/src/LabEffectReview.svelte`, `src/lib/labEffectOutcome.ts`
 (`classesRulingOnKey`), `src/lib/labEffectTypes.ts`.
+
+## Lab effects: three owner rulings (#356, #355, #360 item 2, 2026-12-17) — no migration, SPL_LAB runs 23 and 24, suite 4437 → 4450
+
+**Three co-medication rules the owner ruled on 2026-12-17, all in `ingest/spl_lab_comed.py`.** Measured with two real
+runs on the same corpus: run 23 before (`drugref_own358`, main at 82cce5b) and run 24 after (`drugref_rulings356`).
+
+- **#356: "ACE inhibitors", "MAOIs" and "PPIs" read the MeSH class** (`PREFERRED_CLASSES`, three `(source,
+  class_name)` rows). Each phrase folds onto a MeSH, a MED-RT EPC and a MED-RT MoA class, so the span was ambiguous and
+  the reader read nothing from it. The owner chose MeSH on the member lists: it holds the non-US drugs (moclobemide,
+  cilazapril, imidapril, zofenopril, spirapril), its extras are unmarketed compounds (omapatrilat, teprotide,
+  timoprazole), and it loses only metabolites (moexiprilat, trandolaprilat). The MoA lists are wrong for this purpose:
+  MAOI [MoA] holds the amphetamines and phentermine, ACE [MoA] aliskiren, PPI [MoA] vonoprazan and pyrithione zinc.
+  `_first_named(preferred_classes=)` reads an ambiguous span as its preferred class when EXACTLY ONE of the classes
+  sharing it is preferred; any other ambiguous span is skipped as before.
+- **A shared phrase is the label's own when ANY of its classes holds the label's drug.** The drug may sit in the EPC
+  class and not in the MeSH one, and "ACE inhibitors" on that label still names its own class. The skip is counted
+  under the preferred class's name.
+- **#355: a heading that is ONLY the term's analyte is no heading** (`_heading_end(analyte=)`). "Potassium:
+  Hyperkalemia occurred in 2% of patients" heads lab findings. The run reads `term_id -> ` the analyte's name from
+  `lab_effect_term` and `lab_analyte` and hands it to the reader. "Potassium supplements:" keeps its partner (the
+  owner's option B), and so does "Potassium:" over a term with another analyte.
+- **#360 item 2: a drug right before "system" is no partner** (`_CLASS_HEAD`): "Renin-angiotensin-aldosterone system:"
+  is a body system, with or without a class head after it.
+
+**Measured (run 23 → run 24, 502,619 readings both): 1,447 co-medications move; no role, direction or term moves.**
+Co-medication drug 30,818 → 30,423, class 19,535 → 20,311. Rows of the `lab_effect` read view 7,823 → 7,828, of
+them with a co-medication 1,404 → 1,411; the `unconfirmed_label_lab_effect` worklist stays at 4,603.
+- **ACE inhibitors: 1,124 readings** (396 gain a partner, 728 change to it). The changes are "earliest named wins":
+  "co-administration of an NSAID with ACE inhibitors or ARBs" read ARBs (652), "ACE inhibitors or indomethacin" read
+  indomethacin (60); both partners are right and the reading holds one. The largest gain is co-trimoxazole's "drugs
+  known to induce hyperkalemia, such as angiotensin converting enzyme inhibitors" (about 220, on combination labels,
+  which state nothing).
+- **PPIs: 308 readings, 307 of them on labels with NO resolved subject.** There the label's own class cannot be known,
+  so "patients receiving PPIs, including omeprazole, and warfarin concomitantly" on a PPI label now reads PPIs. Before,
+  228 of them read the label's own PPI by name (as wrong) and 79 read warfarin (right). No such label states
+  anything. On the PPI labels WITH a subject the phrase is skipped as the own class (350 skips) and warfarin is read.
+- **MAOIs: none.** No sentence in the corpus names them at a co-medication position beside one of the 14 lab terms.
+  The rule is tested, and checked against the real vocabulary ("in patients receiving MAOIs" reads the MeSH class).
+- **#355: 15 readings lose a partner** (9 potassium, 6 creatinine), in three sentence families ("Potassium: Since
+  benazepril decreases aldosterone secretion, elevation of serum potassium can occur."; "Creatinine: In heart failure
+  patients, greater than 50% increases in creatinine were observed ..."). All 15 were wrong partners.
+- **#360 item 2: none.** No "<drug> system" heading or cue span reads a drug in this corpus; the 6 aldosterone readings
+  of § "Lab effects: long headings" all had "inhibitors" after "system".
+- **Precision.** Every sentence family on a wording with a resolved subject was read by the builder (41 families, 723
+  readings; not a sample): **721 right, 2 wrong.** One is a run-on adverse-reaction list on a losartan label
+  ("Hematologic: Thrombocytopenia Hypersensitivity: Angioedema ... in patients treated with losartan; some ...
+  with other drugs including ACE inhibitors"): no full stop, so the cue reaches a class named for another reaction.
+  The other is a pantoprazole wording carried by a label whose subject resolved to minocycline. A random 50 of the 723
+  (`random.seed(356)`) were all right; 38 of them are one NSAID sentence, which is why the families were read instead.
+- **Own-class skips, run 23 (the first run to print them, for #358):** 5,460, of them NSAID [EPC] 5,172, ARB [EPC]
+  173, GLP-1 Receptor Agonist [EPC] 71, Bisphosphonate [EPC] 17, MeSH *Psychotropic Drugs* 14, MeSH *Anticoagulants*
+  9, FDA-CYP *P-gp inhibitor* 2, Thiazide Diuretic [EPC] 2. So MeSH's broad grouping causes 23 skips and the SSRI
+  case #358 was filed on did not occur. Posted on #358 with a recommendation to keep the rule. The 25 sentences were
+  NOT read: they are not in the stored quote windows. Run 24 adds MeSH *Proton Pump Inhibitors* 350 and
+  *Angiotensin-Converting Enzyme Inhibitors* 31 (5,841 in all): right skips of the #304 kind, on PPI and ACE labels.
+
+**Traps.**
+- **`PREFERRED_CLASSES` is three classes by NAME, on purpose.** 253 sets of classes share a match key (514 keys):
+  127 are MED-RT EPC + MoA with no MeSH class at all, and MeSH's grouping is broad for some classes (#358). The owner
+  saw three member lists, so three are listed. The rest is **#385**; add a class there only with its member lists
+  compared.
+- **A renamed preferred class goes back to "ambiguous" silently, but for one line.** `preferred_classes` returns the
+  listed classes it did not find and the run prints a WARNING on the progress line (as the unmatched aliases do).
+  Nothing refuses.
+- **A wording with no resolved subject has no own class.** The preferred class is then read even on the label's own
+  class (the 307 PPI readings above). Such a label states nothing, but the stored reading is wrong.
+- **`analytes` is matched on the analyte's `display_name`, lower-cased.** "Hypertension Potassium:" (a glued title)
+  and "Serum potassium:" are not the name alone; the second is already rejected by its lab word. Only potassium,
+  sodium and creatinine are both a term's analyte and a registry drug today.
+- **`read_wording` and `occurrence_rows` take both as optional keywords**, as they take the vocabularies: a caller that
+  passes neither reads as before.
+
+Code map: `ingest/spl_lab_comed.py` (`PREFERRED_CLASSES`, `preferred_classes`, `_heading_end`, `_first_named`,
+`_CLASS_HEAD`), `ingest/spl_lab_read.py` (`read_wording`), `ingest/spl_lab_run.py` (`occurrence_rows`,
+`ingest_spl_lab`); tests in `test_spl_lab_read_preferred.py` (new), `test_spl_lab_read_heading.py`,
+`test_spl_lab_run.py`.
 
 ## The standing open-issue ledger
 
@@ -9515,10 +9595,14 @@ only through glued text are lost to the word-start rule; **done 2026-12-06**, th
 back, § "Lab effects: glued text") and **#345** ("platelet count falls below N" is not a term
 form; **decided 2026-12-06: not added**, no label would gain a statement, § "Lab effects: "below" is not a direction
 word") · **[#355](https://github.com/cairn-ehr/drugref/issues/355)** (filed by the PR #354 final check: a bare
-analyte heading, "Potassium:", is read as the co-medication; waits on a measurement and an owner ruling, § "Lab
-effects: a co-medication in a heading") · **[#356](https://github.com/cairn-ehr/drugref/issues/356)** (filed by the
+analyte heading, "Potassium:", is read as the co-medication; **done 2026-12-17** on the owner's ruling, § "Lab
+effects: three owner rulings") · **[#356](https://github.com/cairn-ehr/drugref/issues/356)** (filed by the
 class-aliases round: a class stored on three axes, "ACE inhibitors", "MAOIs", "PPIs", is ambiguous and never read as
-a lab co-medication; owner decision, § "Lab effects: class aliases") · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
+a lab co-medication; **done 2026-12-17**: they read the MeSH class, same section), which filed
+**[#385](https://github.com/cairn-ehr/drugref/issues/385)** (253 more sets of classes share a match key and still
+read no co-medication; owner, class by class) · **#360** item 2 ("<drug> system" alone) **done 2026-12-17**, item 1
+(a non-list lead-in with an ", and other drugs" tail) still waits on the owner · **#358** measured on run 23 (23 of
+5,460 own-class skips come from MeSH), recommendation posted, owner to close or ask for the 25 sentences · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
 the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -9618,7 +9702,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4437 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4450 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -10175,6 +10259,11 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
   drugref_lab304`, migrated to `db/094`, one `ingest spl-lab` (SPL_LAB run 21: quotes, and the first full run of
   the reader with PR #306's review fixes). The `--seed 304` sample was drawn from run 20, not from this. **Never
   patch it.**
+- **`drugref_own358` and `drugref_rulings356` are the three-rulings round's measurement databases** (2026-12-17,
+  #356/#355/#360/#358): `drugref_own358` = `createdb -T drugref_alias304`, migrated to `db/100`, one `ingest spl-lab`
+  with main at 82cce5b (SPL_LAB run 23: the first run with the aliases, the own-class skip and the long headings, and
+  the first to print `own_class_skips`); `drugref_rulings356` = `createdb -T drugref_own358`, one `ingest spl-lab` with
+  the three rulings (run 24). Diff the two to see what the rulings moved. **Never patch either.**
 - **`drugref_alias304` is the class-aliases round's measurement database** (2026-12-08, #304): `createdb -T
   drugref_quote294`, migrated to `db/099`, one `ingest spl` (SPL run 22, release tag `alias304`: the class aliases;
   430,491 class rows, the restated floor). Its SPL_LAB rows are still run 21's. **Never patch it.**

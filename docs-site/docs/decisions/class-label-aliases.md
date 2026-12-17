@@ -1,7 +1,7 @@
 # A drug class is matched by its label abbreviation too
 
 **Status:** Active
-**Last reviewed:** 2026-12-08
+**Last reviewed:** 2026-12-17
 **Applies to:** the SPL class pass (`drugref.spl_class_occurrence`, `drugref.spl_class_statement`) and the lab-effect
 reader's co-medication (`drugref.spl_lab_effect_occurrence`), through their shared class vocabulary
 (`drugref.ingest.spl_class_vocab.CLASS_ALIASES`)
@@ -51,9 +51,19 @@ All spellings are drugref's own words, so the table raises no licensing question
   unconfirmed label-class-statement worklist grows from 4,565 to 4,966 questions. The class-row floor was restated
   to 430,491. Drug × drug pairs do not move.
 - **The lab-effect reader** names a class co-medication through an alias when the alias reaches one class
-  (*NSAIDs*, *SSRIs*, *ARBs*, *SNRIs*, *digitalis glycosides*). *ACE inhibitors*, *MAOIs* and *PPIs* each reach
-  three classes, so the reader skips them, as it already skips their spelled-out forms
-  ([#356](https://github.com/cairn-ehr/drugref/issues/356)).
+  (*NSAIDs*, *SSRIs*, *ARBs*, *SNRIs*, *digitalis glycosides*). A phrase that reaches several classes is skipped,
+  with three exceptions.
+- **In the lab-effect reader, *ACE inhibitors*, *MAOIs* and *PPIs* name the MeSH class** (owner ruling 2026-12-17,
+  issue [#356](https://github.com/cairn-ehr/drugref/issues/356)). Each reaches a MeSH, a MED-RT EPC and a MED-RT MoA
+  class, in the abbreviation and spelled out. The MeSH member lists hold the drugs not marketed in the US
+  (moclobemide, cilazapril, zofenopril); their extras are compounds nobody is prescribed. The MoA lists do not mean
+  what a label means: MED-RT's *Monoamine Oxidase Inhibitors [MoA]* holds the amphetamines. The three classes are
+  listed by name; a listed class that is renamed upstream is named in a warning on the SPL_LAB progress line.
+  Measured on the 2026-08-22 corpus, 1,124 lab readings now name ACE inhibitors as the co-medication (396 had none)
+  and 308 name PPIs; no lab sentence names MAOIs beside a lab term. Of the 723 changed readings on labels with a
+  known subject, 721 are right. The other 253 phrases that reach several classes are still skipped
+  ([#385](https://github.com/cairn-ehr/drugref/issues/385)): "prefer MeSH" is not safe as a general rule. The SPL
+  class pass is unchanged: it stores every class a phrase reaches, flagged ambiguous.
 - **A class that holds the label's own drug is not its co-medication**, just as the drug itself is not: on an NSAID
   label, "patients on long-term NSAID treatment" names the drug the label is about. The exception is "other"
   right before the class, after any cue but a patient cue (*administered in combination with other diuretics* on
@@ -62,9 +72,10 @@ All spellings are drugref's own words, so the table raises no licensing question
   9 of 12 gained lab co-medications wrong. With it, measured on the 2026-08-22 corpus, 3,219 readings gain a class
   co-medication, 6,544 change partner and 268 lose one, and 49 of 50 sampled changes were right. Those figures
   predate the final review's widening of "other" from "right after the cue" to "right before the class", which
-  only turns skips into partners and was not re-measured. Every skip is counted by class on the SPL_LAB run line;
-  whether a broad grouping (MeSH) should make a class "own" is
-  [#358](https://github.com/cairn-ehr/drugref/issues/358).
+  only turns skips into partners and was not re-measured. Every skip is counted by class on the SPL_LAB run line:
+  5,460 on the first run that printed them, 23 of them through MeSH's broad grouping. Whether such a grouping
+  should make a class "own" is [#358](https://github.com/cairn-ehr/drugref/issues/358). A phrase that reaches
+  several classes is the label's own when any of them holds the label's drug.
 - In the **SPL class pass**, "non-" before an alias names the complement group and is dropped, as for any class:
   *non-NSAID analgesics* is not an NSAID mention. The lab reader has no "non-" rule.
 - Adding an entry changes both readers at once. Each entry needs its corpus count beside it, the same rule as the

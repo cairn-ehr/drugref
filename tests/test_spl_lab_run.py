@@ -102,6 +102,27 @@ def test_occurrence_rows_hands_each_wording_its_own_classes_and_counts_skips():
     assert skipped == {"NSAIDs": 1}
 
 
+def test_occurrence_rows_hands_the_reader_its_preferred_classes_and_analytes():
+    """Pure. Both are run-wide (#356, #355): "ACE inhibitors" on two axes reads
+    the preferred class, and a heading that is only the term's analyte reads no
+    partner."""
+    mesh, epc, potassium = "c-ace-mesh", "c-ace-epc", "u-potassium"
+    class_vocab = spl_match.build_vocabulary([
+        spl_match.Entry(kind=spl_match.KIND_CLASS, key="ACE inhibitors",
+                        display=uuid, class_uuid=uuid) for uuid in (mesh, epc)])
+    vocab = spl_match.build_vocabulary([spl_match.Entry(
+        kind=spl_match.KIND_MOIETY, key="potassium", display="potassium",
+        moiety_uuid=potassium)])
+    rows, _, _ = spl_lab_run.occurrence_rows(
+        {"a": "Hyperkalemia may occur in patients receiving ACE inhibitors.",
+         "b": "Potassium: Hyperkalemia occurred."},
+        directions={"hyperkalemia": "high"}, vocab=vocab, class_vocab=class_vocab,
+        own={}, preferred_classes=frozenset({mesh}),
+        analytes={"hyperkalemia": "potassium"})
+    assert [(row.co_medication_moiety_uuid, row.co_medication_class_uuid)
+            for row in rows] == [(None, mesh), (None, None)]
+
+
 @pytest.mark.usefixtures("_clean")
 def test_the_whole_path(conn, corpus):
     _registry(conn)
@@ -180,6 +201,47 @@ def test_a_class_holding_the_subject_is_not_the_co_medication(conn, tmp_path):
     # The class keys (aliases unmatched in this tiny registry) reach the progress
     # line, as on the SPL ingest.
     assert any("class match keys" in line and "PPI" in line for line in said)
+
+
+@pytest.mark.usefixtures("_clean")
+def test_the_run_reads_the_preferred_classes_and_the_analytes(conn, tmp_path):
+    """#356 and #355, end to end. "Proton pump inhibitors" is stored on two axes
+    here, and the run reads the MeSH class; the two other preferred classes are
+    not in this registry, and the run says so. Potassium is a registry drug and
+    the analyte of "hyperkalemia" (`lab_analyte`), so a heading that is only its
+    name reads no partner."""
+    openfda = tmp_path / "OPENFDA"
+    openfda.mkdir()
+    _partition(openfda / "drug-label-0001-of-0001.json.zip", warnings=(
+        "Potassium: Hyperkalemia occurred in 2% of patients. Hypokalemia may "
+        "occur in patients receiving proton pump inhibitors."))
+    part = tmp_path / "dm_spl_release_human_rx_part1.zip"
+    _dailymed_part(part, [label["set_id"] for label in LABELS])
+    _registry(conn)
+    run = conn.execute(
+        "INSERT INTO drugref.ingest_run (source, upstream_release, source_checksum, "
+        "writer) VALUES (%s, 'x', 'x', %s) RETURNING ingest_run_id",
+        (spl.SOURCE, spl.WRITER)).fetchone()[0]
+    conn.execute(
+        "INSERT INTO drugref.substance_moiety (moiety_uuid, display_name, "
+        "first_seen_ingest) VALUES (gen_random_uuid(), 'potassium', %s)", (run,))
+    mesh = w.klass(conn, run, "Proton Pump Inhibitors", source="MeSH",
+                   concept_type="PA")
+    w.klass(conn, run, "Proton Pump Inhibitors [MoA]", concept_type="MoA")
+    conn.commit()
+    said = []
+    spl_lab_run.ingest_spl_lab(
+        conn, openfda_dir=openfda, dailymed_parts=[part], release="fixture",
+        progress=said.append)
+    assert conn.execute(
+        "SELECT term_id, co_medication_moiety_uuid, co_medication_class_uuid "
+        "FROM drugref.spl_lab_effect_occurrence WHERE term_id LIKE 'hyp%' "
+        "ORDER BY term_id").fetchall() == [
+        ("hyperkalemia", None, None), ("hypokalemia", None, mesh)]
+    warning = [line for line in said if "WARNING" in line and "preferred" in line]
+    assert len(warning) == 1
+    assert "Monoamine Oxidase Inhibitors" in warning[0]
+    assert "Proton Pump Inhibitors" not in warning[0]
 
 
 @pytest.mark.usefixtures("_clean")

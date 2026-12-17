@@ -13,17 +13,17 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-17): #322 finished** (PROJECT-NOTES § "A drug panel says"), #124 (§ "A PR description that
-closes"), #314. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N".** Last
-SPL_LAB: run 21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write
-of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
-`decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes
-in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an
-older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new
-reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
-states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
-seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
-**only** PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-17): owner rulings built, #356, #355, #360 item 2** (PROJECT-NOTES § "Lab effects: three owner
+rulings"; three classes BY NAME; the other 253 shared phrases: **#385**). Last SPL_LAB: run 24. **In a PR description a
+close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
+prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
+`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module. A screen that branches
+on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`,
+and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
+in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -42,13 +42,13 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. Close #311, #301? Rule #292, #355, **#356** ("ACE
-inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`), #360 (heading reader).
+protection: `pr-body / closing-keywords`), or it blocks no merge. Close #311, #301? Rule #292, **#358** (measured: 23
+of 5,460 own-class skips are MeSH's; recommended on the issue: keep, close), #360 item 1, **#385** (class by class).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
-it set. **Only the lab databases carry `db/079`+** (`drugref_lab294`, `drugref_lab304`, `drugref_quote294`,
-`drugref_alias304`). No `ruff format`. **Never VALIDATE `db/078`'s `NOT VALID` CHECK. No `-p no:cacheprovider` in full runs.**
+it set. **Only the lab databases (§ Current DSN) carry `db/079`+.** No `ruff format`. **Never VALIDATE `db/078`'s
+`NOT VALID` CHECK. No `-p no:cacheprovider` in full runs.**
 
 **⇒ OWNER:** **#263** (under #25): an archive on a PBS-ingesting database holds the encumbered PBS file and its
 release record lists the PBS run; fine node-local, decide before archives are shared. **#244** (brand → composition:
@@ -107,20 +107,19 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #301, #311, #315,
-#321, #355, #356, #358, #360;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope).
-**#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class
-mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**, **#102**; **#67** (salt↔base) is wanted by four
-sources (lab effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before production:
-re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25,
-GSRS).
+#321, #358, #360, #385;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope). **#214,
+#244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class
+mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**, **#102**; **#67** (salt↔base) is wanted by four sources
+(lab effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before production: re-run
+every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **The lab databases** (never patch any): `drugref_alias304` (`createdb -T drugref_quote294`, `db/099`, SPL run 22) ←
-  `drugref_quote294` (`db/094`, SPL_LAB run 21, quotes) ← `drugref_lab304` (`db/093`, run 20, the tuned reader the
-  `--seed 304` sample is drawn from); `drugref_lab294` is step 3's untuned run 20.
+- **The lab databases** (never patch any): `drugref_rulings356` (SPL_LAB run 24) ← `drugref_own358` (`db/100`, run
+  23) ← `drugref_alias304` (`db/099`, SPL run 22) ← `drugref_quote294` (`db/094`, SPL_LAB run 21, quotes) ←
+  `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample); `drugref_lab294` is step 3's untuned run 20.
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test
