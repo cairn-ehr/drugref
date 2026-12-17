@@ -37,8 +37,9 @@ sentence saying it is not closed, and nothing announces it. When in doubt, repor
 
 WHAT IT CANNOT COVER, stated so nobody reads a green commit as full protection: GitHub
 also parses PULL REQUEST descriptions, which no commit hook can see, and a message that
-is already pushed cannot be un-linked by anything here. Issue 118 records that a CI
-check on the PR body is the other half.
+is already pushed cannot be un-linked by anything here. The PR description is checked
+in CI by `drugref.pr_body_lint` (issue 124), which reuses `scan` and `closes_alone`
+below, so the keyword list and the adjacency rule still live in this file only.
 
 RUNS ON ANY PYTHON 3, DELIBERATELY, and the `from __future__` import below is what buys
 it. The shipped hook falls back to a bare `python3` when `uv` is absent from the hook's
@@ -172,12 +173,34 @@ def closing_references(message: str) -> tuple[ClosingReference, ...]:
     Returns a tuple so a caller cannot accumulate into the result by accident, and so
     the empty case -- the ordinary one, which every good commit hits -- is a falsy `()`.
     """
-    found = []
-    for line in _authors_text(message).splitlines():
-        for match in _CLOSING.finditer(line):
-            found.append(ClosingReference(keyword=match.group("keyword"),
-                                          issue=match.group("issue"), line=line))
-    return tuple(found)
+    return scan(_authors_text(message))
+
+
+def scan(text: str) -> tuple[ClosingReference, ...]:
+    """Every closing reference in `text`, line by line, with NOTHING left out. PURE.
+
+    `closing_references` is this plus one commit-only step: it first drops the block git
+    itself appends to a message. A pull request description has no such block, so
+    `pr_body_lint` calls this directly. There, a line reading `# On branch ...` is a
+    markdown heading, and everything after it still reaches GitHub.
+    """
+    return tuple(ClosingReference(keyword=match.group("keyword"),
+                                  issue=match.group("issue"), line=line)
+                 for line in text.splitlines()
+                 for match in _CLOSING.finditer(line))
+
+
+def closes_alone(line: str) -> bool:
+    """Whether `line` holds one or more closes and nothing else. PURE.
+
+    True for `Closes #12`, `fixes: #12.` and `Closes #12, closes #13`. False for a close
+    inside a sentence, a list item or a quote, and for a line with no close at all.
+
+    This is how a pull request description says a close is MEANT (issue 124): the form
+    this repo's PRs already use. The test is "cut every close out of the line; only
+    blanks, commas and full stops may be left", so it needs no second keyword list.
+    """
+    return bool(_CLOSING.search(line)) and not _CLOSING.sub("", line).strip(" \t\r,.")
 
 
 # THE REPORT. One string, built once, because an author reads it at the exact moment
@@ -196,8 +219,12 @@ OPPOSITE: `Filed rather than fixed: #114` closed 114, twice, in this repository.
 """
 
 
-def report(found: Sequence[ClosingReference]) -> str:
+def report(found: Sequence[ClosingReference], template: str = _REPORT) -> str:
     """The author's rejection notice. PURE, so the wording is testable without a file.
+
+    `template` is the wording, with the three fields `_REPORT` uses. The default is the
+    commit hook's; `pr_body_lint` passes its own, because the way out of a refused PR
+    description is different (there is no `--no-verify` for one).
 
     SPLIT OUT OF `main` FOR THE REASON `migration_guard.guard_message` states: a message
     reachable only through I/O is a message nobody asserts, and this one is read at the
@@ -213,7 +240,7 @@ def report(found: Sequence[ClosingReference]) -> str:
     distinct = {}
     for reference in found:
         distinct.setdefault(int(reference.issue), reference)
-    return _REPORT.format(
+    return template.format(
         plural=("an issue" if len(distinct) == 1 else f"{len(distinct)} issues"),
         offences="".join(f"  line: {r.line}\n  closes: #{r.issue} "
                          f"(the keyword `{r.keyword}` sits next to it)\n\n"

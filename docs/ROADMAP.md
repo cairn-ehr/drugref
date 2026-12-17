@@ -721,9 +721,9 @@ guard round's own review".
 - **THE HOOK SHIPS AS `.githooks/commit-msg` + a pure `drugref.commit_lint`**, installed with
   `git config core.hooksPath .githooks`, escape `--no-verify`. The proposed `Closes-intentionally:` trailer is
   **deliberately not shipped**: that spelling would not close anything on GitHub, so it would have been a
-  second vocabulary whose name states the opposite of its effect. **Its unclosed half is now
+  second vocabulary whose name states the opposite of its effect. **Its unclosed half was
   [#124](https://github.com/cairn-ehr/drugref/issues/124): GitHub also parses PR DESCRIPTIONS, which no commit
-  hook can see, and that surface has never been measured.**
+  hook can see. Done and measured 2026-12-17** (the #124 entry below).
 - **#120 — AN ABSENCE ABOUT THE OVERLAY WAS PRINTED AS AN ANSWER ABOUT A DRUG.** A uuid naming nothing rendered
   identically to an ungraded drug, exit 0, and the pair form asserted "no curated grade for this pair in either
   direction" about a pair that might not exist. Now a read of the IDENTITY SPINE (`registry_read`, a module of
@@ -1790,6 +1790,12 @@ PROJECT-NOTES § "A CLI write that loses a race says so in one line".
 Three high advisories in the reviewer app's build tooling (none in what a reviewer runs) are cleared by three version
 bumps in `package-lock.json`: `devalue`, `source-map-js`, `vite`. No package added or removed, licences unchanged.
 PROJECT-NOTES § "The reviewer app's `npm audit` is clean again".
+
+### PR descriptions are checked for accidental closes (#124) ✅ DONE (2026-12-17) — no migration
+GitHub closes an issue from a PR description as it does from a commit message, and the commit hook cannot see one. A
+new workflow fails a PR whose description puts a closing keyword next to an issue number, unless the close stands alone
+on its own line (owner ruling). 33 of the 154 merged PRs would have failed; in six the sentence did not mean a close.
+The owner still has to make the check required in branch protection. PROJECT-NOTES § "A PR description that closes an issue by accident fails CI".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

@@ -189,8 +189,9 @@ worth keeping does not belong in the file whose history is deliberately disposab
   **The rule stands** (near `close`/`fix`/`resolve` in any inflection, write the number WITHOUT a `#`), and it
   is now **enforced** by `.githooks/commit-msg` → `drugref.commit_lint`; install with
   `git config core.hooksPath .githooks` (§ "How to run / test"), escape with `--no-verify`. **The hook cannot
-  see PR DESCRIPTIONS, which GitHub also parses** — [#124](https://github.com/cairn-ehr/drugref/issues/124),
-  so keep writing *"issue 114"* in a PR body.
+  see PR DESCRIPTIONS, which GitHub also parses.** Since 2026-12-17 CI checks them
+  ([#124](https://github.com/cairn-ehr/drugref/issues/124), § "A PR description that closes an issue by accident fails CI"): **in a PR body a close is meant
+  only when it stands alone on its own line**; anywhere else keep writing *"issue 114"*.
 - **A FIGURE QUOTED FROM AN ISSUE'S PROSE INTO A `COMMENT ON` OUTLIVES THE ISSUE** (#117, the db/038 round).
   `db/035` quoted issue 96's failure-scenario prose faithfully — `class_rules_written=9` — and that number was
   never reconciled against issue 94, which **withheld SEVEN** class×class ONC entries. The 9 then landed in the
@@ -2378,7 +2379,8 @@ checkout**, so the round's own commit was the guard's first live exercise.
 - **Scope limit, and it is now its own issue**: GitHub also parses **PR descriptions**, which no commit hook
   can see — [#124](https://github.com/cairn-ehr/drugref/issues/124). It needs no new logic, only a second
   caller of `closing_references` and a workflow, plus an opt-out that is not itself a string GitHub parses as
-  a close. **Its count is UNKNOWN rather than zero: nothing has measured that surface.**
+  a close. **Its count is UNKNOWN rather than zero: nothing has measured that surface.** (**Done and measured
+  2026-12-17**, § "A PR description that closes an issue by accident fails CI".)
 
 ### Issue 120 — an absence about the OVERLAY, printed as an answer about a DRUG
 
@@ -9013,8 +9015,8 @@ force. **Reproduced by a test** on `curated_lab_effect` and `question_state` (2 
   carries its name in the error context too, and was answered 409. `commit_ruling` also requires the code `P0001`;
   anything else stays a 500 (one live test, failing before). `reviewer-service` live tests 60 → 61.
 - **#376 had been closed by accident** when PR #377 merged: its description read "Found, not fixed" followed by a colon
-  and the number, which GitHub takes as a closing keyword. The commit hook cannot see a PR description (#124). **Check
-  the issue list, not only the merge, when a PR names an issue it leaves open.**
+  and the number, which GitHub takes as a closing keyword. The commit hook cannot see a PR description (#124, checked
+  in CI since 2026-12-17). **Check the issue list, not only the merge, when a PR names an issue it leaves open.**
 
 Code map: `db/100_single_live_commit_lock.sql`, `tests/test_single_live_races.py`,
 `reviewer-service/src/decision_targets.rs` (`commit_ruling`), `decision_targets/commit_tests.rs`.
@@ -9092,6 +9094,43 @@ its list**), `db.refusal`, `cli_policy._write`, `cli_signing._handle_keys_revoke
 - **The triage note on the issue was out of date:** it said CI runs no npm step. Since #318 the `reviewer-app-frontend`
   job runs `npm ci`, `npm run check` and `npm test`, so a lockfile change is checked on every PR. CI does not run
   `npm audit`: a new advisory is found only when someone runs it.
+
+## A PR description that closes an issue by accident fails CI (#124, 2026-12-17) — no migration, suite 4413 → 4437
+
+GitHub closes an issue when a merged PR's description puts a closing keyword next to its number, whatever the sentence
+says. The commit hook (issue 118) cannot see a description. `.github/workflows/pr-body.yml` now runs
+`drugref.pr_body_lint` over it and fails the PR.
+
+- **A close is meant only when it stands alone on its own line** (owner ruling, 2026-12-17; the handover had
+  recommended a label). That is the keyword, a space and the reference. A colon, a full stop, and several such closes
+  separated by commas or full stops are accepted. Anything else on the line (a list marker, a quote mark, more words)
+  and the close is reported.
+- **The rule is per line, not per PR.** A description that closes one issue on purpose is still checked for a second,
+  accidental one. A label would have switched the check off for the whole description.
+- **The way out of a failed check is to edit the description**, so the workflow runs on `edited`. That is why it is its
+  own workflow: in `ci.yml` every edit of a description would restart the pytest job.
+- **Measured on the 154 merged PRs' descriptions: 33 would have failed, and 64 own-line closes pass.** The issue said
+  this count was "unknown rather than zero". In six of the 33 the sentence does not say the PR closes the issue: PR 64
+  and PR 119 quote the old "Filed rather than fixed" sentence, PR 300 says it does *not* close its issue, PR 354 asks
+  whether to close one, PR 359 proposes closing one, and PR 377. What GitHub did with each was not looked up. The
+  other 27 mean the close (one, PR 264, is unclear) but share its line with other words, such as two closes followed
+  by "No migration". **That habit now needs a line break.**
+- **The description reaches the check in an environment variable, never inside the `run:` script.** Anyone who can
+  open a PR controls that text. A variable that is not set at all is exit 2, not a pass: an empty description arrives
+  as an empty string.
+- **`commit_lint` still holds the one keyword list.** New there: `scan`, the line scan with nothing left out, and
+  `closes_alone`. `closing_references` is `scan` after dropping the block git appends to a commit message. A
+  description has no such block: "# On branch ..." there is a heading, and the text after it reaches GitHub.
+  `report` takes its wording as a parameter, because a PR has no `--no-verify`.
+- **Writing about the rule re-arms it.** An example with a real number, in a PR description or a commit message,
+  closes that issue. Write "issue 124", or a letter where the number would be.
+- **Not covered:** a commit message that reaches `main` from a clone where the hook was never installed (CI does not
+  read commit messages). **And the check blocks a merge only once the owner makes it a required check** in the
+  repository's branch protection, which is a GitHub setting, not a file here. Its first real run was its own PR.
+
+Code map: `src/drugref/pr_body_lint.py` (`unintended_closes`, `report`, `main`), `src/drugref/commit_lint.py` (`scan`,
+`closes_alone`), `.github/workflows/pr-body.yml`, `tests/test_pr_body_lint.py` (23 tests; the 24th is one more case of
+`test_nothing_opens_a_bare_psycopg_connection`, which runs once per module under `src/`).
 
 ## The standing open-issue ledger
 
@@ -9372,8 +9411,8 @@ sentence, the fifth occurrence of that pattern and the second with that exact te
 occurrence on its first run: #108 via `293758c`, uncounted for a round) · **120** (an unknown `moiety_uuid` now
 banners and exits 2, via `registry_read`) · **122** (all four guards confirm the cause before asserting it, a
 fifth guards the clinician path, and the LEDGER is what separates "not migrated yet" from "DROPPED"). Full
-account: § "The guard round". **The unclosed half is now [#124](https://github.com/cairn-ehr/drugref/issues/124)**: GitHub
-also parses PR DESCRIPTIONS, which no commit hook can see.
+account: § "The guard round". **The unclosed half was [#124](https://github.com/cairn-ehr/drugref/issues/124)**: GitHub
+also parses PR DESCRIPTIONS, which no commit hook can see. **Done 2026-12-17** (§ "A PR description that closes an issue by accident fails CI").
 
 **#89's figures live ON THE ISSUE and nowhere else — do not re-derive them and do not restate them here.**
 This paragraph used to carry the numbers, which made two homes for one set, and they had duly drifted:
@@ -9470,7 +9509,7 @@ from that round: **#376** two overlapping commits on one new key both passed the
 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
 that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") · **#314**
 three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's `npm audit` is
-clean again").
+clean again") · **#124** a CI check on PR descriptions for closing keywords, **done 2026-12-17** (§ "A PR description that closes an issue by accident fails CI").
 
 ## Verify before the first production load
 
@@ -9550,7 +9589,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4413 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4437 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
