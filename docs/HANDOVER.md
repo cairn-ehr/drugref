@@ -14,16 +14,17 @@
 ## ⇒ NEXT
 
 **Last round (2026-12-17): owner rulings built, #356, #355, #360 item 2** (PROJECT-NOTES § "Lab effects: three owner
-rulings"; three classes BY NAME; the other 253 shared phrases: **#385**). Last SPL_LAB: run 24. **In a PR description a
-close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
-`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
-prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
-`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module. A screen that branches
-on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`,
-and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
-`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
-in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
-a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+rulings"; three classes BY NAME; the other 253 shared phrases: **#385**). Last SPL_LAB: run 24. **#292 item 1** (§ "An
+acknowledgement closes only", `db/101`): only a drug that LEFT can acknowledge. **In a PR description a close is meant
+only alone on its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`,
+under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling
+write in the service commits through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are
+at 500 lines: new service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`,
+and a code, never text. A field an older service may not send: an `Option`, and the screen says "unavailable".**
+**Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py`
+(a live row may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
+`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a
+test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -42,7 +43,7 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. Close #311, #301? Rule #292, **#358** (measured: 23
+protection: `pr-body / closing-keywords`), or it blocks no merge. Close #311, #301? Rule #292 item 2, **#358** (measured: 23
 of 5,460 own-class skips are MeSH's; recommended on the issue: keep, close), #360 item 1, **#385** (class by class).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT

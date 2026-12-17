@@ -9240,6 +9240,44 @@ Code map: `ingest/spl_lab_comed.py` (`PREFERRED_CLASSES`, `preferred_classes`, `
 `ingest_spl_lab`); tests in `test_spl_lab_read_preferred.py` (new), `test_spl_lab_read_heading.py`,
 `test_spl_lab_run.py`.
 
+## An acknowledgement closes only the pairs its drug left (#292 item 1, 2026-12-17) — `db/101`, suite 4450 → 4452
+
+`drugref.acknowledge_departure` (db/087) closed every open departed pair of the ruling's key that NAMED the given
+drug, on either side. It never asked whether that drug is one of the departure's leavers. The GUI offers only leavers,
+but the CLI and the HTTP API take any drug. At the moiety grain the ruling's own subject is in every pair, so
+acknowledging it closed the whole departure although it never left, and the `CHANGED SINCE REVIEW` notice was gone for
+every partner that did.
+
+- **Owner ruling (2026-12-17): restrict to leavers, in SQL.** Each drug that left needs its own acknowledgement and
+  rationale. Curators following the CLI hint see no change: the hint already named only leavers.
+- **`db/101` replaces the function with one filter added:** the drug must be in `departure_leavers` of each pair it
+  closes, asked one pair at a time (`ARRAY[s], ARRAY[p]`). `departed_graded_pairs` returns the LIVE ruling's id, which
+  is the id `departure_leavers` reads `class_rule_member` by, so an acknowledgement given a superseded id still works.
+  The lock, its bounded wait, LG001, LG003, LG004 and the derived release are copied unchanged from db/087.
+- **A drug that is in a departed pair but stayed gets LG002** (`NothingDeparted`; the service's 409), the code a drug
+  in no departed pair gets. No new code: the two cases need the same action (name a drug that left). The messages say
+  so.
+- **"Who left" is unchanged** (db/087 section 2). The partner is still named when neither side is gone (cause
+  unknown), so every departed pair still has a drug that can acknowledge it.
+- **Two counts had to follow, and one was a second copy of the rule.** `graded_pairs.pairs_to_acknowledge` (the CLI
+  hint's "closes N") asks `departure_leavers` about each pair. The GUI's "closes N pairs" was counted in Rust
+  (`reviewer_domain::closes_per_leaver`: every pair naming the leaver on either side); it is now counted in the
+  service's `LIST_SQL` through the same function, and the Rust function and its test are deleted. The two counts differ
+  only when a leaver is also named in a pair that another drug left (a drug in both classes of a rule).
+- **Trap: a service on a database below `db/101` keeps the old rule.** The function's signature did not change, so the
+  service's startup check (`store.rs`) cannot tell. Migrate before relying on the refusal.
+- **Not done: item 2 of #292** (the release recorded when one class of a class ruling has no finished run) is not
+  ruled. The issue stays open for it.
+- Verified: `tests/test_graded_pairs_ack.py` +2 (both fail with `db/101` moved away); `reviewer-domain` 51 → 50 (the
+  deleted function's test), `reviewer-service` 33 + 63 live on a scratch database at `db/101` (dropped afterwards); fmt
+  and clippy. **Not tested live:** the GUI count for a leaver named in a pair it did not leave (no seed for it in
+  Rust; the SQL rule it reads is the one the Python tests cover).
+
+Code map: `db/101_acknowledge_only_leavers.sql`, `src/drugref/graded_pairs.py` (`pairs_to_acknowledge`,
+`acknowledge`), `src/drugref/cli_curate.py` (the argument's help), `reviewer-service/src/departures.rs` (`LIST_SQL`,
+the LG002 message), `reviewer-domain/src/departures.rs`; docs-site record "A reviewed grade never vanishes silently",
+decision 3.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9702,7 +9740,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4450 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4452 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

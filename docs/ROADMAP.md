@@ -1511,7 +1511,8 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**Open follow-ups:** #292 (owner rulings: acknowledging a non-leaver; partial class-grain provenance), #285 (policy
+**#292 item 1 fixed 2026-12-17** (`db/101`, owner ruling): an acknowledgement closes only the pairs its drug left.
+**Open follow-ups:** #292 item 2 (owner ruling: partial class-grain provenance), #285 (policy
 writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question
 bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive
 disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
@@ -1814,6 +1815,14 @@ gone; MAOIs and "system" none in this corpus). All 41 sentence families on label
 723 readings right. 307 of the PPI readings sit on labels with no resolved subject, where the label's own class
 cannot be known; they state nothing. Run 23 also ranked the own-class skips for **#358**: 23 of 5,460 come from
 MeSH. PROJECT-NOTES § "Lab effects: three owner rulings".
+
+### An acknowledgement closes only the pairs its drug left (#292 item 1) ✅ DONE (2026-12-17) — `db/101`
+Owner ruling. `acknowledge_departure` closed every open departed pair that named the given drug, so acknowledging a
+moiety ruling's own subject, which never leaves, silenced the whole departure. The drug must now have LEFT each pair
+it closes (`departure_leavers`, asked per pair); a drug that stayed is refused, from the CLI, the HTTP API and the GUI
+alike. The CLI hint's count and the GUI's "closes N pairs" follow the same SQL rule, and the Rust copy of that count
+is deleted. Item 2 of #292 (partial class-grain provenance) still waits on the owner. PROJECT-NOTES § "An
+acknowledgement closes only the pairs its drug left".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
