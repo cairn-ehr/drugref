@@ -13,16 +13,17 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-17): #124, CI checks PR descriptions** (PROJECT-NOTES § "A PR description that closes"); before it
-#314. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N".** Last SPL_LAB: run
-21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
-`tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
+**Last round (2026-12-17): #322 finished** (PROJECT-NOTES § "A drug panel says"), #124 (§ "A PR description that
+closes"), #314. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N".** Last
+SPL_LAB: run 21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write
+of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
 `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes
-in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text.** **Standing
-(§ Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row
-may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
-`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a
-test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an
+older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new
+reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
+states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
+seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
+**only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -41,9 +42,8 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. **#322, ruled 2026-12-17, to build:** an older service
-makes the app say "class rulings unavailable". Close #311, #301? Rule #292, #355, **#356** ("ACE inhibitors" → which
-class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`), #360 (heading reader).
+protection: `pr-body / closing-keywords`), or it blocks no merge. Close #311, #301? Rule #292, #355, **#356** ("ACE
+inhibitors" → which class?), **#358** (MeSH `has_PA` own classes; rank `own_class_skips`), #360 (heading reader).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -107,12 +107,12 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #301, #311, #315,
-#321, #322, #355, #356, #358, #360;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift
-scope). **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203, #204.
-From class mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**, **#102**; **#67** (salt↔base) is wanted
-by four sources (lab effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before
-production: re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds
-(#6, #25, GSRS).
+#321, #355, #356, #358, #360;** **open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope).
+**#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class
+mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**, **#102**; **#67** (salt↔base) is wanted by four
+sources (lab effects too) and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before production:
+re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25,
+GSRS).
 
 ## Current DSN
 

@@ -1795,7 +1795,14 @@ PROJECT-NOTES § "The reviewer app's `npm audit` is clean again".
 GitHub closes an issue from a PR description as it does from a commit message, and the commit hook cannot see one. A
 new workflow fails a PR whose description puts a closing keyword next to an issue number, unless the close stands alone
 on its own line (owner ruling). 33 of the 154 merged PRs would have failed; in six the sentence did not mean a close.
-The owner still has to make the check required in branch protection. PROJECT-NOTES § "A PR description that closes an issue by accident fails CI".
+The owner still has to make the check required in branch protection. PROJECT-NOTES § "A PR description that closes an
+issue by accident fails CI".
+
+### A drug panel says when class rulings are unavailable (#322) ✅ DONE (2026-12-17) — no migration, no Python change
+The last item of #322 (owner ruling). Against a service older than class rulings, the drug panel showed no "From a class
+ruling" section, as if none reached the drug. The list is now optional on the wire, and when it is absent the panel says
+"Class rulings unavailable". **#322 is finished.** PROJECT-NOTES § "A drug panel says when class rulings are
+unavailable".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

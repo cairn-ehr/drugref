@@ -9042,7 +9042,8 @@ reading at all. Haemoglobin is the best-evidenced analyte of about half of them 
 - **Tests:** the pick (most, tie, none), the query without `analyteCode`, the desktop shell leaving it out of the URL
   (sent empty it would be a 404), two new live tests and two extended. Service unit tests 31 → 33, live 61 → 63,
   desktop shell 18 → 19. The screen itself was not walked: it needs a live service inside Tauri.
-- **Left in #322:** only the `classRulings` `serde(default)` owner call.
+- **Left in #322:** only the `classRulings` `serde(default)` owner call (**ruled and done 2026-12-17**, §
+  "A drug panel says when class rulings are unavailable").
 
 Code map: `reviewer-service/src/class_lab_effects.rs` (`default_analyte`, `load_class_in`),
 `class_lab_effects/default_analyte_tests.rs`, `class_lab_effect_members.rs` (`member_rows`),
@@ -9131,6 +9132,33 @@ says. The commit hook (issue 118) cannot see a description. `.github/workflows/p
 Code map: `src/drugref/pr_body_lint.py` (`unintended_closes`, `report`, `main`), `src/drugref/commit_lint.py` (`scan`,
 `closes_alone`), `.github/workflows/pr-body.yml`, `tests/test_pr_body_lint.py` (23 tests; the 24th is one more case of
 `test_nothing_opens_a_bare_psycopg_connection`, which runs once per module under `src/`).
+
+## A drug panel says when class rulings are unavailable (#322, 2026-12-17) — no migration, no Python change
+
+The last item of #322. `LabEffectRecord.classRulings` had `#[serde(default)]`, so a drug record from a service older
+than class rulings (#311, 2026-12-01) decoded with an empty list. The panel then showed no "From a class ruling"
+section, exactly as it does when no class ruling reaches the drug. A reviewer could rule on the drug without knowing
+that a class ruling already stated the effect.
+
+- **Owner ruling (2026-12-17): say "unavailable", do not refuse to open.** The panel still opens and the reviewer can
+  still rule; an amber notice says the service is older than the app and does not report class rulings.
+- **The list is now optional, and absent means unknown.** `class_rulings: Option<Vec<..>>` in `reviewer-domain`: serde
+  reads a missing `Option` field as `None`, so the attribute is gone. The service always sends `Some`, and an empty
+  list means it looked and none reach the drug. The desktop shell passes `None` on as `null`; in TypeScript the type
+  is `ReachingClassRuling[] | null`.
+- **Three readers had to decide what unknown means; the type checker listed them.** The panel shows the notice.
+  `classesRulingOnKey` names no class (after a withdrawal the outcome line then does not say a class still states the
+  effect; the notice above it is what tells the reviewer). The browser preview keeps unknown as unknown.
+- **This is the pattern for a field a newer app reads from an older service:** an `Option`, and a screen that says so.
+  The two fields added since (`analyte_code`, `code`) are `Option`s already. No app and service exchange a version.
+- **Not walked in the GUI.** No older service exists to point the app at, so the notice was not seen on screen: the
+  type check, the build and the decode test are what cover it. The notice reuses `.counter-sign-notice` (amber, 9px).
+- Verified: `reviewer-domain` 51 (one test rewritten), `reviewer-service` 33 + 63 live on a scratch database at
+  `db/100` (dropped afterwards), `src-tauri` 19, **vitest 92 → 93**; fmt and clippy on 1.98.0; `npm run check`, build.
+
+Code map: `reviewer-domain/src/lab_effects.rs` (`LabEffectRecord.class_rulings`), `lab_effects_tests.rs`,
+`reviewer-service/src/lab_effects.rs`, `reviewer-app/src/LabEffectReview.svelte`, `src/lib/labEffectOutcome.ts`
+(`classesRulingOnKey`), `src/lib/labEffectTypes.ts`.
 
 ## The standing open-issue ledger
 
@@ -9504,7 +9532,8 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
 rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default analyte **done
-2026-12-15** (§ "The class screen's default analyte"); open: only the `classRulings` `serde(default)` owner call ·
+2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings` `serde(default)` owner
+call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is finished** ·
 from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
 that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") · **#314**
@@ -9868,7 +9897,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (92 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (93 tests).
 npm run check
 npm test
 npm run build

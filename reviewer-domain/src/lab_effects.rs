@@ -354,9 +354,11 @@ pub struct LabEffectRecord {
     pub evidence_truncated: bool,
     /// Ruling history, oldest first.
     pub rulings: Vec<LabEffectRuling>,
-    /// Class rulings that reach this drug (#311); empty when none or from an older service.
-    #[serde(default)]
-    pub class_rulings: Vec<crate::ReachingClassRuling>,
+    /// Class rulings that reach this drug (#311). `Some(empty)` means none reach it.
+    /// `None` means UNKNOWN: the JSON came from a service older than #311, which sends no
+    /// such field (serde reads a missing `Option` as `None`). The screen then says
+    /// "class rulings unavailable" instead of showing nothing (#322, owner ruling).
+    pub class_rulings: Option<Vec<crate::ReachingClassRuling>>,
 }
 
 #[cfg(test)]

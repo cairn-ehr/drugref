@@ -66,6 +66,12 @@ describe("closedReadings", () => {
 describe("classesRulingOnKey", () => {
   const key = { direction: "high", role: "causes", coMedication: { kind: "none" } } as const;
 
+  // #322: a service older than class rulings sends no list (`null`). No class can be
+  // named then; the panel's own notice tells the reviewer that the list is unavailable.
+  it("names no class when the service did not report class rulings", () => {
+    expect(classesRulingOnKey(record({ classRulings: null }), key)).toEqual([]);
+  });
+
   // A class ruling stated only "with drug X", or for another role, must not be reported as
   // stating the effect for the drug alone.
   it("names only the classes on the same direction, role and co-medication", () => {

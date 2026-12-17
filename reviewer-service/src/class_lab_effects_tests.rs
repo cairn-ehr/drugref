@@ -11,8 +11,8 @@ use crate::live_class_seed::{
 };
 use axum::http::StatusCode;
 use reviewer_domain::{
-    ClassLabEffectRecord, ClassMemberEvidence, LabEffectDirection, LabEffectRole, LabEffectVerdict,
-    MemberState,
+    ClassLabEffectRecord, ClassMemberEvidence, LabEffectDirection, LabEffectRecord, LabEffectRole,
+    LabEffectVerdict, MemberState, ReachingClassRuling,
 };
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use uuid::Uuid;
@@ -35,6 +35,15 @@ pub(crate) async fn digest(pool: &PgPool, class_uuid: Uuid) -> String {
         .await
         .expect("members");
     digest_of(&mut connection, &members).await.expect("digest")
+}
+
+/// The class rulings on a drug record loaded from THIS service. The list is optional on
+/// the wire only because an older service does not send it (#322); this one always does.
+fn class_rulings(record: &LabEffectRecord) -> &[ReachingClassRuling] {
+    record
+        .class_rulings
+        .as_deref()
+        .expect("this service always sends the class rulings")
 }
 
 /// The seeded class's potassium record.
@@ -331,7 +340,7 @@ async fn live_drug_record_lists_reaching_class_rulings() {
     let seed = seed_class(&pool).await;
     let key = format!("LABEFFECT:{}:{}", seed.reading_member, seed.analyte_code);
     let before = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert!(before.class_rulings.is_empty());
+    assert!(class_rulings(&before).is_empty());
 
     let ruling = insert_ruling(
         &pool,
@@ -341,8 +350,8 @@ async fn live_drug_record_lists_reaching_class_rulings() {
     )
     .await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert_eq!(record.class_rulings.len(), 1);
-    let class = &record.class_rulings[0];
+    assert_eq!(class_rulings(&record).len(), 1);
+    let class = &class_rulings(&record)[0];
     assert_eq!(
         (
             class.revision_id,
@@ -364,7 +373,7 @@ async fn live_drug_record_lists_reaching_class_rulings() {
     .await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
     assert!(
-        record.class_rulings[0].carved_out,
+        class_rulings(&record)[0].carved_out,
         "own does_not_hold carves it out"
     );
 }
@@ -386,15 +395,15 @@ async fn live_carve_out_needs_a_live_does_not_hold_on_the_same_key() {
 
     insert_ruling_as(&pool, drug, analyte, "monitoring", "does_not_hold").await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert!(!record.class_rulings[0].carved_out, "another role");
+    assert!(!class_rulings(&record)[0].carved_out, "another role");
 
     let own = insert_ruling(&pool, drug, analyte, "does_not_hold").await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert!(record.class_rulings[0].carved_out, "the same key");
+    assert!(class_rulings(&record)[0].carved_out, "the same key");
 
     let held = supersede_ruling(&pool, drug, analyte, own, "holds").await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert!(!record.class_rulings[0].carved_out, "superseded");
+    assert!(!class_rulings(&record)[0].carved_out, "superseded");
     let class_record = self::record(&pool, &seed).await;
     let own_rulings: Vec<_> = member(&class_record, seed.reading_member)
         .own_rulings
@@ -413,7 +422,7 @@ async fn live_carve_out_needs_a_live_does_not_hold_on_the_same_key() {
     // it among the member's own rulings (and it carves nothing out).
     supersede_ruling(&pool, drug, analyte, held, "withdrawn").await;
     let record = crate::lab_effects::load(&pool, &key).await.expect("record");
-    assert!(!record.class_rulings[0].carved_out, "withdrawn");
+    assert!(!class_rulings(&record)[0].carved_out, "withdrawn");
     let class_record = self::record(&pool, &seed).await;
     let own_rulings: Vec<_> = member(&class_record, seed.reading_member)
         .own_rulings

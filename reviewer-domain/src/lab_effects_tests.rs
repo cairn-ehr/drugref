@@ -142,17 +142,26 @@ fn a_withdrawal_refuses_each_detail_field() {
     assert!(check_withdrawal(Some(7), None, None, &None).is_ok());
 }
 
-/// JSON from before `classRulings` existed still parses.
+/// JSON from a service older than `classRulings` (#311) still parses, and says the list
+/// is UNKNOWN (`None`), not empty. An empty list would tell the reviewer that no class
+/// ruling reaches the drug, which that service never checked (#322, owner ruling).
 #[test]
-fn lab_effect_record_without_class_rulings_still_parses() {
-    let record: LabEffectRecord = serde_json::from_value(json!({
+fn lab_effect_record_without_class_rulings_parses_as_unknown() {
+    let mut json = json!({
         "targetKey": "k", "moietyUuid": MOIETY, "subjectName": "D",
         "analyteCode": "inr", "analyteName": "INR", "questionUuid": MOIETY,
         "nextReviewedAgainst": null, "openReadings": [], "evidence": [],
         "evidenceTruncated": false, "rulings": []
-    }))
-    .expect("old shape");
-    assert!(record.class_rulings.is_empty());
+    });
+    let old: LabEffectRecord = serde_json::from_value(json.clone()).expect("old shape");
+    assert!(old.class_rulings.is_none());
+    // The desktop shell hands the record on to the screen: unknown must stay unknown.
+    assert!(serde_json::to_value(&old).expect("json")["classRulings"].is_null());
+
+    // A current service always sends the list, and an empty one means "none reach it".
+    json["classRulings"] = json!([]);
+    let current: LabEffectRecord = serde_json::from_value(json).expect("current shape");
+    assert!(current.class_rulings.is_some_and(|list| list.is_empty()));
 }
 
 /// Wire spellings are frozen.
