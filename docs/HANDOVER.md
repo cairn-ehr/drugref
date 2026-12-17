@@ -15,17 +15,17 @@
 
 **Last round (2026-12-18): #292 and #360 finished** (PROJECT-NOTES § "Two owner rulings"; `db/102`: a derived release
 covers every class of the ruling, or LG004 names the class), **#385 measured, four classes ruled** (§ "Lab effects:
-four more shared class phrases"), #358, #311, #301 closed. Last SPL_LAB: run 24; **the next one should move 194
-co-medications** (statements not re-measured). **In a PR description a close is meant only alone on its own line;
-elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
-CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service
-commits through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new
-service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code,
-never text. A field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§
-Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row
-may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
-`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper,
-a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+four more shared class phrases"), #358, #311, #301 closed. Last SPL_LAB: run 24; **the next should move 194
+co-medications**. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
+single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
+`tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
+`decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes
+in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an
+older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new
+reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
+states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
+seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
+**only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -109,11 +109,11 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321, #385;**
-**open from #258: #260, #263, #265** (diff fallback, PBS in the archive, drift scope). **#214, #244, #245, #246.**
-**Open from allergy groups: #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.**
-**#239**, **#164**, **#169**, **#155**, **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and
-blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before production: re-run every parser on current
-releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+**open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from
+class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**, **#102**; **#67**
+(salt↔base) is wanted by four sources and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before
+production: re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds
+(#6, #25, GSRS).
 
 ## Current DSN
 
