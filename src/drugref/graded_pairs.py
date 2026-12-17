@@ -134,22 +134,30 @@ def _ruling_key(conn: psycopg.Connection, grain: str, ruling_id: int):
 def pairs_to_acknowledge(conn: psycopg.Connection, grain: str, ruling_id: int,
                          drug: uuid.UUID) -> frozenset[tuple[uuid.UUID, uuid.UUID]]:
     """A read-only preview of the UNFILTERED set `acknowledge` would close: every
-    open, currently-departed pair of the key of `ruling_id` (any version) in which
-    `drug` is the subject or partner moiety. Empty when nothing departed. Raises
-    `UnknownRuling`.
+    open, currently-departed pair of the key of `ruling_id` (any version) that
+    `drug` LEFT (#292, db/101: being named in the pair is not enough). Empty when
+    it left nothing. Raises `UnknownRuling`.
 
-    It mirrors db/087's `acknowledge_departure` selection over the same
-    `departed_graded_pairs` read (once per direction, filtered to the key); the
+    It mirrors `acknowledge_departure`'s selection over the same
+    `departed_graded_pairs` read (once per direction, filtered to the key) and
+    asks the same `drugref.departure_leavers` about each pair; the
     acknowledgement itself does not call it. A banner shows only the pairs its
     question asked about, so this can be larger than what the curator saw.
     """
     rule_grain, key = _ruling_key(conn, grain, ruling_id)
-    return frozenset(
-        pair
-        for d in departed(conn, subject=drug) + departed(conn, partner=drug)
-        if (d.rule_grain, d.subject_key, d.object_class, d.relationship)
-        == (rule_grain, *key)
-        for pair in d.pairs)
+    out: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    for d in departed(conn, subject=drug) + departed(conn, partner=drug):
+        if (d.rule_grain, d.subject_key, d.object_class, d.relationship) != (
+                rule_grain, *key) or not d.pairs:
+            continue
+        subjects, partners = zip(*d.pairs)
+        # one pair per row, so "who left" is asked of each pair on its own
+        out.update(conn.execute(
+            "SELECT t.s, t.p FROM unnest(%s::uuid[], %s::uuid[]) AS t(s, p) "
+            "WHERE %s IN (SELECT drugref.departure_leavers("
+            "                 %s, %s, ARRAY[t.s], ARRAY[t.p]))",
+            (list(subjects), list(partners), drug, d.rule_grain, d.ruling_id)))
+    return frozenset(out)
 
 
 def leavers(conn: psycopg.Connection, d: Departure) -> frozenset[uuid.UUID]:
@@ -184,11 +192,11 @@ def acknowledge(conn: psycopg.Connection, grain: str, ruling_id: int,
                 drug: uuid.UUID, *, rationale: str, reviewed_by: str,
                 reviewed_against: str) -> frozenset[tuple[uuid.UUID, uuid.UUID]]:
     """Ack every open, currently-departed episode of the key of `ruling_id` (any
-    version) in which `drug` is the subject or partner moiety; return the distinct
-    pairs closed (the set `pairs_to_acknowledge` previews), closing EVERY open
-    episode of them, duplicates included. The rule is db/087's
-    `drugref.acknowledge_departure` (the reviewer GUI calls it too); it takes
-    db/086's ledger lock before reading (#287).
+    version) that `drug` LEFT (#292: a drug merely named in the pair closes
+    nothing); return the distinct pairs closed (the set `pairs_to_acknowledge`
+    previews), closing EVERY open episode of them, duplicates included. The rule
+    is `drugref.acknowledge_departure` (db/087, narrowed by db/101; the reviewer
+    GUI calls it too); it takes db/086's ledger lock before reading (#287).
 
     Raises `UnknownRuling` / `NothingDeparted` (also when another curator's ack
     committed first: the lock makes this call wait for it, then see nothing

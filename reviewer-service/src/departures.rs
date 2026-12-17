@@ -2,18 +2,18 @@
 //! reaching drugs it once graded, and acknowledge one drug's departure.
 //!
 //! WHY THIS MODULE HOLDS NO RULES. What departed, which drug left, and what an
-//! acknowledgement closes are db/087's SQL functions, shared with the Python CLI
-//! (`drugref audit departures`, `drugref curate acknowledge-departure`), so the GUI
-//! and the CLI cannot disagree. The acknowledgement takes db/086's ledger lock with
-//! a bounded wait (#289) inside SQL; this module runs it in its own transaction,
-//! which rolls back on every error path because an uncommitted sqlx `Transaction`
-//! rolls back when dropped.
+//! acknowledgement closes (only the pairs its drug left, db/101) are SQL functions
+//! (db/087), shared with the Python CLI (`drugref audit departures`,
+//! `drugref curate acknowledge-departure`), so the GUI and the CLI cannot disagree.
+//! The acknowledgement takes db/086's ledger lock with a bounded wait (#289) inside
+//! SQL; this module runs it in its own transaction, which rolls back on every error
+//! path because an uncommitted sqlx `Transaction` rolls back when dropped.
 
 use axum::{extract::State, http::HeaderMap, http::StatusCode, Json};
 use chrono::{DateTime, Utc};
 use reviewer_domain::{
-    closes_per_leaver, AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver,
-    GradedPairDeparture, RuleGrain,
+    AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver, GradedPairDeparture,
+    RuleGrain,
 };
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
@@ -21,15 +21,18 @@ use uuid::Uuid;
 use crate::{authenticate_headers, decisions::parse_severity, AppError, AppState};
 
 /// Every departure with names for display, most recent ruling first (the CLI's
-/// order). Leavers come as two arrays aggregated in one pass with one ORDER BY, so
-/// uuid and name stay aligned.
+/// order). Leavers come as three arrays aggregated in one pass with one ORDER BY,
+/// so uuid, name and count stay aligned. `closes` is the number of distinct pairs
+/// the drug LEFT, asked of each pair on its own: exactly what db/101's
+/// acknowledgement closes (#292). A drug can be named in a pair it did not leave.
 const LIST_SQL: &str = "\
 SELECT d.rule_grain, d.ruling_id, d.subject_key,
        coalesce(sm.display_name, sc.class_name) AS subject_name,
        d.object_class_uuid, oc.class_name AS object_class_name, d.relationship,
        d.severity, d.reviewed_by, d.reviewed_against, d.backfilled, d.first_seen_at,
        d.subject_moieties, d.partner_moieties,
-       coalesce(lv.uuids, '{}') AS leaver_uuids, coalesce(lv.names, '{}') AS leaver_names
+       coalesce(lv.uuids, '{}') AS leaver_uuids, coalesce(lv.names, '{}') AS leaver_names,
+       coalesce(lv.closes, '{}') AS leaver_closes
 FROM   drugref.departed_graded_pairs() d
 LEFT   JOIN drugref.substance_moiety sm
        ON d.rule_grain = 'moiety_rule' AND sm.moiety_uuid = d.subject_key
@@ -38,9 +41,13 @@ LEFT   JOIN drugref.substance_class sc
 JOIN   drugref.substance_class oc ON oc.class_uuid = d.object_class_uuid
 CROSS  JOIN LATERAL (
        SELECT array_agg(l.moiety ORDER BY m.display_name, l.moiety) AS uuids,
-              array_agg(m.display_name ORDER BY m.display_name, l.moiety) AS names
-       FROM   drugref.departure_leavers(d.rule_grain, d.ruling_id, d.subject_moieties,
-                                        d.partner_moieties) AS l(moiety)
+              array_agg(m.display_name ORDER BY m.display_name, l.moiety) AS names,
+              array_agg(l.closes ORDER BY m.display_name, l.moiety) AS closes
+       FROM  (SELECT who.moiety, count(DISTINCT (t.s, t.p)) AS closes
+              FROM   unnest(d.subject_moieties, d.partner_moieties) AS t(s, p)
+              CROSS  JOIN LATERAL drugref.departure_leavers(
+                         d.rule_grain, d.ruling_id, ARRAY[t.s], ARRAY[t.p]) AS who(moiety)
+              GROUP  BY who.moiety) l
        JOIN   drugref.substance_moiety m ON m.moiety_uuid = l.moiety) lv
 ORDER  BY d.reviewed_at DESC, d.rule_grain, d.ruling_id DESC";
 
@@ -63,12 +70,13 @@ struct DepartureRow {
     partner_moieties: Vec<Uuid>,
     leaver_uuids: Vec<Uuid>,
     leaver_names: Vec<String>,
+    leaver_closes: Vec<i64>,
 }
 
 impl TryFrom<DepartureRow> for GradedPairDeparture {
     type Error = AppError;
 
-    /// Parse database vocabularies and count what each leaver's acknowledgement closes.
+    /// Parse database vocabularies and pair each leaver with what acknowledging it closes.
     fn try_from(row: DepartureRow) -> Result<Self, Self::Error> {
         // The arrays hold one entry per open episode, and a pair can have two; count
         // distinct pairs, as the acknowledgement's result and the CLI do.
@@ -79,13 +87,15 @@ impl TryFrom<DepartureRow> for GradedPairDeparture {
             .collect();
         pairs.sort_unstable();
         pairs.dedup();
-        let leavers = closes_per_leaver(&pairs, &row.leaver_uuids)
+        let leavers = row
+            .leaver_uuids
             .into_iter()
             .zip(row.leaver_names)
-            .map(|((moiety_uuid, closes), display_name)| DepartureLeaver {
+            .zip(row.leaver_closes)
+            .map(|((moiety_uuid, display_name), closes)| DepartureLeaver {
                 moiety_uuid,
                 display_name,
-                closes,
+                closes: u32::try_from(closes).unwrap_or(u32::MAX),
             })
             .collect();
         Ok(Self {
@@ -120,7 +130,8 @@ pub async fn list(pool: &PgPool) -> Result<Vec<GradedPairDeparture>, AppError> {
         .collect()
 }
 
-/// Acknowledge every open departed pair of the ruling's key that names the drug,
+/// Acknowledge every open departed pair of the ruling's key that the drug LEFT
+/// (db/101, #292: a drug that is in the pair but stayed is refused with LG002),
 /// recorded as `reviewed_by` against the derived release (db/087), and commit.
 pub async fn acknowledge(
     pool: &PgPool,
@@ -170,8 +181,9 @@ fn refusal(sqlstate: Option<&str>) -> Option<AppError> {
     match sqlstate? {
         "LG001" => Some(AppError::not_found("no ruling has that id")),
         "LG002" => Some(AppError::conflict(
-            "nothing of this drug's departure is still open; another reviewer may have \
-             acknowledged it. Reload the list",
+            "this drug left no departure that is still open: another reviewer may have \
+             acknowledged it, or the drug is in the pair but did not leave. Reload the \
+             list",
         )),
         "LG003" => Some(AppError::unavailable(
             "the departure ledger is busy (another session holds its lock); try again \
@@ -222,6 +234,7 @@ mod tests {
     /// Two open episodes of one pair (`test_two_open_episodes_for_one_pair_are_both_
     /// acknowledged`) come back from SQL as two array entries; the GUI must count the
     /// pair once, as the acknowledgement's DISTINCT result and the CLI's frozenset do.
+    /// A leaver's `closes` is counted DISTINCT in `LIST_SQL` and only passed on here.
     #[test]
     fn duplicate_open_episodes_count_as_one_pair() {
         let (x, p, q) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
@@ -242,6 +255,7 @@ mod tests {
             partner_moieties: vec![p, p, q],
             leaver_uuids: vec![p],
             leaver_names: vec!["P".into()],
+            leaver_closes: vec![1],
         };
         let departure = GradedPairDeparture::try_from(row).expect("parses");
         assert_eq!(departure.pair_count, 2);

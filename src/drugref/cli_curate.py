@@ -487,7 +487,9 @@ def register(commands) -> None:
         help="accept that a reviewed grade no longer reaches a drug")
     ack.add_argument("--grain", required=True, choices=("class", "moiety"))
     ack.add_argument("ruling_id", type=int, help="any version's id of the ruling")
-    ack.add_argument("drug", type=uuid.UUID, help="moiety UUID of the departed drug")
+    ack.add_argument("drug", type=uuid.UUID,
+                     help="moiety UUID of a drug that LEFT (the warning's hint "
+                          "names them); a drug that stayed is refused")
     ack.add_argument("--rationale", required=True)
     ack.add_argument("--reviewed-by", required=True)
     ack.add_argument("--reviewed-against", required=True)

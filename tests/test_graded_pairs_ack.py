@@ -109,6 +109,32 @@ def test_a_moiety_ruling_id_under_the_class_grain_acknowledges_nothing(
     assert graded_pairs.departed(conn, s) != []
 
 
+def test_292_a_partner_that_did_not_leave_cannot_acknowledge(conn, ingest_run_id):
+    """Class grain: X left A. P is in the departed pair (X, P) but is still in B,
+    so naming P closes nothing, in the preview and in the write (db/101)."""
+    ruling, x, _z, p, _a, _b = _a_rule_x_left(conn, ingest_run_id, 7)
+    assert graded_pairs.pairs_to_acknowledge(conn, "class", ruling, p) == frozenset()
+    with pytest.raises(graded_pairs.NothingDeparted):
+        graded_pairs.acknowledge(conn, "class", ruling, p, **_WHY)
+    assert _ack_count(conn) == 0
+    assert graded_pairs.departed(conn, x) != []
+    assert graded_pairs.pairs_to_acknowledge(conn, "class", ruling, x) == {(x, p)}
+
+
+def test_292_a_moiety_rulings_own_subject_cannot_acknowledge(conn, ingest_run_id):
+    """Moiety grain: the ruling's subject S is in every pair and never leaves, so
+    acknowledging S used to close the whole departure in one step (the issue's
+    example). Only the partner that left can."""
+    ruling, s, p, _b = _moiety_rule(conn, ingest_run_id, 5)
+    conn.execute("DELETE FROM drugref.class_membership WHERE moiety_uuid = %s", (p,))
+    assert graded_pairs.pairs_to_acknowledge(conn, "moiety", ruling, s) == frozenset()
+    with pytest.raises(graded_pairs.NothingDeparted):
+        graded_pairs.acknowledge(conn, "moiety", ruling, s, **_WHY)
+    assert _ack_count(conn) == 0
+    assert graded_pairs.departed(conn, s) != []
+    assert graded_pairs.pairs_to_acknowledge(conn, "moiety", ruling, p) == {(s, p)}
+
+
 def test_nothing_departed_refuses_and_writes_nothing(conn, ingest_run_id):
     ruling, _x, z, _p, _a, _b = _a_rule_x_left(conn, ingest_run_id, 5)
     with pytest.raises(graded_pairs.NothingDeparted):
