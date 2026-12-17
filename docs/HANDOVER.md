@@ -13,12 +13,12 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-16): #379, a CLI write that loses a race**, no migration (PROJECT-NOTES § "A CLI write that loses
-a race"). Last SPL_LAB: run 21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED;
-a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service
-commits through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new
-service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never
-text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+**Last round (2026-12-16): #314, `npm audit` advisories**, lockfile only (PROJECT-NOTES § "The reviewer app's
+`npm audit`"). Last SPL_LAB: run 21. **A new single-live table uses `forbid_multiple_live_assertions`, under READ
+COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in
+the service commits through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500
+lines: new service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a
+code, never text.** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
 `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
 in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
 a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
@@ -107,7 +107,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #292, #301, #311,
-#314, #315, #321, #322, #355, #356, #358, #360;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
+#315, #321, #322, #355, #356, #358, #360;** **open from #258: #260, #263, #265** (diff fallback, PBS in the
 archive, drift scope). **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open
 from class profiles: #203, #204. From class mentions: #220–#222.** Also **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) is wanted by four sources (lab effects too) and blocks a grain; **#158** untouched. Also
