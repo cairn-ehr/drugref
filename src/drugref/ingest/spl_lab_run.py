@@ -42,8 +42,9 @@ import psycopg
 from drugref import (provenance, questions, registry_read, spl_class_evidence,
                      spl_evidence)
 from drugref import spl_lab_evidence as ev
-from drugref.ingest import (spl_checks, spl_lab, spl_lab_quote, spl_lab_read,
-                            spl_official_names, spl_release, spl_run, spl_subject)
+from drugref.ingest import (spl_checks, spl_lab, spl_lab_comed, spl_lab_quote,
+                            spl_lab_read, spl_official_names, spl_release, spl_run,
+                            spl_subject)
 from drugref.ingest.checksum import archived_checksum
 
 log = logging.getLogger(__name__)
@@ -174,6 +175,8 @@ def occurrence_rows(
     wordings: Mapping[str, str], *, directions: Mapping[str, str], vocab, class_vocab,
     own: Mapping[str, frozenset[str]],
     own_classes: Mapping[str, frozenset[str]] | None = None,
+    preferred_classes: frozenset[str] = frozenset(),
+    analytes: Mapping[str, str] | None = None,
     progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[ev.OccurrenceRow], dict[str, int], dict[str, int]]:
     """Read every wording once, in key order (so two runs write identically).
@@ -184,6 +187,8 @@ def occurrence_rows(
     reports them. `own` and `own_classes` are `text_key -> ` the label's own
     drugs and the classes holding them (`own_classes_by_wording`): never a
     co-medication, but for "other <own class>" (`spl_lab_comed._first_named`).
+    `preferred_classes` and `analytes` are the same for every wording and go to
+    `read_wording` as they are (#356, #355).
     """
     own_classes = own_classes or {}
     rows: list[ev.OccurrenceRow] = []
@@ -194,7 +199,8 @@ def occurrence_rows(
         for r in spl_lab_read.read_wording(
                 wordings[key], directions=directions, vocab=vocab,
                 class_vocab=class_vocab, own_moieties=own.get(key, frozenset()),
-                own_classes=own_classes.get(key, frozenset())):
+                own_classes=own_classes.get(key, frozenset()),
+                preferred_classes=preferred_classes, analytes=analytes):
             if r.not_read_reason is not None:
                 declined[r.not_read_reason] += 1
             if r.own_class_skipped is not None:
@@ -262,6 +268,14 @@ def ingest_spl_lab(
         conn, registry.by_name, None if official is None else {n for n, _ in official})
     directions = dict(conn.execute(
         "SELECT term_id, direction FROM drugref.lab_effect_term").fetchall())
+    # #355: each term's analyte by name, so "Potassium:" over a hyperkalemia
+    # sentence is read as the lab heading it is, not as the drug potassium.
+    analytes = dict(conn.execute(
+        "SELECT t.term_id, lower(a.display_name) FROM drugref.lab_effect_term t "
+        "JOIN drugref.lab_analyte a USING (analyte_code)").fetchall())
+    # #356: the class read where a phrase folds onto several ("ACE inhibitors").
+    preferred, not_found = spl_lab_comed.preferred_classes(conn.execute(
+        "SELECT class_uuid, source, class_name FROM drugref.substance_class"))
     membership: dict[str, set[str]] = collections.defaultdict(set)
     for moiety, klass in conn.execute(
             "SELECT DISTINCT moiety_uuid, class_uuid FROM drugref.class_membership"):
@@ -269,6 +283,9 @@ def ingest_spl_lab(
     say(f"  registry: {len(registry.by_name):,} names, {len(known_uniis):,} UNIIs; "
         f"{adoption}")
     say(f"  classes: {class_keys}")   # its WARNINGs (unmatched aliases, #304)
+    if not_found:   # keyed by name: a rename upstream must not pass silently
+        say(f"  WARNING: {len(not_found)} preferred class(es) not in "
+            f"substance_class, their phrases stay ambiguous: {not_found}")
     conn.rollback()
 
     # ---- 3. DailyMed ---------------------------------------------------------
@@ -296,6 +313,7 @@ def ingest_spl_lab(
         corpus.wordings, directions=directions, vocab=vocab,
         class_vocab=class_vocab, own=own,
         own_classes=own_classes_by_wording(own, membership),
+        preferred_classes=preferred, analytes=analytes,
         progress=((lambda done, total: say(f"  {done:,}/{total:,}"))
                   if progress else None))
     quotes = spl_lab_quote.quote_rows(

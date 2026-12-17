@@ -1804,6 +1804,17 @@ ruling" section, as if none reached the drug. The list is now optional on the wi
 "Class rulings unavailable". **#322 is finished.** PROJECT-NOTES § "A drug panel says when class rulings are
 unavailable".
 
+### Lab effects: three owner rulings (#356, #355, #360 item 2) ✅ DONE (2026-12-17) — no migration, SPL_LAB runs 23 and 24
+The owner ruled on three co-medication rules of the lab-effect reader. "ACE inhibitors", "MAOIs" and "PPIs", each
+stored on three axes and so never read, now read the MeSH class (three classes by name; the other 253 shared phrases
+are **#385**). A heading that is only the term's analyte ("Potassium: Hyperkalemia occurred ...") names no partner. A
+drug right before "system" ("Renin-angiotensin-aldosterone system:") is no partner. Measured with two real runs on
+the same corpus: 1,447 of 502,619 co-medications move (ACE inhibitors 1,124, PPIs 308, 15 wrong analyte partners
+gone; MAOIs and "system" none in this corpus). All 41 sentence families on labels with a subject were read: 721 of
+723 readings right. 307 of the PPI readings sit on labels with no resolved subject, where the label's own class
+cannot be known; they state nothing. Run 23 also ranked the own-class skips for **#358**: 23 of 5,460 come from
+MeSH. PROJECT-NOTES § "Lab effects: three owner rulings".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

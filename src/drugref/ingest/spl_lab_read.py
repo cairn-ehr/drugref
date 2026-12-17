@@ -398,6 +398,8 @@ def read_wording(
     class_vocab: spl_match.Vocabulary | None = None,
     own_moieties: frozenset[str] = frozenset(),
     own_classes: frozenset[str] = frozenset(),
+    preferred_classes: frozenset[str] = frozenset(),
+    analytes: Mapping[str, str] | None = None,
 ) -> list[Reading]:
     """Every term reading in one NORMALISED wording, in document order.
 
@@ -406,7 +408,9 @@ def read_wording(
     `class_vocab` find co-medications; without them none is read. `own_moieties`
     are the subject drugs of the labels carrying this wording: never their own
     co-medication. Nor are `own_classes`, the classes holding them (#304), except
-    after "other" (`spl_lab_comed._first_named`).
+    after "other" (`spl_lab_comed._first_named`). `preferred_classes` settle a
+    phrase several classes share (#356), and `analytes` is `term_id -> ` the name
+    of its analyte, so a heading that is only that name is no partner (#355).
     The matcher runs at most once per wording, and only when a term was found and
     a co-medication can be read (a cue or a colon, and no table), because most
     wordings name none.
@@ -433,7 +437,9 @@ def read_wording(
         role, why = read_role(text, scope, (start, end))
         declined = role == "not_read"
         moiety, klass, skipped = spl_lab_comed.co_medication(
-            text, scope, start, drugs, classes, own_moieties, term_spans, own_classes)
+            text, scope, start, drugs, classes, own_moieties, term_spans, own_classes,
+            preferred_classes=preferred_classes,
+            analyte=(analytes or {}).get(term))
         readings.append(Reading(
             char_start=start, char_end=end, term_id=term,
             direction_read=directions[term], role_read=role,
