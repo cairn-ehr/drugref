@@ -44,8 +44,8 @@ combinations to no drug, the adverse-reactions rules, the precedence; **quotes �
 not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
 
 **⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. **#385** stays open for the rest, class by class: 9 more
-phrases matter in the corpus and most would read wrong. Small rulings next: **#315** (form wording), **#321** (class "no").
+protection: `pr-body / closing-keywords`), or it blocks no merge. **#385** stays open (9 more phrases; most would read
+wrong). Small rulings next: **#315**, **#321**.
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -111,9 +111,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321, #385;**
 **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from
 class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**, **#102**; **#67**
-(salt↔base) is wanted by four sources and blocks a grain; **#158** untouched. Also #148, #152, #128/#129, #94. Before
-production: re-run every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds
-(#6, #25, GSRS).
+(salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every parser on current
+releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
