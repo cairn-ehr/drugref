@@ -1511,8 +1511,9 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**#292 item 1 fixed 2026-12-17** (`db/101`, owner ruling): an acknowledgement closes only the pairs its drug left.
-**Open follow-ups:** #292 item 2 (owner ruling: partial class-grain provenance), #285 (policy
+**#292 fixed 2026-12-18** (owner rulings): an acknowledgement closes only the pairs its drug left (`db/101`), and a
+release derived for the GUI covers every class of the ruling or is refused (`db/102`).
+**Open follow-ups:** #285 (policy
 writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question
 bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive
 disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
@@ -1821,7 +1822,7 @@ Owner ruling. `acknowledge_departure` closed every open departed pair that named
 moiety ruling's own subject, which never leaves, silenced the whole departure. The drug must now have LEFT each pair
 it closes (`departure_leavers`, asked per pair); a drug that stayed is refused, from the CLI, the HTTP API and the GUI
 alike. The CLI hint's count and the GUI's "closes N pairs" follow the same SQL rule, and the Rust copy of that count
-is deleted. Item 2 of #292 (partial class-grain provenance) still waits on the owner. PROJECT-NOTES § "An
+is deleted. Item 2 of #292 followed (`db/102`, below). PROJECT-NOTES § "An
 acknowledgement closes only the pairs its drug left".
 
 ### Slice 6 — HTTP public API

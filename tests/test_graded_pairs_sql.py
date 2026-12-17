@@ -107,10 +107,47 @@ def test_no_release_to_derive_raises_lg004_and_writes_nothing(conn, ingest_run_i
     conn.execute("UPDATE drugref.ingest_run SET finished_at = NULL WHERE source = "
                  "(SELECT source FROM drugref.substance_class WHERE class_uuid = %s)",
                  (b,))
-    assert _releases(conn, "moiety_rule", ruling) is None
     assert _sqlstate(conn, _ACK, ("moiety_rule", ruling, p, None)) == "LG004"
     assert conn.execute(
         f"SELECT count(*) FROM {graded_pairs.ACK_TABLE}").fetchone() == (0,)
+
+
+def _leave_without_a_release(conn, class_uuid):
+    """Take every member out of the class and the finish off every run of its source
+    (rolled back with the test), so no run can be named for it. Returns its name."""
+    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s",
+                 (class_uuid,))
+    name, source = conn.execute(
+        "SELECT class_name, source FROM drugref.substance_class WHERE class_uuid = %s",
+        (class_uuid,)).fetchone()
+    conn.execute("UPDATE drugref.ingest_run SET finished_at = NULL WHERE source = %s",
+                 (source,))
+    return name
+
+
+@pytest.mark.parametrize("side", ["subject", "object"])
+def test_one_class_without_a_release_refuses_the_whole_derivation(
+        conn, ingest_run_id, side):
+    """db/102, owner's ruling on #292 item 2: at the class grain the release list must
+    cover BOTH classes. Before, the class without a run dropped out and the list named
+    only the other one's, which read as a complete record. The refusal names it."""
+    ruling, x, _z, _p, a, b = _a_rule_x_left(conn, ingest_run_id, 17)
+    name = _leave_without_a_release(conn, a if side == "subject" else b)
+    with pytest.raises(psycopg.Error) as raised:
+        with conn.transaction():
+            conn.execute(_ACK, ("class_rule", ruling, x, None))
+    assert raised.value.sqlstate == "LG004"
+    assert name in raised.value.diag.message_primary
+    assert conn.execute(
+        f"SELECT count(*) FROM {graded_pairs.ACK_TABLE}").fetchone() == (0,)
+
+
+def test_a_typed_release_still_acknowledges_when_none_can_be_derived(
+        conn, ingest_run_id):
+    """The CLI's way out: the curator states the release, so nothing is derived."""
+    ruling, x, _z, p, _a, b = _a_rule_x_left(conn, ingest_run_id, 18)
+    _leave_without_a_release(conn, b)
+    assert (x, p) in conn.execute(_ACK, ("class_rule", ruling, x, "2026")).fetchall()
 
 
 def test_a_null_reviewed_against_is_derived_and_recorded(conn, ingest_run_id):

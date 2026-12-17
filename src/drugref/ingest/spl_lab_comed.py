@@ -77,6 +77,10 @@ CO_MED_CUE = _rx(
 #: registry also holds as a drug ("Serum Potassium:", "Creatinine, Blood Urea
 #: Nitrogen:").
 _HEADING_MAX_WORDS = 6
+#: The same for EACH comma-separated item of a partner list, which has no limit as
+#: a whole: a longer item is a clause ("Patients in the trial took warfarin,
+#: aspirin, and other drugs:"), not a name. Owner's ruling (#360, 2026-12-17).
+_LIST_ITEM_MAX_WORDS = 5
 #: Stripped before counting: a section number ("7.3 ") and a section title glued
 #: to the heading ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis
 #: (e.g., warfarin, ...):", PROJECT-NOTES § "Lab effects: long headings"). A
@@ -86,7 +90,7 @@ _HEADING_LEAD = _rx(r"^\s*(?:\d+(?:\.\d+)*\s+)?(?:drug\s+interactions\s+)?")
 #: The tail of a PARTNER LIST: ", and other drugs known to cause hyperkalemia"
 #: (spironolactone, the sample row 48), ", or Other Drugs Affecting Coagulation".
 #: A heading with this tail is a list of partners, so the tail is dropped before
-#: the verb-word search and the list is not held to the word limit; no name is
+#: the verb-word search and only each item is held to a word limit; no name is
 #: read from the tail ("... and other drugs that interact with warfarin"). The
 #: comma is required: "The known effects of indomethacin and other drugs of this
 #: class ... include:" (45 readings) is no list. Up to 3 modifier words, hyphenated
@@ -128,7 +132,8 @@ def _heading_end(heading: str, analyte: str | None = None) -> int | None:
     or lab words. The word list is searched in the WHOLE heading, brackets
     included: "(including warfarin)" rejects it, which loses a reading but never
     adds a wrong one. A partner list ending in ", and other drugs ..."
-    (`_OTHER_DRUGS_TAIL`) is judged without its tail and has no word limit.
+    (`_OTHER_DRUGS_TAIL`) is judged without its tail, and the word limit is
+    `_LIST_ITEM_MAX_WORDS` for each comma-separated item instead.
 
     A heading that is ONLY the term's `analyte` is none (#355): "Potassium:
     Hyperkalemia occurred in 2% of patients" heads lab findings, and the registry
@@ -140,8 +145,9 @@ def _heading_end(heading: str, analyte: str | None = None) -> int | None:
     if tail is not None:
         heading = heading[:tail.start()]
     bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
-    ok = ((tail is not None
-           or len(re.findall(r"\w+", bare)) <= _HEADING_MAX_WORDS)
+    items, limit = (([bare], _HEADING_MAX_WORDS) if tail is None
+                    else (bare.split(","), _LIST_ITEM_MAX_WORDS))
+    ok = (all(len(re.findall(r"\w+", item)) <= limit for item in items)
           and "(" not in bare and "[" not in bare
           and not _NOT_A_HEADING.search(heading))
     return len(heading) if ok else None

@@ -8831,10 +8831,10 @@ artefact was (§ "Lab effects: a term that potentiates"); a standing limit, like
 - **The tail regex lists the head nouns it knows** (drugs, agents, medications, medicines, up to 3 words after
   "other", hyphenated ones too since the PR #359 review): "and other potassium-sparing products:" is not a tail. A
   new form needs a corpus count first.
-- **A list with a tail has NO word limit.** The verb and lab words are still searched in the list, and a bracket
-  left open still rejects it. Nothing else guards a non-list lead-in with a tail ("Patients in the trial took
-  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360,
-  item 1, still open. Item 2 ("<drug> system" alone) was ruled 2026-12-17: § "Lab effects: three owner rulings".
+- **A list with a tail has no word limit as a whole, only 5 words per comma-separated item** (`_LIST_ITEM_MAX_WORDS`,
+  owner ruling #360 item 1: § "Two owner rulings: an acknowledgement's release, a list item's length"). The verb and
+  lab words are still searched in the list, and a bracket left open still rejects it. Item 2 ("<drug> system" alone)
+  was ruled the same day: § "Lab effects: three owner rulings".
 - **No name is read from the tail** (PR #359 review): it is not searched for verb words, so "Lisinopril, and other
   drugs that interact with warfarin:" read warfarin before the fix. `_heading_end` returns where the tail starts and
   the partner search stops there, so a name in a bracket inside the tail is not read either. Neither this nor the
@@ -9266,8 +9266,8 @@ every partner that did.
   only when a leaver is also named in a pair that another drug left (a drug in both classes of a rule).
 - **Trap: a service on a database below `db/101` keeps the old rule.** The function's signature did not change, so the
   service's startup check (`store.rs`) cannot tell. Migrate before relying on the refusal.
-- **Not done: item 2 of #292** (the release recorded when one class of a class ruling has no finished run) is not
-  ruled. The issue stays open for it.
+- **Item 2 of #292** (the release recorded when one class of a class ruling has no finished run) was ruled and built
+  next: `db/102`, § "Two owner rulings: an acknowledgement's release, a list item's length".
 - Verified: `tests/test_graded_pairs_ack.py` +2 (both fail with `db/101` moved away); `reviewer-domain` 51 → 50 (the
   deleted function's test), `reviewer-service` 33 + 63 live on a scratch database at `db/101` (dropped afterwards); fmt
   and clippy. **Not tested live:** the GUI count for a leaver named in a pair it did not leave (no seed for it in
@@ -9638,10 +9638,12 @@ effects: three owner rulings") · **[#356](https://github.com/cairn-ehr/drugref/
 class-aliases round: a class stored on three axes, "ACE inhibitors", "MAOIs", "PPIs", is ambiguous and never read as
 a lab co-medication; **done 2026-12-17**: they read the MeSH class, same section), which filed
 **[#385](https://github.com/cairn-ehr/drugref/issues/385)** (253 more sets of classes share a match key and still
-read no co-medication; owner, class by class) · **#360** item 2 ("<drug> system" alone) **done 2026-12-17**, item 1
-(a non-list lead-in with an ", and other drugs" tail) still waits on the owner · **#358** measured on run 23 (23 of
-5,460 own-class skips come from MeSH), recommendation posted, owner to close or ask for the 25 sentences · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
-the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
+read no co-medication; owner, class by class) · **#360** **done 2026-12-18**: item 2 ("<drug> system" alone) in § "Lab
+effects: three owner rulings", item 1 (a non-list lead-in with an ", and other drugs" tail) in § "Two owner rulings" ·
+**#358** **closed 2026-12-18 on the owner's ruling: the rule stays** (any membership makes a class the label's own; 23
+of 5,460 own-class skips come from MeSH, measured on run 23) · **#311–#315** step 4's final-review follow-ups (#310
+fixed by PR #316, owner ruling; **#311 done by PR #323**, closed 2026-12-18) (§ "Lab effects: reviewer review and
+signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
 "Debt round 3") · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no router-level authentication
@@ -9740,7 +9742,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4452 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4458 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

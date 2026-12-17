@@ -151,8 +151,10 @@ pub async fn acknowledge(
     .fetch_all(&mut *transaction)
     .await
     .map_err(|error| {
-        let sqlstate = error.as_database_error().and_then(|d| d.code());
-        match refusal(sqlstate.as_deref()) {
+        let database_error = error.as_database_error();
+        let sqlstate = database_error.and_then(|d| d.code());
+        let message = database_error.map_or("", |d| d.message());
+        match refusal(sqlstate.as_deref(), message) {
             Some(refused) => {
                 // The detail (LG003 names the lock holder) is for operators only.
                 tracing::warn!(?sqlstate, %error, "departure acknowledgement refused");
@@ -177,7 +179,7 @@ pub async fn acknowledge(
 /// The client-safe response for each of db/087's refusals; `None` for any other
 /// SQLSTATE. The detail (LG003 names database backends and roles) goes to the
 /// service log, never to a reviewer.
-fn refusal(sqlstate: Option<&str>) -> Option<AppError> {
+fn refusal(sqlstate: Option<&str>, message: &str) -> Option<AppError> {
     match sqlstate? {
         "LG001" => Some(AppError::not_found("no ruling has that id")),
         "LG002" => Some(AppError::conflict(
@@ -189,9 +191,8 @@ fn refusal(sqlstate: Option<&str>) -> Option<AppError> {
             "the departure ledger is busy (another session holds its lock); try again \
              shortly, and ask an operator if it persists",
         )),
-        "LG004" => Some(AppError::conflict(
-            "no finished ingest release to record this acknowledgement against",
-        )),
+        // db/102's message names only the class and its source, so it is shown.
+        "LG004" => Some(AppError::conflict(message)),
         _ => None,
     }
 }
@@ -264,13 +265,16 @@ mod tests {
 
     #[test]
     fn each_ledger_refusal_has_its_own_status_and_others_pass_through() {
-        let status = |code| refusal(Some(code)).map(|error| error.status());
+        let status = |code| refusal(Some(code), "").map(|error| error.status());
         assert_eq!(status("LG001"), Some(StatusCode::NOT_FOUND));
         assert_eq!(status("LG002"), Some(StatusCode::CONFLICT));
         assert_eq!(status("LG003"), Some(StatusCode::SERVICE_UNAVAILABLE));
         assert_eq!(status("LG004"), Some(StatusCode::CONFLICT));
-        assert!(refusal(Some("23514")).is_none());
-        assert!(refusal(None).is_none());
+        // LG004 says which class has no release: the reviewer needs its name (db/102).
+        let named = refusal(Some("LG004"), "no run for: Statin (MeSH)").expect("refused");
+        assert_eq!(named.message(), "no run for: Statin (MeSH)");
+        assert!(refusal(Some("23514"), "").is_none());
+        assert!(refusal(None, "").is_none());
     }
 
     /// The GUI path end to end (#283): a GUI ruling's partner leaves its class, the

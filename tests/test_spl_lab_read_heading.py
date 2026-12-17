@@ -213,6 +213,11 @@ def test_a_partner_list_ending_in_other_drugs_is_a_heading(text, expected):
     "hypokalemia.",
     # constructed: the verb words are still searched in the list before the tail
     "Warfarin was given, and other drugs known to cause bleeding: Hyperkalemia.",
+    # the issue's sentence (#360 item 1, owner's ruling 2026-12-17): no verb word is
+    # listed for "took", but a list item of 6 words is a clause, not a name
+    "Patients in the trial took warfarin, aspirin, and other drugs: Hyperkalemia.",
+    # constructed: the clause may be any item, not only the first
+    "Warfarin, patients in the trial took aspirin, and other drugs: Hyperkalemia.",
 ])
 def test_an_other_drugs_tail_without_a_list_is_no_heading(text):
     assert _co(text) is None
@@ -252,6 +257,14 @@ def test_a_name_in_the_other_drugs_tail_is_no_partner():
     label's own drug is the only name before the tail."""
     assert _co("Lisinopril, and other drugs that interact with warfarin: "
                "Hyperkalemia.", own=frozenset({LISINOPRIL})) is None
+
+
+def test_a_five_word_list_item_is_still_a_name():
+    """Constructed: the longest names a class phrase reaches ("serotonin and
+    norepinephrine reuptake inhibitors") stay inside the item cap (#360 item 1),
+    and a bracket in an item is not counted."""
+    assert _co("Serotonin and norepinephrine reuptake inhibitors (e.g., duloxetine, "
+               "venlafaxine), warfarin, and other drugs: Hyperkalemia.") == WARFARIN
 
 
 #: Constructed: 7 words, one past the bound, so only a tail lets it in.
