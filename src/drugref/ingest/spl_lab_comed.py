@@ -34,12 +34,19 @@ _CLASS_HEAD = _rx(
 #: inhibitors", "MAOIs" and "PPIs" each match a MeSH, a MED-RT EPC and a MED-RT
 #: MoA class, and the MeSH one is read. Its members include the non-US drugs
 #: (moclobemide, cilazapril, zofenopril); MAOI [MoA] holds the amphetamines.
-#: shortcut: three classes by name, because the owner saw only their member
-#: lists; a general rule for the other ~250 shared keys needs its own ruling.
+#: Four more on 2026-12-18 (#385), the sets that read right in the corpus. MeSH is
+#: NOT the general answer: its "Protease Inhibitors" holds the ACE inhibitors, the
+#: gliptins and apixaban, so that phrase reads the EPC class (the HIV drugs).
+#: shortcut: classes by name, because the owner rules on member lists one class at
+#: a time; add one only with its lists compared (the other ~250 sets are in #385).
 PREFERRED_CLASSES = (
     ("MeSH", "Angiotensin-Converting Enzyme Inhibitors"),
     ("MeSH", "Monoamine Oxidase Inhibitors"),
     ("MeSH", "Proton Pump Inhibitors"),
+    ("MeSH", "Calcineurin Inhibitors"),
+    ("MED-RT", "Protease Inhibitor [EPC]"),
+    ("MeSH", "Reverse Transcriptase Inhibitors"),
+    ("MeSH", "Calcium Channel Blockers"),
 )
 
 
@@ -236,9 +243,10 @@ def _first_named(text, lo, hi, occurrences, class_occurrences, own_moieties,
     def inside(o, spans):
         return any(a <= o.char_start and o.char_end <= b for a, b in spans)
 
-    # ALL classes in the span, own ones too: "potassium-sparing diuretics" on
-    # amiloride's label is never the drug potassium.
-    class_spans = [(c.char_start, c.char_end) for c in in_span]
+    # ALL classes in the span, own and ambiguous ones too: "potassium-sparing
+    # diuretics" on amiloride's label is never the drug potassium, and "calcium
+    # channel blockers", shared by two classes, never the drug calcium.
+    class_spans = list(at_span)
     drugs = [o for o in occurrences
              if lo <= o.char_start < hi and not o.ambiguous
              and o.moiety_uuid not in own_moieties

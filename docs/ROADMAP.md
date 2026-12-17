@@ -1825,6 +1825,15 @@ alike. The CLI hint's count and the GUI's "closes N pairs" follow the same SQL r
 is deleted. Item 2 of #292 followed (`db/102`, below). PROJECT-NOTES § "An
 acknowledgement closes only the pairs its drug left".
 
+### Owner rulings: a release for every class, a list item's length, four shared class phrases (#292, #360, #385) ✅ DONE (2026-12-18) — `db/102`
+The release recorded with a GUI acknowledgement covers every class of the ruling, or the acknowledgement is refused
+naming the class (**#292 finished**). In a lab-reader heading ending in ", and other drugs", an item longer than 5 words
+is a clause, not a partner (**#360 finished**). #385 was measured: 13 of its 253 shared phrases ever name a
+co-medication. Four are settled (calcineurin, reverse transcriptase and calcium channel: MeSH; protease: MED-RT EPC,
+because MeSH's list holds the ACE inhibitors and gliptins); the rest stay open. Found on the way and fixed: a drug
+inside a shared class name was read as the partner (calcium from "calcium channel blockers"). #358 closed, rule kept;
+#311 and #301 closed as done. PROJECT-NOTES § "Two owner rulings" and § "Lab effects: four more shared class phrases".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.
