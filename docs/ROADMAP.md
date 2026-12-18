@@ -1511,8 +1511,9 @@ key ever graded is recorded, both grains, and a departure banners until a curato
 `drugref audit departures` names unsigned ones; by owner ruling they are not part of a signed release. The
 signature binds which episode of the pair it closes (`episode_ordinal`, PR #296 review), so it cannot be copied
 onto a later departure of the same pair.
-**#292 item 1 fixed 2026-12-17** (`db/101`, owner ruling): an acknowledgement closes only the pairs its drug left.
-**Open follow-ups:** #292 item 2 (owner ruling: partial class-grain provenance), #285 (policy
+**#292 fixed 2026-12-18** (owner rulings): an acknowledgement closes only the pairs its drug left (`db/101`), and a
+release derived for the GUI covers every class of the ruling or is refused (`db/102`).
+**Open follow-ups:** #285 (policy
 writes and ingest finishes still run the ~5 s full refresh; rulings are per key since db/084), #275 (the question
 bookkeeping and accumulation tables, once they have a writer), #260 (diff-based membership tracking, only if archive
 disk use grows), #263 (PBS in an archive, under #25: decide before archives are shared), #265 (drift ignores sources the
@@ -1821,8 +1822,18 @@ Owner ruling. `acknowledge_departure` closed every open departed pair that named
 moiety ruling's own subject, which never leaves, silenced the whole departure. The drug must now have LEFT each pair
 it closes (`departure_leavers`, asked per pair); a drug that stayed is refused, from the CLI, the HTTP API and the GUI
 alike. The CLI hint's count and the GUI's "closes N pairs" follow the same SQL rule, and the Rust copy of that count
-is deleted. Item 2 of #292 (partial class-grain provenance) still waits on the owner. PROJECT-NOTES § "An
+is deleted. Item 2 of #292 followed (`db/102`, below). PROJECT-NOTES § "An
 acknowledgement closes only the pairs its drug left".
+
+### Owner rulings: a release for every class, a list item's length, four shared class phrases (#292, #360, #385) ✅ DONE (2026-12-18) — `db/102`
+The release recorded with a GUI acknowledgement covers every class of the ruling, or the acknowledgement is refused
+naming the class (**#292 finished**). In a lab-reader heading ending in ", and other drugs", an item longer than 5 words
+is a clause, not a partner (**#360 finished**; whether an item matching a class key is exempt is **#389**). #385 was
+measured: 13 of its 253 shared phrases ever name a co-medication. Four are settled (calcineurin, reverse transcriptase
+and calcium channel: MeSH; protease: MED-RT EPC, because MeSH's list holds the ACE inhibitors and gliptins); the rest
+stay open. Found on the way and fixed: a drug inside a shared class name was read as the partner (calcium from "calcium
+channel blockers"). #358 closed, rule kept; #311 and #301 closed as done. PROJECT-NOTES § "Two owner rulings" and § "Lab
+effects: four more shared class phrases".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

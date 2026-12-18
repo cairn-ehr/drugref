@@ -8831,10 +8831,10 @@ artefact was (§ "Lab effects: a term that potentiates"); a standing limit, like
 - **The tail regex lists the head nouns it knows** (drugs, agents, medications, medicines, up to 3 words after
   "other", hyphenated ones too since the PR #359 review): "and other potassium-sparing products:" is not a tail. A
   new form needs a corpus count first.
-- **A list with a tail has NO word limit.** The verb and lab words are still searched in the list, and a bracket
-  left open still rejects it. Nothing else guards a non-list lead-in with a tail ("Patients in the trial took
-  warfarin, aspirin, and other drugs:" reads warfarin; constructed, not seen in the corpus): owner ruling #360,
-  item 1, still open. Item 2 ("<drug> system" alone) was ruled 2026-12-17: § "Lab effects: three owner rulings".
+- **A list with a tail has no word limit as a whole, only 5 words per comma-separated item** (`_LIST_ITEM_MAX_WORDS`,
+  owner ruling #360 item 1: § "Two owner rulings: an acknowledgement's release, a list item's length"). The verb and
+  lab words are still searched in the list, and a bracket left open still rejects it. Item 2 ("<drug> system" alone)
+  was ruled the same day: § "Lab effects: three owner rulings".
 - **No name is read from the tail** (PR #359 review): it is not searched for verb words, so "Lisinopril, and other
   drugs that interact with warfarin:" read warfarin before the fix. `_heading_end` returns where the tail starts and
   the partner search stops there, so a name in a bracket inside the tail is not read either. Neither this nor the
@@ -9220,10 +9220,10 @@ them with a co-medication 1,404 → 1,411; the `unconfirmed_label_lab_effect` wo
   *Angiotensin-Converting Enzyme Inhibitors* 31 (5,841 in all): right skips of the #304 kind, on PPI and ACE labels.
 
 **Traps.**
-- **`PREFERRED_CLASSES` is three classes by NAME, on purpose.** 253 sets of classes share a match key (514 keys):
-  127 are MED-RT EPC + MoA with no MeSH class at all, and MeSH's grouping is broad for some classes (#358). The owner
-  saw three member lists, so three are listed. The rest is **#385**; add a class there only with its member lists
-  compared.
+- **`PREFERRED_CLASSES` is a list of classes by NAME, on purpose** (three here, four more 2026-12-18: § "Lab effects:
+  four more shared class phrases"). 253 sets of classes share a match key (514 keys): 127 are MED-RT EPC + MoA with no
+  MeSH class at all, and MeSH's grouping is broad for some classes (#358). The owner rules on each class's member lists,
+  so only those classes are listed. The rest is **#385**; add a class there only with its member lists compared.
 - **A renamed preferred class goes back to "ambiguous" silently, but for one line.** `preferred_classes` returns the
   listed classes it did not find and the run prints a WARNING on the progress line (as the unmatched aliases do).
   Nothing refuses.
@@ -9266,8 +9266,8 @@ every partner that did.
   only when a leaver is also named in a pair that another drug left (a drug in both classes of a rule).
 - **Trap: a service on a database below `db/101` keeps the old rule.** The function's signature did not change, so the
   service's startup check (`store.rs`) cannot tell. Migrate before relying on the refusal.
-- **Not done: item 2 of #292** (the release recorded when one class of a class ruling has no finished run) is not
-  ruled. The issue stays open for it.
+- **Item 2 of #292** (the release recorded when one class of a class ruling has no finished run) was ruled and built
+  next: `db/102`, § "Two owner rulings: an acknowledgement's release, a list item's length".
 - Verified: `tests/test_graded_pairs_ack.py` +2 (both fail with `db/101` moved away); `reviewer-domain` 51 → 50 (the
   deleted function's test), `reviewer-service` 33 + 63 live on a scratch database at `db/101` (dropped afterwards); fmt
   and clippy. **Not tested live:** the GUI count for a leaver named in a pair it did not leave (no seed for it in
@@ -9277,6 +9277,64 @@ Code map: `db/101_acknowledge_only_leavers.sql`, `src/drugref/graded_pairs.py` (
 `acknowledge`), `src/drugref/cli_curate.py` (the argument's help), `reviewer-service/src/departures.rs` (`LIST_SQL`,
 the LG002 message), `reviewer-domain/src/departures.rs`; docs-site record "A reviewed grade never vanishes silently",
 decision 3.
+
+## Two owner rulings: an acknowledgement's release, a list item's length (#292 item 2, #360 item 1, 2026-12-18) — `db/102`, suite 4452 → 4458
+
+- **A derived release covers every class of the ruling, or the acknowledgement is refused** (#292 item 2, `db/102`).
+  `departure_reviewed_against` names the runs holding the classes' memberships, or a memberless class's source's
+  latest finished run. A class with neither dropped out silently, so a class x class ruling recorded one release of
+  two. It now raises LG004 naming each such class. `acknowledge_departure` (`db/101`) is not replaced: it lets the
+  error through, and its own LG004 for a NULL is only a backstop.
+- **The way out is the CLI**: `--reviewed-against` is typed there, so nothing is derived. The service passes LG004's
+  message on (`departures.rs`, `refusal`), the only refusal whose database text a reviewer sees: db/102's holds class
+  and source names, db/101's backstop the grain and ruling id, nothing about backends. Keep it that way if the message
+  changes.
+- **Not changed:** the membership branch counts any run, finished or not.
+- **In a heading ending in ", and other drugs", each comma-separated item holds at most 5 words** (#360 item 1,
+  `_LIST_ITEM_MAX_WORDS`). "Patients in the trial took warfarin, aspirin, and other drugs:" is a clause and names no
+  partner. Measured over the corpus: no reading moves.
+- Verified: `reviewer-service` unit tests, the live departure test on a scratch copy at `db/102` (dropped), clippy, fmt.
+  No live Rust test seeds a class without a release; the refusal itself is tested in `tests/test_graded_pairs_sql.py`.
+
+## Lab effects: four more shared class phrases, and a drug inside one (#385, 2026-12-18) — no migration, no ingest run, suite 4458 → 4459
+
+**#385 asked for a count first. Of the 253 sets of classes sharing a match key, 13 ever name a co-medication: 307 of
+502,619 readings, 134 of them on labels with a resolved subject.** Measured by a scratch harness that reproduces run
+24 exactly (readings, drug, class and own-skip counts) and settles one set at a time; it wrote no database.
+
+| Shared phrase | Readings | With a subject | Owner's ruling (2026-12-18) |
+|---|---|---|---|
+| calcineurin inhibitors | 74 | 63 (sirolimus, abatacept) | MeSH (ciclosporin, tacrolimus, pimecrolimus; not voclosporin) |
+| protease inhibitors | 36 | 26 (cyclophosphamide) | **MED-RT EPC** (9 HIV drugs; not fosamprenavir, nirmatrelvir) |
+| reverse transcriptase inhibitors | 48 | 18 (ritonavir) | MeSH (34; the MoA class holds only foscarnet) |
+| calcium channel blockers | 7 | 7 (dantrolene) | MeSH (95, magnesium sulfate, lamotrigine, pregabalin among them; EPC holds 3) |
+| kinase inhibitors | 18 | 6 | unread: the row is about fostamatinib |
+| anti-inflammatory agents | 5 | 5 | unread: the text says "nonsteroidal anti-inflammatory agents" |
+| estrogen; progestin | 10; 7 | 4; 1 | unread: run-on adverse-reaction lists |
+| skeletal muscle relaxants | 7 | 2 | unread: the hypokalemia is amphotericin's |
+| neprilysin inhibitors | 2 | 2 | unread: run-on, the text is about angioedema |
+| analgesic; xanthine oxidase inhibitor; adrenergic antagonists | 56; 29; 8 | 0 | unread |
+
+- **"Prefer MeSH" is wrong as a rule, and here is the case:** MeSH's *Protease Inhibitors* holds lisinopril,
+  sitagliptin, apixaban and rivaroxaban. It would have tied them to neutropenia with cyclophosphamide.
+- **A drug inside a SHARED class name was read as the partner, fixed (no ruling needed).** `_first_named` hid the drugs
+  inside class names only for the classes it could read, so "calcium channel blockers", shared and so skipped, gave
+  the drug calcium ("hyperkalemia with calcium" on 7 dantrolene readings), and "xanthine oxidase inhibitor" the drug
+  xanthine (29, lesinurad labels without a subject). `class_spans` now holds every class span, shared ones too.
+- **Both changes against stored run 24: 194 co-medications move** (114 on labels with a subject): reverse transcriptase
+  inhibitors 48, calcineurin inhibitors 74 (44 gained, 28 from corticosteroids and 2 from methotrexate, "earliest named
+  wins"), protease inhibitors 36, calcium to calcium channel blockers 7, xanthine to nothing 29. Drug 30,423 → 30,384,
+  class 20,311 → 20,448. Statements and the worklist were NOT re-measured: the next SPL_LAB run shows them.
+- **Every family was read (not a sample): 104 of the 114 are right, 10 are wrong, one family.** "Protease inhibitors:
+  Increased incidence of mucositis Increased risk of hemorrhagic cystitis may result from ... radiation treatment"
+  (cyclophosphamide): two bullets glued without a full stop, so the heading reaches the next bullet's bleeding. 7 of the
+  10 read `not_read` and state nothing; 3 read `causes`. The question put to the owner counted these 26 as right; the
+  correction is on #385.
+
+**#385 stays open on the owner's ruling** for a class-by-class review of the rest; 240 of its sets never matter in this
+corpus, and settling most of the other 9 would add wrong partners.
+
+Code map: `ingest/spl_lab_comed.py` (`PREFERRED_CLASSES`, `_first_named`), `tests/test_spl_lab_read_preferred.py`.
 
 ## The standing open-issue ledger
 
@@ -9637,11 +9695,13 @@ analyte heading, "Potassium:", is read as the co-medication; **done 2026-12-17**
 effects: three owner rulings") · **[#356](https://github.com/cairn-ehr/drugref/issues/356)** (filed by the
 class-aliases round: a class stored on three axes, "ACE inhibitors", "MAOIs", "PPIs", is ambiguous and never read as
 a lab co-medication; **done 2026-12-17**: they read the MeSH class, same section), which filed
-**[#385](https://github.com/cairn-ehr/drugref/issues/385)** (253 more sets of classes share a match key and still
-read no co-medication; owner, class by class) · **#360** item 2 ("<drug> system" alone) **done 2026-12-17**, item 1
-(a non-list lead-in with an ", and other drugs" tail) still waits on the owner · **#358** measured on run 23 (23 of
-5,460 own-class skips come from MeSH), recommendation posted, owner to close or ask for the 25 sentences · **#311–#315** step 4's final-review follow-ups (#310 fixed by PR #316, owner ruling; **#311 done by PR #323,
-the issue itself still open for the owner to close**) (§ "Lab effects: reviewer review and signing") · **#302** closed
+**[#385](https://github.com/cairn-ehr/drugref/issues/385)** (253 more sets of classes share a match key; 13 ever
+matter, four ruled 2026-12-18, § "Lab effects: four more shared class phrases"; the rest open, owner, class by class) · **#360** **done 2026-12-18**: item 2 ("<drug> system" alone) in § "Lab
+effects: three owner rulings", item 1 (a non-list lead-in with an ", and other drugs" tail) in § "Two owner rulings" ·
+**#358** **closed 2026-12-18 on the owner's ruling: the rule stays** (any membership makes a class the label's own; 23
+of 5,460 own-class skips come from MeSH, measured on run 23) · **#311–#315** step 4's final-review follow-ups (#310
+fixed by PR #316, owner ruling; **#311 done by PR #323**, closed 2026-12-18) (§ "Lab effects: reviewer review and
+signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
 "Debt round 3") · from the PR #316 review: **#317** CI runs no Rust tests and **#319** no router-level authentication
@@ -9740,7 +9800,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4452 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4459 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

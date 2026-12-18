@@ -1,7 +1,7 @@
 # A drug class is matched by its label abbreviation too
 
 **Status:** Active
-**Last reviewed:** 2026-12-17
+**Last reviewed:** 2026-12-18
 **Applies to:** the SPL class pass (`drugref.spl_class_occurrence`, `drugref.spl_class_statement`) and the lab-effect
 reader's co-medication (`drugref.spl_lab_effect_occurrence`), through their shared class vocabulary
 (`drugref.ingest.spl_class_vocab.CLASS_ALIASES`)
@@ -52,7 +52,7 @@ All spellings are drugref's own words, so the table raises no licensing question
   to 430,491. Drug × drug pairs do not move.
 - **The lab-effect reader** names a class co-medication through an alias when the alias reaches one class
   (*NSAIDs*, *SSRIs*, *ARBs*, *SNRIs*, *digitalis glycosides*). A phrase that reaches several classes is skipped,
-  with three exceptions.
+  with seven exceptions, each a class listed by name.
 - **In the lab-effect reader, *ACE inhibitors*, *MAOIs* and *PPIs* name the MeSH class** (owner ruling 2026-12-17,
   issue [#356](https://github.com/cairn-ehr/drugref/issues/356)). Each reaches a MeSH, a MED-RT EPC and a MED-RT MoA
   class, in the abbreviation and spelled out. The MeSH member lists hold the drugs not marketed in the US
@@ -61,9 +61,17 @@ All spellings are drugref's own words, so the table raises no licensing question
   listed by name; a listed class that is renamed upstream is named in a warning on the SPL_LAB progress line.
   Measured on the 2026-08-22 corpus, 1,124 lab readings now name ACE inhibitors as the co-medication (396 had none)
   and 308 name PPIs; no lab sentence names MAOIs beside a lab term. Of the 723 changed readings on labels with a
-  known subject, 721 are right. The other 253 phrases that reach several classes are still skipped
-  ([#385](https://github.com/cairn-ehr/drugref/issues/385)): "prefer MeSH" is not safe as a general rule. The SPL
-  class pass is unchanged: it stores every class a phrase reaches, flagged ambiguous.
+  known subject, 721 are right. The SPL class pass is unchanged: it stores every class a phrase reaches, flagged
+  ambiguous.
+- **Four more phrases are settled, each on its own member lists** (owner ruling 2026-12-18, issue
+  [#385](https://github.com/cairn-ehr/drugref/issues/385)). *Calcineurin inhibitors*, *reverse transcriptase
+  inhibitors* and *calcium channel blockers* name the MeSH class. ***Protease inhibitors* names the MED-RT EPC class**
+  (the HIV drugs), because MeSH's list also holds the ACE inhibitors, the gliptins and apixaban: "prefer MeSH" is not
+  safe as a general rule. MeSH's *Calcium Channel Blockers* also holds magnesium sulfate, lamotrigine and pregabalin;
+  it was chosen because the EPC class holds only three drugs. Of the 249 other sets of classes that share a phrase, 9
+  ever name a co-medication in the corpus, mostly in text where reading them would be wrong. They are skipped.
+- **A drug inside a class name is never the partner, also when the class is skipped.** Before 2026-12-18 a skipped
+  *calcium channel blockers* was read as the drug calcium.
 - **A class that holds the label's own drug is not its co-medication**, just as the drug itself is not: on an NSAID
   label, "patients on long-term NSAID treatment" names the drug the label is about. The exception is "other"
   right before the class, after any cue but a patient cue (*administered in combination with other diuretics* on
@@ -73,8 +81,9 @@ All spellings are drugref's own words, so the table raises no licensing question
   co-medication, 6,544 change partner and 268 lose one, and 49 of 50 sampled changes were right. Those figures
   predate the final review's widening of "other" from "right after the cue" to "right before the class", which
   only turns skips into partners and was not re-measured. Every skip is counted by class on the SPL_LAB run line:
-  5,460 on the first run that printed them, 23 of them through MeSH's broad grouping. Whether such a grouping
-  should make a class "own" is [#358](https://github.com/cairn-ehr/drugref/issues/358). A phrase that reaches
+  5,460 on the first run that printed them, 23 of them through MeSH's broad grouping. Such a grouping
+  still makes a class "own" (owner ruling 2026-12-18, [#358](https://github.com/cairn-ehr/drugref/issues/358)):
+  a narrower rule would have *SSRIs* read as the partner on an SSRI's own label. A phrase that reaches
   several classes is the label's own when any of them holds the label's drug.
 - In the **SPL class pass**, "non-" before an alias names the complement group and is dropped, as for any class:
   *non-NSAID analgesics* is not an NSAID mention. The lab reader has no "non-" rule.

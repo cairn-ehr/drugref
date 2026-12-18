@@ -1,8 +1,8 @@
 # A reviewed grade never vanishes silently
 
 **Status:** Active
-**Last reviewed:** 2026-12-17 (only a drug that left can be acknowledged, #292)
-**Applies to:** `drugref interactions`, `drugref audit departures`, `drugref curate acknowledge-departure`, the reviewer GUI's *Departed grades* view, `db/083`, `db/084`, `db/085`, `db/086`, `db/087`, `db/088`, `db/101`
+**Last reviewed:** 2026-12-18 (the recorded release covers every class of the ruling, #292)
+**Applies to:** `drugref interactions`, `drugref audit departures`, `drugref curate acknowledge-departure`, the reviewer GUI's *Departed grades* view, `db/083`, `db/084`, `db/085`, `db/086`, `db/087`, `db/088`, `db/101`, `db/102`
 **Full derivation:** the [ever-graded design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-24-drugref-ever-graded-design.md)
 
 ## Context
@@ -59,7 +59,11 @@ left, and what an acknowledgement closes are SQL functions (`db/087`) that the c
 both call, so the two cannot disagree. An acknowledgement waits at most 30 seconds for the lock in decision 2 and
 then names who holds it, instead of hanging. The GUI does not ask the reviewer to type what they checked against: it
 records the ingest release(s) that hold the ruling's classes' memberships at that moment (a class with no members
-left names its source's latest finished release). The command line still takes that value from the curator.
+left names its source's latest finished release). **That record covers every class of the ruling, or the
+acknowledgement is refused** (owner ruling, issue #292, `db/102`): if a class has no members and its source has no
+finished release, the refusal names the class. Before, that class dropped out, and the record named only the other
+class's release, which read as complete. The command line still takes the value from the curator, so it remains the
+way to acknowledge such a departure.
 
 **5. History before the migration is best effort, and says so.** Pairs the view graded at `db/083`, plus the pairs
 in each class ruling's earlier reach snapshot, are backfilled and marked as recorded at the migration, not when
