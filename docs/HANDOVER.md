@@ -108,11 +108,11 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321, #385;**
-**open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.** **Open from
-class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**, **#102**; **#67**
-(salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every parser on current
-releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321, #385,
+#389;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
+**Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**,
+**#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
+parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 

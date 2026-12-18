@@ -260,9 +260,10 @@ def test_a_name_in_the_other_drugs_tail_is_no_partner():
 
 
 def test_a_five_word_list_item_is_still_a_name():
-    """Constructed: the longest names a class phrase reaches ("serotonin and
-    norepinephrine reuptake inhibitors") stay inside the item cap (#360 item 1),
-    and a bracket in an item is not counted."""
+    """Constructed: a 5-word class phrase ("serotonin and norepinephrine reuptake
+    inhibitors") stays inside the item cap (#360 item 1), and a bracket in an item is
+    not counted. Longer class names ("glucagon-like peptide-1 receptor agonists", 6
+    words) lose the heading: a reading lost, never a wrong partner (#389)."""
     assert _co("Serotonin and norepinephrine reuptake inhibitors (e.g., duloxetine, "
                "venlafaxine), warfarin, and other drugs: Hyperkalemia.") == WARFARIN
 

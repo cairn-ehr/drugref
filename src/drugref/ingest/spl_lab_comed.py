@@ -34,7 +34,9 @@ _CLASS_HEAD = _rx(
 #: inhibitors", "MAOIs" and "PPIs" each match a MeSH, a MED-RT EPC and a MED-RT
 #: MoA class, and the MeSH one is read. Its members include the non-US drugs
 #: (moclobemide, cilazapril, zofenopril); MAOI [MoA] holds the amphetamines.
-#: Four more on 2026-12-18 (#385), the sets that read right in the corpus. MeSH is
+#: Four more on 2026-12-18 (#385), each ruled on its member lists (protease
+#: inhibitors still has 10 known-wrong readings, PROJECT-NOTES § "Lab effects:
+#: four more shared class phrases"). MeSH is
 #: NOT the general answer: its "Protease Inhibitors" holds the ACE inhibitors, the
 #: gliptins and apixaban, so that phrase reads the EPC class (the HIV drugs).
 #: shortcut: classes by name, because the owner rules on member lists one class at
@@ -84,9 +86,11 @@ CO_MED_CUE = _rx(
 #: registry also holds as a drug ("Serum Potassium:", "Creatinine, Blood Urea
 #: Nitrogen:").
 _HEADING_MAX_WORDS = 6
-#: The same for EACH comma-separated item of a partner list, which has no limit as
-#: a whole: a longer item is a clause ("Patients in the trial took warfarin,
-#: aspirin, and other drugs:"), not a name. Owner's ruling (#360, 2026-12-17).
+#: A word limit for EACH comma-separated item of a partner list, which has no limit
+#: as a whole: a longer item is most often a clause ("Patients in the trial took
+#: warfarin, aspirin, and other drugs:"), not a name. Owner's ruling (#360,
+#: 2026-12-17). Some class names are longer ("glucagon-like peptide-1 receptor
+#: agonists", 6 words): that heading is lost, never read wrong (#389).
 _LIST_ITEM_MAX_WORDS = 5
 #: Stripped before counting: a section number ("7.3 ") and a section title glued
 #: to the heading ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis

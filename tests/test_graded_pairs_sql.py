@@ -1,4 +1,5 @@
-"""db/087: the departure read and the acknowledgement as SQL functions (#283). DB-gated.
+"""db/087 (and db/102's refusal): the departure read and the acknowledgement as SQL
+functions (#283). DB-gated.
 
 WHY SQL. The reviewer GUI (Rust, sqlx) acknowledges departures too, so the rule for
 "what departed", "who left" and "what an acknowledgement closes" moved out of
@@ -102,19 +103,21 @@ def test_no_release_to_derive_raises_lg004_and_writes_nothing(conn, ingest_run_i
     """A memberless class whose source has no finished run leaves nothing to record
     the GUI's acknowledgement against: refuse rather than record a blank release."""
     ruling, _s, p, b = _moiety_rule(conn, ingest_run_id, 6)
-    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s", (b,))
-    # rolled back with the test's transaction (commit_point does not commit)
-    conn.execute("UPDATE drugref.ingest_run SET finished_at = NULL WHERE source = "
-                 "(SELECT source FROM drugref.substance_class WHERE class_uuid = %s)",
-                 (b,))
-    assert _sqlstate(conn, _ACK, ("moiety_rule", ruling, p, None)) == "LG004"
+    name = _leave_without_a_release(conn, b)
+    with pytest.raises(psycopg.Error) as raised:
+        with conn.transaction():
+            conn.execute(_ACK, ("moiety_rule", ruling, p, None))
+    assert raised.value.sqlstate == "LG004"
+    # the class name proves db/102 refused, not db/101's NULL backstop
+    assert name in raised.value.diag.message_primary
     assert conn.execute(
         f"SELECT count(*) FROM {graded_pairs.ACK_TABLE}").fetchone() == (0,)
 
 
 def _leave_without_a_release(conn, class_uuid):
-    """Take every member out of the class and the finish off every run of its source
-    (rolled back with the test), so no run can be named for it. Returns its name."""
+    """Take every member out of the class and clear `finished_at` on every run of its
+    source (rolled back with the test), so no run can be named for it. Returns its
+    name."""
     conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s",
                  (class_uuid,))
     name, source = conn.execute(

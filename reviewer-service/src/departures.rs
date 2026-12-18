@@ -132,7 +132,8 @@ pub async fn list(pool: &PgPool) -> Result<Vec<GradedPairDeparture>, AppError> {
 
 /// Acknowledge every open departed pair of the ruling's key that the drug LEFT
 /// (db/101, #292: a drug that is in the pair but stayed is refused with LG002),
-/// recorded as `reviewed_by` against the derived release (db/087), and commit.
+/// recorded as `reviewed_by` against the derived release (db/087; db/102 refuses
+/// with LG004 if any class of the ruling has no run), and commit.
 pub async fn acknowledge(
     pool: &PgPool,
     input: &AcknowledgeDepartureRequest,
@@ -176,9 +177,10 @@ pub async fn acknowledge(
     })
 }
 
-/// The client-safe response for each of db/087's refusals; `None` for any other
-/// SQLSTATE. The detail (LG003 names database backends and roles) goes to the
-/// service log, never to a reviewer.
+/// The client-safe response for each ledger refusal (db/087, db/101, db/102);
+/// `None` for any other SQLSTATE. Every detail goes to the service log; only
+/// LG004's database message is also shown to the reviewer (LG003 names database
+/// backends and roles, so its detail never leaves the log).
 fn refusal(sqlstate: Option<&str>, message: &str) -> Option<AppError> {
     match sqlstate? {
         "LG001" => Some(AppError::not_found("no ruling has that id")),
@@ -191,7 +193,8 @@ fn refusal(sqlstate: Option<&str>, message: &str) -> Option<AppError> {
             "the departure ledger is busy (another session holds its lock); try again \
              shortly, and ask an operator if it persists",
         )),
-        // db/102's message names only the class and its source, so it is shown.
+        // Both LG004 messages (db/102: class and source names; db/101's backstop:
+        // grain and ruling id) say nothing about backends, so they are shown.
         "LG004" => Some(AppError::conflict(message)),
         _ => None,
     }

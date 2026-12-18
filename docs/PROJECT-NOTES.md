@@ -9221,10 +9221,9 @@ them with a co-medication 1,404 → 1,411; the `unconfirmed_label_lab_effect` wo
 
 **Traps.**
 - **`PREFERRED_CLASSES` is a list of classes by NAME, on purpose** (three here, four more 2026-12-18: § "Lab effects:
-  four more shared class phrases"). 253 sets of classes share a match key (514 keys):
-  127 are MED-RT EPC + MoA with no MeSH class at all, and MeSH's grouping is broad for some classes (#358). The owner
-  saw three member lists, so three are listed. The rest is **#385**; add a class there only with its member lists
-  compared.
+  four more shared class phrases"). 253 sets of classes share a match key (514 keys): 127 are MED-RT EPC + MoA with no
+  MeSH class at all, and MeSH's grouping is broad for some classes (#358). The owner rules on each class's member lists,
+  so only those classes are listed. The rest is **#385**; add a class there only with its member lists compared.
 - **A renamed preferred class goes back to "ambiguous" silently, but for one line.** `preferred_classes` returns the
   listed classes it did not find and the run prints a WARNING on the progress line (as the unmatched aliases do).
   Nothing refuses.
@@ -9287,8 +9286,9 @@ decision 3.
   two. It now raises LG004 naming each such class. `acknowledge_departure` (`db/101`) is not replaced: it lets the
   error through, and its own LG004 for a NULL is only a backstop.
 - **The way out is the CLI**: `--reviewed-against` is typed there, so nothing is derived. The service passes LG004's
-  message on (`departures.rs`, `refusal`), the only refusal whose database text a reviewer sees: it holds class and
-  source names, nothing about backends. Keep it that way if the message changes.
+  message on (`departures.rs`, `refusal`), the only refusal whose database text a reviewer sees: db/102's holds class
+  and source names, db/101's backstop the grain and ruling id, nothing about backends. Keep it that way if the message
+  changes.
 - **Not changed:** the membership branch counts any run, finished or not.
 - **In a heading ending in ", and other drugs", each comma-separated item holds at most 5 words** (#360 item 1,
   `_LIST_ITEM_MAX_WORDS`). "Patients in the trial took warfarin, aspirin, and other drugs:" is a clause and names no
