@@ -13,6 +13,21 @@ The workflow keeps four things deliberately separate:
 
 Saving one does not silently manufacture the next.
 
+Operators and curators who work from a terminal use the
+[command-line guide](command-line.md) instead; both write through the same database
+rules.
+
+## The sidebar
+
+| item | what it is for |
+| --- | --- |
+| **Review queue** | open questions: uncurated interaction rules, drug–condition contradictions and lab-effect pairs |
+| **Pending signatures** | revisions you or others recorded that still need a signature that verifies |
+| **Departed grades** | reviewed interaction grades that no longer reach a drug pair they once graded |
+| **Class rulings** | lab-effect rulings made once for a whole drug class |
+| **Signing keys** | this device's signing key: create, enrol, replace |
+| **Reviewers** and **Key trust** | administrators only: accounts, and the public-key registry |
+
 ## First run and sign-in
 
 The desktop core asks the service whether an administrator already exists before it
@@ -110,7 +125,10 @@ offers **Rule on this again**. A withdrawal is signed like any other ruling.
   could not read never pre-fills a role.
 - Class rulings that reach the drug are listed read-only under **From a class ruling**,
   naming the class and saying whether this drug's own "does not hold" carves it out. They
-  are made and withdrawn on the **Class rulings** screen (next section).
+  are made and withdrawn on the **Class rulings** screen (next section). If the review
+  service is older than the app and does not report class rulings, an amber notice says
+  so: the panel still opens and you can still rule, but check the **Class rulings**
+  screen first, because a class ruling may already state the effect.
 - Rulings on interferences nobody asked about (for example biotin) are not done in the
   app yet.
 
@@ -163,6 +181,39 @@ reading on the analyte).
   offers **Revise** the same way.
 - Class rulings and withdrawals are signed like any other ruling, under **Pending
   signatures**.
+
+## Acknowledge a departed grade
+
+A class interaction ruling grades every drug pair its two classes expand to. Class
+membership is rebuilt on every ingest, so a drug can leave a class and the reviewed
+grade quietly stops reaching the pair. drugref never lets that happen silently: every
+answer for the pair carries **CHANGED SINCE REVIEW** until a curator acknowledges it.
+The same applies to a drug-level ruling whose pair is no longer graded.
+
+**Departed grades** lists every open departure: the ruling's subject and object class,
+its severity, the ruling grain and number, and how many pairs it no longer reaches.
+Selecting one shows who reviewed the ruling, against which release, and when the
+departure was first seen. Below that, each drug that **left** has its own
+**Acknowledge** button and says how many pairs acknowledging it closes.
+
+- Acknowledge a drug only if its departure is clinically correct (for example, it was
+  reclassified upstream). A **Rationale** is required.
+- Only drugs that left are offered. Each one needs its own acknowledgement; a drug that
+  stayed in the pair cannot close it.
+- The acknowledgement is recorded under your name, against the ingest release or
+  releases that now hold the ruling's classes. If one of the ruling's classes has no
+  recorded release, the app refuses and names the class; an operator can then record
+  the acknowledgement from the [command line](command-line.md), where the release is
+  typed.
+- An acknowledgement covers that departure only. If the pair is graded again and later
+  departs again, the warning returns.
+
+Acknowledgements are signed in a batch at the foot of the same screen. **Unsigned
+acknowledgements** counts them; **Prepare signatures** shows each one's exact signed
+values. Enter the signing-vault passphrase and choose **Sign and verify all**: the service
+rebuilds every payload and verifies every signature before recording any of them. A batch
+holds at most 100; prepare again for the rest. An acknowledgement takes effect when it
+is recorded; signing makes it tamper-evident.
 
 ## Record a clinical revision
 

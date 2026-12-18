@@ -86,4 +86,6 @@ nav:
   - Data sources & licensing: sources/index.md
   - Roadmap: roadmap/index.md
   - Developer guide: developer/index.md
-  - Reviewer manual: user-manual/index.md
+  - Manuals:
+      - Reviewer app: user-manual/index.md
+      - Command line: user-manual/command-line.md

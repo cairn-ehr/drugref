@@ -13,9 +13,9 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-18): #292 and #360 finished** (PROJECT-NOTES § "Two owner rulings"; `db/102`: a derived release
-covers every class of the ruling, or LG004 names the class), **#385 measured, four classes ruled** (§ "Lab effects:
-four more shared class phrases"), #358, #311, #301 closed. Last SPL_LAB: run 24; **the next should move 194
+**Last rounds (2026-12-18): docs-site brought level, a new CLI guide** (§ "Public documentation refresh"; **a new
+docs page goes in `nav` by hand**); **#292, #360 finished** (§ "Two owner rulings"; `db/102`: a derived release covers
+every class, or LG004 names it), **#385 measured, four classes ruled**, #358, #311, #301 closed. Last SPL_LAB: run 24; **the next should move 194
 co-medications**. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
 single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
 `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through

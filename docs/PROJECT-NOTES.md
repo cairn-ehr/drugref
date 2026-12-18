@@ -9336,6 +9336,30 @@ corpus, and settling most of the other 9 would add wrong partners.
 
 Code map: `ingest/spl_lab_comed.py` (`PREFERRED_CLASSES`, `_first_named`), `tests/test_spl_lab_read_preferred.py`.
 
+## Public documentation refresh (2026-12-18) — docs only, no code, suite unchanged
+
+The docs-site pages other than the reviewer manual, the developer guide and a few decision records had not been
+touched since 2026-11-27 (the overview, architecture, roadmap, sources and principles pages), and the public
+roadmap still listed the signature-status vocabulary (shipped by `db/048`) as "next".
+
+- **New page `docs-site/docs/user-manual/command-line.md`** ("Command line" under a new **Manuals** nav section
+  beside "Reviewer app"): the `drugref` commands grouped by job (build, ask, record, sign, audit), the exit codes
+  that carry meaning (`interactions` 3; `allergy check` 0/4/3; `audit departures` 3) and `DRUGREF_ARCHIVE`. It is a
+  map, not a reference: `--help` is the reference, so flags are named only where the job needs them.
+- **Reviewer manual:** a sidebar table, the **Departed grades** screen (acknowledge per leaver, batch signing at
+  most 100, the db/102 refusal and its CLI way out), and the #322 "class rulings unavailable" notice. The screen had
+  shipped with #283/#284 and was never in the manual.
+- **Roadmap, overview, architecture, sources, principles:** rewritten or extended to the current state (label
+  evidence, class profiles, allergy groups, lab effects, decision audit; a "three standings of a fact" table; a new
+  principle "absence is never reported as safety"; LOINC and MedDRA rows in the evaluated-sources table).
+- **Developer guide:** house rules, where the working notes are, the commit-msg hook, `scripts/run-db-gated-tests.sh`
+  (a bare `uv run pytest` skips), the test-enforced checklists from HANDOVER's standing rules, Rust checks as CI runs
+  them, the live-test `db/100` floor, and the CI table. **It had said strict mode fails on orphaned pages; it does
+  not** (`mkdocs` reports a page missing from the nav at INFO only), so a new page must be added to `nav` by hand.
+- `README.md` and `reviewer-app/README.md` brought level; the latter said only `drugref verify` checks Ed25519
+  mathematics, untrue since #299.
+- Verified: `uv run --group docs mkdocs build --strict -f docs-site/mkdocs.yml` clean.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -10124,10 +10148,12 @@ uv run drugref --dsn "$DSN" ingest gsrs  --release 2026-02-26 --dump downloads/G
 ```
 
 CI runs the suite against a PostgreSQL 18 service container, and `conftest` **fails rather than skips** when `CI` is set — so
-the DB layer can never go green by being skipped. **`.github/workflows/ci.yml` has FOUR jobs**: `lint` (`uv run
+the DB layer can never go green by being skipped. **`.github/workflows/ci.yml` has SIX jobs**: `lint` (`uv run
 ruff check .`, since issue 66; before it no lint of any kind ran in CI and `ruff` was not even a project
-dependency), `pytest`, `rust` (`reviewer-domain` and `reviewer-service`, live tests included; #317, #324 part 1)
-and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain pin is the workflow-level
+dependency), `pytest`, `rust` (`reviewer-domain` and `reviewer-service`, live tests included; #317, #324 part 1),
+`reviewer-app` (`reviewer-app/src-tauri`; #324 part 2), `reviewer-app-frontend` (`npm run check` + vitest; #318)
+and `loop-driver` (`scripts/tests/techdebt-loop-test.sh`). Two more workflows: `pr-body.yml` (#124) and
+`docs.yml` (the strict MkDocs build; publishes from `main`). (This line said FOUR until the 2026-12-18 docs round.) The Rust toolchain pin is the workflow-level
 `RUSTUP_TOOLCHAIN`, read by both Rust jobs.
 
 - **Schema:**  `001` identity spine · `002` classification · `003` registry generalised · `004` contraindication projection ·

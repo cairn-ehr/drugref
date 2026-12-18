@@ -55,3 +55,12 @@ rebuilt from those sources by anyone.
 Where drugref lacks data — an unclassified moiety, a contraindication naming a class no
 drug is filed under — the gap is published as a queryable open-question register that
 shrinks visibly as coverage improves, rather than being silently absent.
+
+## Absence is never reported as safety
+
+An empty answer means drugref does not know, not that there is nothing to know. A class
+member with nothing recorded is *not confirmed*; a drug in no allergy group is
+*unplaced*, which means "not checked"; a label read that found nothing about a lab value
+is unavailable context, never "no effect"; and a reviewed grade that stops reaching a
+drug pair is flagged until a person accepts it. Fewer rows is the direction that harms,
+so every rule that could hide a statement is built to show more, never less.

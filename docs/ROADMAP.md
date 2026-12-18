@@ -1835,6 +1835,11 @@ stay open. Found on the way and fixed: a drug inside a shared class name was rea
 channel blockers"). #358 closed, rule kept; #311 and #301 closed as done. PROJECT-NOTES § "Two owner rulings" and § "Lab
 effects: four more shared class phrases".
 
+### Public documentation refresh ✅ DONE (2026-12-18) — docs only
+The docs-site overview, roadmap, architecture, sources and principles pages brought to the current state; a new
+command-line guide; the reviewer manual gains the Departed grades screen; the developer guide gains the contributor
+workflow and CI table. PROJECT-NOTES § "Public documentation refresh".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

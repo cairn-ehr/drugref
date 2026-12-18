@@ -16,6 +16,14 @@ half, inspect the exact canonical payload, and explicitly sign. Current unsigned
 revisions remain available in **Pending signatures** after queue refresh or restart.
 Authentication is not a clinical signature.
 
+Lab-effect queue items open a drug-and-analyte panel with the open label readings,
+their quoted evidence and the ruling history; reviewers record, revise and withdraw
+rulings there. **Class rulings** records a lab effect once for a whole drug class, with
+a preview of every member it reaches. **Departed grades** lists reviewed interaction
+grades that no longer reach a pair they once graded; a reviewer acknowledges each drug
+that left, with a rationale, and signs the acknowledgements in a batch. The reviewer
+manual at <https://docs.drugref.org/user-manual/> walks through every screen.
+
 Signature confirmation displays every canonically rendered field in signed order,
 including complete mechanism and management text, provenance, identifiers, key and
 signing instant. SQL NULL is explicit. The raw length-prefixed byte buffer remains in
@@ -33,7 +41,9 @@ impact. Retirement is time-scoped; compromise objects to the key's entire signat
 history. Current revisions with no registry-unobjected signature return to **Pending
 signatures** as counter-signature tasks. Clinical rows remain served throughout.
 Revision history distinguishes signed, unsigned, revoked-key and unknown-key registry
-states with human-readable labels; only `drugref verify` checks Ed25519 mathematics.
+states with human-readable labels. The service also checks the Ed25519 mathematics of
+ruling revisions and departure acknowledgements before showing them as signed (a
+mismatch is listed as **Re-sign**); `drugref verify` checks any signature on demand.
 
 The Vite browser surface retains representative data only for visual development and
 labels it **Browser queue preview**. The installed Tauri app never falls back to that

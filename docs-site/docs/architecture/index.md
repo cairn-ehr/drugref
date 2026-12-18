@@ -48,6 +48,50 @@ Two kinds of data with opposite update semantics live side by side:
 See the decision records on the [hybrid store](../decisions/hybrid-store.md) and
 [signing the curated overlay](../decisions/signing-the-curated-overlay.md).
 
+## Three standings of a fact
+
+Every statement drugref serves carries one of three standings, and no read path lets
+one pass for another:
+
+| standing | example | where it comes from |
+| --- | --- | --- |
+| **Candidate** | a MED-RT class contraindication expanded to a drug pair; a DrugCentral pair with the VA's severity band | an ingested source's own assertion, kept as the source made it |
+| **Label evidence** | "this label names warfarin in its interaction section"; "this label says the drug raises potassium" | machine-read from US prescription labels, with a citation and a bounded quote; never an assertion |
+| **Curated** | a graded interaction rule; a lab-effect ruling | a named reviewer's judgement, append-only, against a stated release, and signable |
+
+Questions nobody has answered yet are published as gaps in an open-question register,
+which is what the review queue reads. **Absence is never reported as safety**: a member
+with nothing recorded is *not confirmed*, a drug in no allergy group is *unplaced*, and
+a label read that found nothing is *unavailable context*, never "no effect".
+
+## Lab effects
+
+Drug effects on laboratory values key to drugref's **own analytes** (potassium, INR,
+creatinine, …), each derived from a MeSH descriptor, and a direction. LOINC codes never
+enter drugref's tables; a consumer maps the analytes to its own LOINC-coded results. A
+statement's role (causes, more dangerous, monitoring, interferes) is machine-read and
+unconfirmed until a curator rules, and a curator's ruling replaces only the readings it
+actually reviewed. See [lab effects are keyed to drugref's own
+analytes](../decisions/lab-effects-keyed-to-analytes.md).
+
+## Decision audit
+
+drugref is decision support, so it must be able to say what was known when a decision
+was made:
+
+- **The release tag is the anchor.** A view names the release the database answers from
+  and whether it has drifted since; command-line answers print it first.
+- **Inputs are archived.** With `DRUGREF_ARCHIVE` set, every ingest keeps its input
+  files content-addressed; publishing a release writes a release record and a curated
+  export (reviewer accounts' public profiles and keys included, never credentials), and
+  a release can be replayed into an empty database to show what did not reproduce.
+- **Reach is ledgered.** Every pair a ruling ever graded is recorded by deferred database
+  triggers, whichever program wrote the ruling. A pair that stops being graded is a
+  *departure* and is flagged on every answer until a curator acknowledges it.
+
+See [release tag as the decision-audit anchor](../decisions/release-tag-as-the-audit-anchor.md)
+and [a reviewed grade never vanishes silently](../decisions/a-reviewed-grade-never-vanishes-silently.md).
+
 ## The clinical-review boundary
 
 The reviewer is a desktop client, not a database administration tool. Privileged
@@ -76,6 +120,12 @@ PostgreSQL
 - **PostgreSQL** enforces append-only account, clinical revision, key-status and
   signature history. Ingested candidates remain distinct from curated judgements.
 
+Clinical rules that both the command line and the reviewer service apply — what an
+acknowledgement closes, which drug left a class, that only one ruling per key is live —
+are written once, as PostgreSQL functions and constraints, so the two callers cannot
+disagree. The service also verifies, not merely looks up, every signature it reports as
+valid.
+
 Authentication and clinical attestation are deliberately separate. A valid session
 authorises an action now; a detached signature proves that an enrolled private key
 attested to exact content. Neither substitutes for the other.
@@ -95,16 +145,27 @@ and [append-only claims](../decisions/append-only-claims.md).
 ## Classification & membership
 
 Drug classes come from **MED-RT** (mechanism of action, physiologic effect, therapeutic
-class, and more) and **MeSH pharmacologic actions**, in a single source-neutral class
+class, and more), **MeSH pharmacologic actions** and **FDA's CYP/transporter table**
+(potency classes such as "strong CYP3A inhibitors"), in a single source-neutral class
 registry. A moiety joins a class through identifier claims drugref already holds
-(`RXNORM_IN` for MED-RT; UNII / CAS for MeSH). Class edges are **rebuildable
+(`RXNORM_IN` for MED-RT; UNII / CAS for MeSH; the display or UNII official name for
+FDA's table). Class edges are **rebuildable
 projections**, deliberately outside the append-only floor.
 
 ## Where the parts live
 
 Ingest parsers are **pure and streaming** (no database access); orchestrators
-(`ingest/*_run.py`) own the transaction and are the only feed writers. Operator code
-lives under `src/drugref/`; ordered invariants under `db/`; shared reviewer API types
-under `reviewer-domain/`; the service under `reviewer-service/`; and the native client
-under `reviewer-app/`. For the full derivation of any slice, see the design specs in
-the [repository](https://github.com/cairn-ehr/drugref/tree/main/docs/superpowers/specs).
+(`ingest/*_run.py`) own the transaction and are the only feed writers.
+
+| path | what is there |
+| --- | --- |
+| `src/drugref/ingest/` | one parser and one orchestrator per upstream source |
+| `src/drugref/` | the read paths, curated writers, signing, release and audit code, and the `drugref` command line (`cli*.py`) |
+| `db/` | ordered migrations: the schema and every database-enforced invariant |
+| `reviewer-domain/` | the typed Rust API shared by the service and the desktop core |
+| `reviewer-service/` | the authenticated Axum/SQLx review service |
+| `reviewer-app/` | the Tauri 2 + Svelte desktop application |
+| `tools/` | measurement probes whose output the dated results records quote |
+
+For the full derivation of any slice, see the design specs in the
+[repository](https://github.com/cairn-ehr/drugref/tree/main/docs/superpowers/specs).
