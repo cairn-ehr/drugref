@@ -89,8 +89,10 @@ _HEADING_MAX_WORDS = 6
 #: A word limit for EACH comma-separated item of a partner list, which has no limit
 #: as a whole: a longer item is most often a clause ("Patients in the trial took
 #: warfarin, aspirin, and other drugs:"), not a name. Owner's ruling (#360,
-#: 2026-12-17). Some class names are longer ("glucagon-like peptide-1 receptor
-#: agonists", 6 words): that heading is lost, never read wrong (#389).
+#: 2026-12-17). An item that is WHOLLY a class name is exempt ("glucagon-like
+#: peptide-1 receptor agonists", 6 words): a class name is no clause (owner's
+#: ruling, #389). A class name holding a comma is still split, so that heading is
+#: lost, never read wrong.
 _LIST_ITEM_MAX_WORDS = 5
 #: Stripped before counting: a section number ("7.3 ") and a section title glued
 #: to the heading ("7 DRUG INTERACTIONS Drugs that Interfere with Hemostasis
@@ -133,7 +135,8 @@ _OTHER = _rx(r"\b(?:any\s+)?other\s+$")
 _PATIENT_CUE = _rx(r"(?:in\s+)?patients\b")
 
 
-def _heading_end(heading: str, analyte: str | None = None) -> int | None:
+def _heading_end(heading: str, analyte: str | None = None,
+                 class_names: frozenset[str] = frozenset()) -> int | None:
     """Where partner names may be read up to in the text before a sentence's
     first colon (its length, or where an `_OTHER_DRUGS_TAIL` starts), or None
     when it is no heading. It is one when it can name a partner:
@@ -144,7 +147,8 @@ def _heading_end(heading: str, analyte: str | None = None) -> int | None:
     included: "(including warfarin)" rejects it, which loses a reading but never
     adds a wrong one. A partner list ending in ", and other drugs ..."
     (`_OTHER_DRUGS_TAIL`) is judged without its tail, and the word limit is
-    `_LIST_ITEM_MAX_WORDS` for each comma-separated item instead.
+    `_LIST_ITEM_MAX_WORDS` for each comma-separated item instead, except an item
+    that is wholly one of `class_names` (#389; see `_words`).
 
     A heading that is ONLY the term's `analyte` is none (#355): "Potassium:
     Hyperkalemia occurred in 2% of patients" heads lab findings, and the registry
@@ -158,10 +162,18 @@ def _heading_end(heading: str, analyte: str | None = None) -> int | None:
     bare = _BRACKET.sub(" ", _HEADING_LEAD.sub("", heading))
     items, limit = (([bare], _HEADING_MAX_WORDS) if tail is None
                     else (bare.split(","), _LIST_ITEM_MAX_WORDS))
-    ok = (all(len(re.findall(r"\w+", item)) <= limit for item in items)
+    ok = (all(len(_words(item)) <= limit or " ".join(_words(item)) in class_names
+              for item in items)
           and "(" not in bare and "[" not in bare
           and not _NOT_A_HEADING.search(heading))
     return len(heading) if ok else None
+
+
+def _words(text: str) -> list[str]:
+    """The lower-cased word-character runs of `text`: the unit the word limits
+    count, and the form a list item is compared to a class name in (spaces,
+    hyphens and case do not matter)."""
+    return re.findall(r"\w+", text.lower())
 
 
 def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
@@ -195,8 +207,12 @@ def co_medication(text, scope, at, occurrences, class_occurrences, own_moieties,
         if found != [None, None]:
             return (*found, skipped)
     colon = _HEADING_COLON.search(text, s0, at)
-    end = (None if colon is None
-           else _heading_end(text[s0:colon.start()], analyte))
+    end = (None if colon is None else _heading_end(
+        text[s0:colon.start()], analyte,
+        # the class names the heading holds, as written there (#389)
+        frozenset(" ".join(_words(text[o.char_start:o.char_end]))
+                  for o in class_occurrences
+                  if s0 <= o.char_start and o.char_end <= colon.start())))
     if end is None:
         return None, None, skipped
     moiety, klass, in_heading = _first_named(

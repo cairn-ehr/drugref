@@ -13,10 +13,10 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-18): #292 and #360 finished** (PROJECT-NOTES § "Two owner rulings"; `db/102`: a derived release
-covers every class of the ruling, or LG004 names the class), **#385 measured, four classes ruled** (§ "Lab effects:
-four more shared class phrases"), #358, #311, #301 closed. Last SPL_LAB: run 24; **the next should move 194
-co-medications**. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
+**Last round (2026-12-18): SPL_LAB run 25 confirmed #385's round exactly** (194 co-medications move, nothing else;
+worklist stays 4,603), and **#389 done on the owner's ruling** (a list item that is wholly a class name is exempt from
+the 5-word cap; run 26 moves no reading). PROJECT-NOTES § "Lab effects: run 25, and a class name as a list item". Last
+SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
 single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
 `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
 `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes
@@ -108,8 +108,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321, #385,
-#389;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321,
+#385;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
 **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
 parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
@@ -118,9 +118,9 @@ parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the thre
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **The lab databases** (never patch any): `drugref_rulings356` (SPL_LAB run 24) ← `drugref_own358` (`db/100`, run
-  23) ← `drugref_alias304` (`db/099`, SPL run 22) ← `drugref_quote294` (`db/094`, SPL_LAB run 21, quotes) ←
-  `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample); `drugref_lab294` is step 3's untuned run 20.
+- **The lab databases** (never patch any): `drugref_items389` (SPL_LAB run 26) ← `drugref_classes385` (`db/102`, run
+  25) ← `drugref_rulings356` (run 24) ← `drugref_own358` (`db/100`, run 23) ← `drugref_alias304` (`db/099`, SPL run 22)
+  ← `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample).
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test

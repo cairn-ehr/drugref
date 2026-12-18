@@ -30,7 +30,7 @@ from tests.test_spl_lab_read import DIRECTIONS
 WARFARIN, LISINOPRIL, ASPIRIN, ANGIOTENSIN, POTASSIUM, ALDOSTERONE = (
     "u-warfarin", "u-lisinopril", "u-aspirin", "u-angiotensin-ii", "u-potassium",
     "u-aldosterone")
-CORTICOSTEROID, LMWH = "c-corticosteroid", "c-lmwh"
+CORTICOSTEROID, LMWH, GLP1 = "c-corticosteroid", "c-lmwh", "c-glp1"
 VOCAB = spl_match.build_vocabulary([
     spl_match.Entry(kind=spl_match.KIND_MOIETY, key=name, display=name,
                     moiety_uuid=uuid)
@@ -40,7 +40,8 @@ VOCAB = spl_match.build_vocabulary([
 CLASS_VOCAB = spl_match.build_vocabulary([
     spl_match.Entry(kind=spl_match.KIND_CLASS, key=key, display=key, class_uuid=uuid)
     for key, uuid in (("corticosteroids", CORTICOSTEROID),
-                      ("low molecular weight heparin", LMWH))])
+                      ("low molecular weight heparin", LMWH),
+                      ("glucagon-like peptide-1 receptor agonists", GLP1))])
 
 
 #: `term_id -> ` its analyte's name (#355), as the run reads it from `lab_analyte`.
@@ -262,10 +263,24 @@ def test_a_name_in_the_other_drugs_tail_is_no_partner():
 def test_a_five_word_list_item_is_still_a_name():
     """Constructed: a 5-word class phrase ("serotonin and norepinephrine reuptake
     inhibitors") stays inside the item cap (#360 item 1), and a bracket in an item is
-    not counted. Longer class names ("glucagon-like peptide-1 receptor agonists", 6
-    words) lose the heading: a reading lost, never a wrong partner (#389)."""
+    not counted."""
     assert _co("Serotonin and norepinephrine reuptake inhibitors (e.g., duloxetine, "
                "venlafaxine), warfarin, and other drugs: Hyperkalemia.") == WARFARIN
+
+
+def test_389_a_list_item_that_is_a_class_name_is_exempt_from_the_cap():
+    """The issue's heading (owner's ruling 2026-12-18): "glucagon-like peptide-1
+    receptor agonists" is 6 words, as hyphens split, but the whole item is a class
+    name, so it is no clause and the heading is read."""
+    assert _co("Glucagon-like peptide-1 receptor agonists, warfarin, and other drugs: "
+               "Hyperkalemia.") == GLP1
+
+
+def test_389_a_class_name_inside_a_longer_item_is_still_capped():
+    """Constructed: only an item that is a class name WHOLE is exempt; with a word
+    before it the item is a clause again (7 words)."""
+    assert _co("Patients taking glucagon-like peptide-1 receptor agonists, warfarin, "
+               "and other drugs: Hyperkalemia.") is None
 
 
 #: Constructed: 7 words, one past the bound, so only a tail lets it in.

@@ -9292,7 +9292,8 @@ decision 3.
 - **Not changed:** the membership branch counts any run, finished or not.
 - **In a heading ending in ", and other drugs", each comma-separated item holds at most 5 words** (#360 item 1,
   `_LIST_ITEM_MAX_WORDS`). "Patients in the trial took warfarin, aspirin, and other drugs:" is a clause and names no
-  partner. Measured over the corpus: no reading moves.
+  partner. Measured over the corpus: no reading moves. An item that is wholly a class name is exempt (#389, § "Lab
+  effects: run 25, and a class name as a list item").
 - Verified: `reviewer-service` unit tests, the live departure test on a scratch copy at `db/102` (dropped), clippy, fmt.
   No live Rust test seeds a class without a release; the refusal itself is tested in `tests/test_graded_pairs_sql.py`.
 
@@ -9324,7 +9325,7 @@ decision 3.
 - **Both changes against stored run 24: 194 co-medications move** (114 on labels with a subject): reverse transcriptase
   inhibitors 48, calcineurin inhibitors 74 (44 gained, 28 from corticosteroids and 2 from methotrexate, "earliest named
   wins"), protease inhibitors 36, calcium to calcium channel blockers 7, xanthine to nothing 29. Drug 30,423 → 30,384,
-  class 20,311 → 20,448. Statements and the worklist were NOT re-measured: the next SPL_LAB run shows them.
+  class 20,311 → 20,448. **Confirmed by SPL_LAB run 25** (§ "Lab effects: run 25, and a class name as a list item").
 - **Every family was read (not a sample): 104 of the 114 are right, 10 are wrong, one family.** "Protease inhibitors:
   Increased incidence of mucositis Increased risk of hemorrhagic cystitis may result from ... radiation treatment"
   (cyclophosphamide): two bullets glued without a full stop, so the heading reaches the next bullet's bleeding. 7 of the
@@ -9335,6 +9336,33 @@ decision 3.
 corpus, and settling most of the other 9 would add wrong partners.
 
 Code map: `ingest/spl_lab_comed.py` (`PREFERRED_CLASSES`, `_first_named`), `tests/test_spl_lab_read_preferred.py`.
+
+## Lab effects: run 25, and a class name as a list item (#385, #389, 2026-12-18) — no migration, SPL_LAB runs 25 and 26, suite 4459 → 4461
+
+**SPL_LAB run 25 measured #385's round** on `drugref_classes385` (main at 1728f72), diffed per reading against run 24
+(`drugref_rulings356`) on `(text_key, char_start, char_end, term_id)`:
+
+- **Exactly the predicted 194 co-medications move** (155 class → class, 29 drug, 10 drug ↔ class); no reading appears
+  or vanishes (502,619 both), no role or direction moves. Co-medication drug 30,423 → 30,384, class 20,311 → 20,448.
+- Rows of the `lab_effect` read view 7,828 → 7,835, of them with a co-medication 1,411 → 1,420 (`co_medication_kind
+  <> 'none'`); `lab_effect_label_statement` likewise 7,828 → 7,835. **The `unconfirmed_label_lab_effect` worklist stays
+  at 4,603.**
+- Own-class skips 5,841 (NSAID EPC 5,172, PPIs 350, ARB EPC 173, GLP-1 EPC 71, ACE inhibitors 31).
+
+**#389, owner's ruling 2026-12-18 (option 2): a list item that is WHOLLY a class name is exempt from
+`_LIST_ITEM_MAX_WORDS`.** "Glucagon-like peptide-1 receptor agonists, warfarin, and other drugs:" is read again (the
+cap counts `\w+` runs, so hyphens split: 6 words). `co_medication` hands `_heading_end` the class occurrences the
+heading holds, compared to an item by `_words` (lower-cased word runs: spacing, hyphens and case do not matter). A
+class name inside a longer item ("Patients taking glucagon-like ...") is capped as before. Not covered: the 162 class
+keys holding a comma are still split (a reading lost, never a wrong partner).
+
+**Measured (run 25 → run 26, `drugref_items389`): no reading moves**: an empty per-reading diff and every figure
+above unchanged. As #389 expected, the exemption guards future labels; this corpus holds no such heading that reads a
+partner.
+
+Code map: `ingest/spl_lab_comed.py` (`_heading_end(class_names=)`, `_words`), `tests/test_spl_lab_read_heading.py`
+(`test_389_*`). Diff harness (not committed; 30 lines): load both databases' occurrences keyed as above, compare
+`(role_read, direction_read, co_medication_moiety_uuid, co_medication_class_uuid)`.
 
 ## The standing open-issue ledger
 
@@ -9697,7 +9725,9 @@ class-aliases round: a class stored on three axes, "ACE inhibitors", "MAOIs", "P
 a lab co-medication; **done 2026-12-17**: they read the MeSH class, same section), which filed
 **[#385](https://github.com/cairn-ehr/drugref/issues/385)** (253 more sets of classes share a match key; 13 ever
 matter, four ruled 2026-12-18, § "Lab effects: four more shared class phrases"; the rest open, owner, class by class) · **#360** **done 2026-12-18**: item 2 ("<drug> system" alone) in § "Lab
-effects: three owner rulings", item 1 (a non-list lead-in with an ", and other drugs" tail) in § "Two owner rulings" ·
+effects: three owner rulings", item 1 (a non-list lead-in with an ", and other drugs" tail) in § "Two owner rulings" · **#389** (a list item that is
+a class name: exempt from the cap) **done 2026-12-18** on the owner's ruling, § "Lab effects: run 25, and a class name
+as a list item" ·
 **#358** **closed 2026-12-18 on the owner's ruling: the rule stays** (any membership makes a class the label's own; 23
 of 5,460 own-class skips come from MeSH, measured on run 23) · **#311–#315** step 4's final-review follow-ups (#310
 fixed by PR #316, owner ruling; **#311 done by PR #323**, closed 2026-12-18) (§ "Lab effects: reviewer review and
@@ -9800,7 +9830,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4459 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4461 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -10357,6 +10387,10 @@ and `reviewer-app` (`reviewer-app/src-tauri`; #324 part 2). The Rust toolchain p
   drugref_lab304`, migrated to `db/094`, one `ingest spl-lab` (SPL_LAB run 21: quotes, and the first full run of
   the reader with PR #306's review fixes). The `--seed 304` sample was drawn from run 20, not from this. **Never
   patch it.**
+- **`drugref_classes385` and `drugref_items389` are the run-25 round's measurement databases** (2026-12-18,
+  #385/#389): `drugref_classes385` = `createdb -T drugref_rulings356`, migrated to `db/102`, one `ingest spl-lab` with
+  main at 1728f72 (SPL_LAB run 25: the four #385 classes); `drugref_items389` = `createdb -T drugref_classes385`, one
+  `ingest spl-lab` with the #389 exemption (run 26). **Never patch either.**
 - **`drugref_own358` and `drugref_rulings356` are the three-rulings round's measurement databases** (2026-12-17,
   #356/#355/#360/#358): `drugref_own358` = `createdb -T drugref_alias304`, migrated to `db/100`, one `ingest spl-lab`
   with main at 82cce5b (SPL_LAB run 23: the first run with the aliases, the own-class skip and the long headings, and

@@ -1828,12 +1828,18 @@ acknowledgement closes only the pairs its drug left".
 ### Owner rulings: a release for every class, a list item's length, four shared class phrases (#292, #360, #385) ✅ DONE (2026-12-18) — `db/102`
 The release recorded with a GUI acknowledgement covers every class of the ruling, or the acknowledgement is refused
 naming the class (**#292 finished**). In a lab-reader heading ending in ", and other drugs", an item longer than 5 words
-is a clause, not a partner (**#360 finished**; whether an item matching a class key is exempt is **#389**). #385 was
+is a clause, not a partner (**#360 finished**; an item that is wholly a class name is exempt, **#389**, ruled the same day). #385 was
 measured: 13 of its 253 shared phrases ever name a co-medication. Four are settled (calcineurin, reverse transcriptase
 and calcium channel: MeSH; protease: MED-RT EPC, because MeSH's list holds the ACE inhibitors and gliptins); the rest
 stay open. Found on the way and fixed: a drug inside a shared class name was read as the partner (calcium from "calcium
 channel blockers"). #358 closed, rule kept; #311 and #301 closed as done. PROJECT-NOTES § "Two owner rulings" and § "Lab
 effects: four more shared class phrases".
+
+### SPL_LAB run 25, and a class name as a list item (#385, #389) ✅ DONE (2026-12-18) — no migration, SPL_LAB runs 25 and 26
+Run 25 confirmed #385's round exactly: 194 co-medications move, nothing else; the `lab_effect` view gains 7 rows (9 more
+with a co-medication) and the label worklist stays at 4,603. Owner's ruling on **#389**: a heading's list item that is
+wholly a class name ("glucagon-like peptide-1 receptor agonists") is exempt from the 5-word item cap; run 26 shows it
+moves no reading in this corpus. PROJECT-NOTES § "Lab effects: run 25, and a class name as a list item".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
