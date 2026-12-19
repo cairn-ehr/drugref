@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { classesRulingOnKey, closedReadings, rulingOutcome } from "./labEffectOutcome";
+import { classesRulingOnKey, closedReadings, formAnchorPresent, readingKey, rulingOutcome } from "./labEffectOutcome";
 import type { CreateLabEffectRulingRequest } from "./labEffectTypes";
 import { classRuling, reading, record, ruling } from "./labEffectTestData";
 
@@ -136,5 +136,27 @@ describe("rulingOutcome", () => {
   it("names no stating classes for a ruling that is not a withdrawal", () => {
     const after = record({ rulings: [ruling()], classRulings: [classRuling()] });
     expect(rulingOutcome(record(), after, request()).statedByClasses).toEqual([]);
+  });
+});
+
+// #315 item 4: a reload can take away the reading or ruling an open form sits under; the panel
+// must notice, close the form and say so, not leave a hidden draft.
+describe("formAnchorPresent", () => {
+  it("finds a reading the record still lists as open", () => {
+    expect(formAnchorPresent(record({ openReadings: [highCauses] }), readingKey(highCauses))).toBe(true);
+  });
+
+  it("misses a reading that left the open list", () => {
+    expect(formAnchorPresent(record({ openReadings: [lowMonitoring] }), readingKey(highCauses))).toBe(false);
+  });
+
+  it("finds a ruling that is still live", () => {
+    expect(formAnchorPresent(record({ rulings: [ruling({ revisionId: 7 })] }), "ruling:7")).toBe(true);
+  });
+
+  it("misses a ruling a colleague superseded, and one the record no longer lists", () => {
+    const superseded = record({ rulings: [ruling({ revisionId: 7, supersededBy: 8 }), ruling({ revisionId: 8 })] });
+    expect(formAnchorPresent(superseded, "ruling:7")).toBe(false);
+    expect(formAnchorPresent(record(), "ruling:7")).toBe(false);
   });
 });

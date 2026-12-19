@@ -1841,6 +1841,13 @@ with a co-medication) and the label worklist stays at 4,603. Owner's ruling on *
 wholly a class name ("glucagon-like peptide-1 receptor agonists") is exempt from the 5-word item cap; run 26 shows it
 moves no reading in this corpus. PROJECT-NOTES § "Lab effects: run 25, and a class name as a list item".
 
+### The ruling form's wording and a hidden draft (#315) ✅ DONE (2026-12-19) — no migration, no Python or Rust change
+The last four minors of step 4's final review, in the reviewer app: the preview no longer promises that an identical
+ruling writes nothing (the service decides); "Reviewed against" says it is the release the panel last loaded; the
+outcome lists no longer credit the ruling alone for readings a colleague may have closed; a form whose reading or
+ruling is gone after a reload is closed with a notice instead of being hidden with its draft. vitest 93 → 97.
+PROJECT-NOTES § "The ruling form's wording and a hidden draft".
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

@@ -58,6 +58,22 @@ export function readingKey(reading: LabEffectReading): string {
 }
 
 /**
+ * Whether the place an open ruling form sits under is still on the panel. `anchor` is the
+ * panel's `formReading`: a reading's `readingKey`, or `ruling:<revision id>` for a revision or
+ * a withdrawal. A reload can take either away (a colleague's ruling answers the reading, or
+ * supersedes the ruling); the form would then be hidden with its draft still in memory, so
+ * the panel closes it and says so (#315).
+ */
+export function formAnchorPresent(record: LabEffectRecord, anchor: string): boolean {
+  if (anchor.startsWith("ruling:")) {
+    const revisionId = Number(anchor.slice("ruling:".length));
+    // The panel shows the form only under a LIVE ruling, so a superseded one counts as gone.
+    return record.rulings.some((ruling): boolean => ruling.revisionId === revisionId && ruling.supersededBy === null);
+  }
+  return record.openReadings.some((reading): boolean => readingKey(reading) === anchor);
+}
+
+/**
  * Name the classes whose live `holds` ruling sits on `key`'s direction, role and
  * co-medication. Once the drug has no ruling of its own on that key (a withdrawn one
  * carves nothing out, db/096), each of them states the effect for the drug.
