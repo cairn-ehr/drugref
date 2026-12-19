@@ -6,7 +6,7 @@
    * of the panel never changes which revision this form claims to supersede.
    */
 
-  import { reviewedAgainstText, wireLabel as label } from "./lib/presentation";
+  import { REVIEWED_AGAINST_CAVEAT, reviewedAgainstText, wireLabel as label } from "./lib/presentation";
   import {
     LAB_EFFECT_DIRECTIONS,
     LAB_EFFECT_ROLES,
@@ -153,14 +153,14 @@
     <small><b>Analyte</b> {record.analyteName} ({record.analyteCode})</small>
     {#if !withdrawing}<small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>{/if}
     {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
-    <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so only an existing ruling can be revised and this one cannot be recorded`}</small>
+    <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so only an existing ruling can be revised and this one cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     <small><b>Question</b> {record.questionUuid}</small>
     {#if withdrawing}
     <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
     {#if statedByClasses.length}<p><strong class="lab-preview-line">The effect will still be stated for this drug: the class ruling on {statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it once this ruling is taken back.</strong></p>{/if}
     <p><strong class="lab-preview-line">Consumers stop reading the ruling as soon as you submit; the withdrawal is signed afterwards.</strong></p>
     {:else}
-    <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This is identical to revision #${expectedRevisionId}, so recording it writes nothing new.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
+    <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This matches revision #${expectedRevisionId} field for field as this panel last loaded it; if the service agrees, nothing new is written.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
     <p><strong class="lab-preview-line">This ruling is read by consumers as soon as you submit it; signing comes after.</strong></p>
     {/if}
     <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={saving || reviewedAgainst === null} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>

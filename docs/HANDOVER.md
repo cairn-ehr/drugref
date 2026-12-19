@@ -13,16 +13,16 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-18): SPL_LAB run 25 confirmed #385's round exactly** (194 co-medications move, nothing else;
-worklist stays 4,603), and **#389 done on the owner's ruling** (a list item that is wholly a class name is exempt from
-the 5-word cap; run 26 moves no reading). PROJECT-NOTES § "Lab effects: run 25, and a class name as a list item". Last
-SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
-single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
-`tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
-`decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes
-in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an
-older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new
-reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
+**Last round (2026-12-19): #315 done** (reviewer app only: the ruling preview no longer promises "nothing new is
+written", the outcome lists no longer credit the ruling alone, a form whose reading is gone after a reload closes with a
+notice; the copy is the builder's, the owner may reword). PROJECT-NOTES § "The ruling form's wording and a hidden
+draft". Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant only alone on its own line;
+elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
+CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits
+through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service
+code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A
+field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a
+new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
 states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
 seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
 **only** PROJECT-NOTES § "How to run / test".
@@ -45,7 +45,7 @@ not the term, none for `not_an_effect`, none for any wording a label carries in 
 
 **⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
 protection: `pr-body / closing-keywords`), or it blocks no merge. **#385** stays open (9 more phrases; most would read
-wrong). Small rulings next: **#315**, **#321**.
+wrong). Next ruling: **#321** (put to the owner 2026-12-19: only a class's FOURTH role "no" gives members "no effect").
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -108,7 +108,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #315, #321,
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #321,
 #385;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
 **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
