@@ -34,7 +34,7 @@ use crate::{
         RulingValues, STALE,
     },
     lab_effects::label_release_of,
-    no_effect::{change, digest_of_pairs, guard, ruled_out_pairs, throwaway_id, Mode},
+    no_effect::{change, digest_of_pairs, guard, ruled_out_pairs, standing, throwaway_id, Mode},
     AppError, AppState,
 };
 
@@ -186,10 +186,13 @@ async fn run(
                 Mode::Write { .. } => Outcome::Recorded(Box::new(
                     load_class_in(&mut transaction, target.class_uuid, Some(analyte)).await?,
                 )),
+                // Nothing is written, so no gain, no loss and the empty-gain digest; but
+                // every class preview says where the class stands (owner ruling 1), and
+                // with nothing written "after" is "now".
                 Mode::Preview => Outcome::Previewed(NoEffectPreview {
                     counts,
                     unchanged: true,
-                    standing: None,
+                    standing: Some(standing(&mut transaction, target.class_uuid, analyte).await?),
                     gains: Vec::new(),
                     losses: Vec::new(),
                     digest: digest_of_pairs(&mut transaction, &BTreeSet::new()).await?,

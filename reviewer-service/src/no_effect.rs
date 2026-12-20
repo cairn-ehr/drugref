@@ -310,7 +310,9 @@ async fn role_sources(
 
 /// The roles a class's own live rulings rule out on the analyte, for `High` then `Low`,
 /// from `lab_effect_role_ruled_out_by_ruling` (the ruling grain), in the fixed role order.
-async fn standing(
+/// [`change`] reads it after a class write; the class write's idempotent path reads it
+/// directly (nothing written, so "after" is "now"). The one home of this query.
+pub(crate) async fn standing(
     connection: &mut PgConnection,
     class_uuid: Uuid,
     analyte_code: &str,

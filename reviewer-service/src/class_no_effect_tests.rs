@@ -463,3 +463,38 @@ async fn live_a_first_class_no_still_needs_a_member_reading() {
     }
     assert_eq!(class_rows(&pool, seed.subclass_uuid).await, 0);
 }
+
+/// A preview of an identical class "no" writes nothing (`unchanged`), but still says where
+/// the class stands (owner ruling 1: every class "no" preview does); its digest, the
+/// empty-gain one, is accepted by the write, which writes nothing.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    rule_out(&pool, seed.class_uuid, &[Causes, MoreDangerous, Monitoring]).await;
+    let current = load_class(&pool, seed.class_uuid, Some("potassium"))
+        .await
+        .expect("record");
+    let mut again = no(&pool, seed.class_uuid, Monitoring).await;
+    again.expected_revision_id = Some(live_on(&current, Monitoring));
+    let shown = preview_class(&pool, &again, "tester")
+        .await
+        .expect("preview");
+    assert!(shown.unchanged && shown.gains.is_empty() && shown.losses.is_empty());
+    let high = ClassStanding {
+        direction: LabEffectDirection::High,
+        ruled_out_roles: vec![Causes, MoreDangerous, Monitoring],
+    };
+    let low = ClassStanding {
+        direction: LabEffectDirection::Low,
+        ruled_out_roles: Vec::new(),
+    };
+    assert_eq!(shown.standing, Some(vec![high, low]));
+    again.expected_no_effect_digest = Some(shown.digest);
+    let rows = class_rows(&pool, seed.class_uuid).await;
+    create_class(&pool, &again, "tester")
+        .await
+        .expect("the digest is accepted");
+    assert_eq!(class_rows(&pool, seed.class_uuid).await, rows);
+}
