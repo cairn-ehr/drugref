@@ -69,6 +69,17 @@ describe("gainGroups", () => {
     ]);
   });
 
+  it("lists a drug gained on high at once and on low masked in both groups, counted once", () => {
+    const preview = noEffectPreview({ gains: [gain({ direction: "high" }), gain({ direction: "low", stateAfter: "stated" })] });
+    const { atOnce, masked } = gainGroups(preview);
+    expect([atOnce.length, masked.length]).toEqual([1, 1]);
+    expect(requiredCount(preview, 10)).toBe(1);
+  });
+
+  it("gives two empty lists for no gains", () => {
+    expect(gainGroups(noEffectPreview())).toEqual({ atOnce: [], masked: [] });
+  });
+
   it("carries labelRead", () => {
     const { atOnce } = gainGroups(noEffectPreview({ gains: [gain({ labelRead: false })] }));
     expect(atOnce[0].labelRead).toBe(false);
@@ -185,6 +196,13 @@ describe("previewIsFor", () => {
     expect(previewIsFor(base, rest)).toBe(false);
   });
 
+  it("compares arrays element by element, in order", () => {
+    const a = { ...base, items: [{ k: 1 }, { k: 2 }] };
+    expect(previewIsFor(a, { ...base, items: [{ k: 1 }, { k: 2 }] })).toBe(true);
+    expect(previewIsFor(a, { ...base, items: [{ k: 1 }, { k: 3 }] })).toBe(false);
+    expect(previewIsFor(a, { ...base, items: [{ k: 2 }, { k: 1 }] })).toBe(false);
+  });
+
   it("is false for a null previewed request", () => {
     expect(previewIsFor(null, base)).toBe(false);
   });
@@ -204,7 +222,12 @@ describe("withDigest", () => {
 
 describe("withdrawCopy", () => {
   it("has its own wording for a class does_not_hold", () => {
-    expect(withdrawCopy("does_not_hold")).toContain("no effect");
-    expect(withdrawCopy("does_not_hold")).not.toBe(withdrawCopy("holds"));
+    expect(withdrawCopy("does_not_hold")).toBe(
+      'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows); members\' own rulings and label readings are unchanged.',
+    );
+  });
+
+  it("has the plain wording for any other verdict", () => {
+    expect(withdrawCopy("holds")).toBe("Members lose this class ruling. Their own rulings and label readings are unchanged.");
   });
 });

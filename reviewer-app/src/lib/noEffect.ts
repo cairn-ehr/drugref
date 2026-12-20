@@ -160,7 +160,7 @@ export function previewIsFor(previewedRequest: object | null, request: object): 
 /** The copy for withdrawing a class ruling: its own wording when the live ruling is a `does_not_hold`. */
 export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
   return liveVerdict === "does_not_hold"
-    ? 'Members lose this class-level "does not hold". Any "no effect" it completed is lost (the drugs are listed below). Members\' own rulings and label readings are unchanged.'
+    ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows); members\' own rulings and label readings are unchanged.'
     : "Members lose this class ruling. Their own rulings and label readings are unchanged.";
 }
 

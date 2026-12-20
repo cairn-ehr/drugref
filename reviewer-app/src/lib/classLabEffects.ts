@@ -92,38 +92,50 @@ function hasRulingOnKey(member: ClassMemberEvidence, draft: ClassDraft, verdict:
   );
 }
 
-/**
- * Classify one member against the draft, first match wins.
- * A `does_not_hold` draft is judged by rulings alone (a label reading states an effect, which
- * is what the ruling is about, so it says nothing for or against): a `holds` of the member's
- * own or of another class on the drafted key → contradicts; a `does_not_hold` there → supports;
- * otherwise neither.
- * A `holds` draft: (1) the member's own `does_not_hold` on the drafted key, or another class's
- * `does_not_hold` there → contradicts (the first carves it out); (2) a reading with the same
- * co-medication whose direction matches the draft's, or either side is `unspecified` →
- * supports (any role: a `holds` answers a reading in any role); (3) it has readings with the
- * same co-medication, all in the opposite direction → contradicts; (4) otherwise (nothing
- * found, no label read, or readings only under another co-medication) → neither. Absence is
- * never counted as contradiction.
- */
-export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): Stance {
-  if (draft.verdict === "does_not_hold") {
-    if (hasRulingOnKey(member, draft, "holds")) return "contradicts";
-    return hasRulingOnKey(member, draft, "does_not_hold") ? "supports" : "neither";
-  }
-  if (carvedOut(member, draft) || hasRulingOnKey(member, draft, "does_not_hold")) return "contradicts";
+/** The member's readings with the drafted co-medication whose direction matches the draft's (`unspecified` on either side matches). */
+function readingsOnKey(member: ClassMemberEvidence, draft: ClassDraft): { sameCo: number; agreeing: number } {
   const sameCo = member.readings.filter((reading): boolean =>
     sameCoMedication(reading.coMedication, draft.coMedication),
   );
-  const agrees = sameCo.some(
+  const agreeing = sameCo.filter(
     (reading): boolean =>
       reading.direction === draft.direction ||
       reading.direction === "unspecified" ||
       draft.direction === "unspecified",
   );
-  if (agrees) return "supports";
-  // Here every same-co-medication reading is in the opposite direction (step 2 took the rest).
-  return sameCo.length > 0 ? "contradicts" : "neither";
+  return { sameCo: sameCo.length, agreeing: agreeing.length };
+}
+
+/**
+ * Classify one member against the draft.
+ *
+ * A `does_not_hold` draft, first match wins: (1) a `holds` of the member's own or of another
+ * class on the drafted key → contradicts; (2) a `does_not_hold` there → supports (a ruling
+ * decides before any reading: the reviewer already answered what the label says); (3) a
+ * reading that matches the key (below) → contradicts, because the label states the effect the
+ * draft would rule out; (4) otherwise neither.
+ *
+ * A `holds` draft, first match wins: (1) the member's own `does_not_hold` on the drafted key,
+ * or another class's `does_not_hold` there → contradicts (the first carves it out); (2) a
+ * reading that matches the key → supports; (3) it has readings with the same co-medication,
+ * all in the opposite direction → contradicts; (4) otherwise (nothing found, no label read, or
+ * readings only under another co-medication) → neither.
+ *
+ * A reading matches the key when its co-medication equals the draft's and its direction equals
+ * the draft's, or either side is `unspecified`; its role is not compared (a `holds` answers a
+ * reading in any role). Absence is never counted as contradiction.
+ */
+export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): Stance {
+  const { sameCo, agreeing } = readingsOnKey(member, draft);
+  if (draft.verdict === "does_not_hold") {
+    if (hasRulingOnKey(member, draft, "holds")) return "contradicts";
+    if (hasRulingOnKey(member, draft, "does_not_hold")) return "supports";
+    return agreeing > 0 ? "contradicts" : "neither";
+  }
+  if (carvedOut(member, draft) || hasRulingOnKey(member, draft, "does_not_hold")) return "contradicts";
+  if (agreeing > 0) return "supports";
+  // Here every same-co-medication reading is in the opposite direction.
+  return sameCo > 0 ? "contradicts" : "neither";
 }
 
 /** Count supports / contradicts / neither over ALL members (the table may page; this never does). */

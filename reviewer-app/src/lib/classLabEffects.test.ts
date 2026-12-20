@@ -117,6 +117,30 @@ describe("memberStance by the drafted verdict", () => {
     expect(memberStance(member(overrides), { ...key, verdict: "does_not_hold" })).toBe(expected);
   });
 
+  describe("a does_not_hold draft against a label reading", () => {
+    const reads = (overrides: Partial<ClassMemberEvidence["readings"][number]>) =>
+      member({ readings: [{ ...memberReading({ kind: "none" }).readings[0], ...overrides }] });
+    const no = { ...key, verdict: "does_not_hold" } as const;
+
+    it.each([
+      ["a reading on the key", {}, "contradicts"],
+      ["an unspecified reading", { direction: "unspecified" as const }, "contradicts"],
+      ["a reading in the opposite direction", { direction: "low" as const }, "neither"],
+      ["a reading under another co-medication", { coMedication: { kind: "moiety", uuid: "w" } as const }, "neither"],
+      ["a reading in another role (role is not matched, as for a holds draft)", { roleRead: "monitoring" }, "contradicts"],
+    ])("%s is %s", (_what, overrides, expected) => {
+      expect(memberStance(reads(overrides), no)).toBe(expected);
+    });
+
+    it("an unspecified draft matches a reading in either direction", () => {
+      expect(memberStance(reads({ direction: "low" }), { ...no, direction: "unspecified" })).toBe("contradicts");
+    });
+
+    it("the member's own does_not_hold on the key still supports, reading or not", () => {
+      expect(memberStance({ ...reads({}), ownRulings: [own("does_not_hold")] }, no)).toBe("supports");
+    });
+  });
+
   it("a holds draft is contradicted by another class's does_not_hold on its key", () => {
     const other = member({ otherClassRulings: [classRuling({ ...key, verdict: "does_not_hold" })] });
     expect(memberStance(other, { ...key, verdict: "holds" })).toBe("contradicts");
