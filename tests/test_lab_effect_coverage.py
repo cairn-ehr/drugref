@@ -320,3 +320,32 @@ def test_the_cover_view_marks_a_joiner_uncovered(world):
     assert len(rulings) == 4
     assert sorted(rows) == sorted(
         [(i, a, True) for i in rulings] + [(i, b, False) for i in rulings])
+
+
+def test_all_roles_ruled_out_is_true_beneath_a_drug_cannot_establish(world):
+    """A masked drug again: its own "cannot be established" outranks the class "no",
+    but it would read "no effect" as soon as that ruling were withdrawn."""
+    conn, r, a, p = _class_world(world)
+    _rule(conn, subject_moiety_uuid=a, verdict="cannot_establish")
+    assert _state(conn, a) == "cannot_establish"
+    assert _all_ruled_out(conn, a) is True
+
+
+def test_an_unspecified_class_no_covers_a_member_in_both_directions(world):
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule_out(conn, subject_class_uuid=p, direction="unspecified")
+    assert (_state(conn, a), _state(conn, a, direction="low")) == (
+        "ruled_no_effect", "ruled_no_effect")
+
+
+def test_a_class_no_with_a_co_medication_counts_for_nothing(world):
+    """Spec 12.2 on the class path: "not with drug B" is not "no effect"."""
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    b = w.moiety(conn, r, "drugB")
+    _rule_out(conn, subject_class_uuid=p, co_medication_moiety_uuid=b)
+    assert _state(conn, a) == "not_examined" and _ruled_out(conn, a) == []
+    assert _all_ruled_out(conn, a) is False

@@ -20,10 +20,11 @@
 -- current member (db/092 rule 2), because there a joiner gets a warning too many, not
 -- reassurance.
 --
--- WHY VIEWS, AND WHY THREE. The rule "who is covered" and the rule "four roles ruled
--- out make no effect" must each have ONE home that everything reads -- the coverage
--- view, the reviewer service's preview and its guard, the class screen. A second copy
--- in Rust or TypeScript could drift from this one (design section 2, anti-goals).
+-- WHY VIEWS: THREE NEW, ONE REPLACED. The rule "who is covered" and the rule "four
+-- roles ruled out make no effect" must each have ONE home that everything reads -- the
+-- coverage view, the reviewer service's preview and its guard, the class screen. A
+-- second copy in Rust or TypeScript could drift from this one (design section 2,
+-- anti-goals).
 --   lab_effect_class_no_cover            -- who each class "no" covers (and who not)
 --   lab_effect_role_ruled_out_by_ruling  -- RULING grain: which rulings rule a role out
 --   lab_effect_role_ruled_out            -- DRUG grain: which ruling rules out which
@@ -167,7 +168,11 @@ WITH examined AS (
     SELECT moiety_uuid, analyte_code, query_direction,
            array_agg(role ORDER BY array_position(
                ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'],
-               role)) AS ruled_out_roles
+               role)) AS ruled_out_roles,
+           -- THE ONE HOME of "four means all": the four roles are the CHECK's four
+           -- (db/090) and the rows are DISTINCT, so four rows means all four. The
+           -- state's ruled_no_effect arm and the all_roles_ruled_out column read this.
+           count(*) = 4 AS all_four
     FROM   (SELECT DISTINCT moiety_uuid, analyte_code, query_direction, role
             FROM   drugref.lab_effect_role_ruled_out) o
     GROUP  BY moiety_uuid, analyte_code, query_direction
@@ -191,15 +196,14 @@ SELECT m.moiety_uuid,
                         AND  x.analyte_code = an.analyte_code
                         AND  x.direction IN (d.direction, 'unspecified'))
            THEN 'cannot_establish'
-         WHEN cardinality(ro.ruled_out_roles) = 4 THEN 'ruled_no_effect'
+         WHEN ro.all_four THEN 'ruled_no_effect'
          WHEN e.moiety_uuid IS NOT NULL THEN 'examined_nothing_found'
          ELSE 'not_examined'
        END AS state,
        COALESCE(ro.ruled_out_roles, ARRAY[]::text[]) AS ruled_out_roles,
        COALESCE(e.label_count, 0) AS label_count,
-       -- The four roles are the CHECK's four (db/090) and ruled_out is DISTINCT, so
-       -- four entries means all four.
-       COALESCE(cardinality(ro.ruled_out_roles) = 4, false) AS all_roles_ruled_out
+       -- No ruled_out row (nothing ruled out) means false, never NULL.
+       COALESCE(ro.all_four, false) AS all_roles_ruled_out
 FROM   drugref.substance_moiety m
 CROSS  JOIN drugref.lab_analyte an
 CROSS  JOIN (VALUES ('high'), ('low')) AS d(direction)
