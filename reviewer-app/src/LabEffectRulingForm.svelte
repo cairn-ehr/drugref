@@ -31,7 +31,7 @@
   import { currentAnswer, drugBlockShown, drugRevisionLine, drugWithdrawCopy, previewOutOfDate, previewRuling, STALE_PREVIEW_TEXT, withDigest, type PreviewAnswer } from "./lib/noEffect";
   import NoEffectPreview from "./NoEffectPreview.svelte";
   // `no_effect_changed`: the drugs the write would rule out changed since the preview (#321).
-  import { errorText, isNoEffectChanged, isStaleForm, isUnconfirmed } from "./lib/commandError";
+  import { errorText, isNoEffectChanged, isRecordedNotReloaded, isStaleForm, isUnconfirmed } from "./lib/commandError";
   import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
 
   let {
@@ -53,8 +53,11 @@
     withdrawing?: LabEffectRuling | null;
     onRecorded: (record: LabEffectRecord, request: CreateLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
-    /** The reply was lost: the ruling may already be live, so the panel reloads and says so. */
-    onUnconfirmed: (message: string) => void;
+    /**
+     * The reply was lost: the ruling may already be live, so the panel reloads and says so.
+     * `recorded`: it is known to be live, but the service could not read the record back (#397).
+     */
+    onUnconfirmed: (message: string, recorded?: boolean) => void;
     onCancel: () => void;
   } = $props();
   /** Why a pair has no release to review against. */
@@ -169,6 +172,7 @@
       }
       previewing = false;
       if (isStaleForm(error)) onStale(message);
+      else if (isRecordedNotReloaded(error)) onUnconfirmed(message, true);
       else if (isUnconfirmed(error)) onUnconfirmed(message);
       else errorMessage = message;
     } finally {

@@ -62,6 +62,22 @@ impl AppError {
         }
     }
 
+    /// Construct the 500 for a ruling write that COMMITTED but whose refreshed record could
+    /// not then be read (#397). The record is read after commit, so the table-wide lock is
+    /// not held for it; if that read fails the ruling is still live, so the answer must say
+    /// "recorded" (code `recorded_not_reloaded`: the app reloads) and never read as a failed
+    /// write. `cause` is logged, not shown.
+    pub fn recorded_not_reloaded(cause: AppError) -> Self {
+        tracing::error!(error = %cause.message, "ruling recorded; reading the record failed");
+        Self {
+            code: Some(ApiErrorCode::RecordedNotReloaded),
+            ..Self::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the ruling was recorded, but the updated record could not be read; reload the record to see it",
+            )
+        }
+    }
+
     /// Construct a client-visible missing-resource response.
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, message)
@@ -162,5 +178,18 @@ mod tests {
         let (status, body) = wire(AppError::conflict("no readings left")).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(body.code, None);
+    }
+
+    /// A ruling that committed but whose refreshed record could not be read (#397) must
+    /// not read as a failed write: a 500 that SAYS it was recorded, with a code the app
+    /// branches on to reload. The cause is logged, never shown.
+    #[tokio::test]
+    async fn a_failed_reload_after_commit_says_recorded() {
+        let cause = AppError::internal("connection reset while reading the record");
+        let (status, body) = wire(AppError::recorded_not_reloaded(cause)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body.code, Some(ApiErrorCode::RecordedNotReloaded));
+        assert!(body.error.contains("was recorded"), "{}", body.error);
+        assert!(!body.error.contains("connection reset"), "{}", body.error);
     }
 }

@@ -13,15 +13,15 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-20): issue 321 built, all three parts** (PROJECT-NOTES § "Issue 321: a class "does not hold" from
-the reviewer app"; its § "Issue 321 across the round" holds the owner's calls, the screen checklists and the small
-debts). **⇒ OWNER:** review and merge, in this order, PR 392 (part 1; CI green), PR 393 (part 2; CI green) and PR 398
-(part 3), each to `main`; confirm design §7's eleven calls and the build's; decide **issues 394, 395, 396** (unsigned
-member snapshot, recommended: sign a digest; unmasking writes preview nothing; rejoiners are covered unpreviewed); walk
-both screens (never walked by eye) on a scratch copy of `drugref_items389` at `db/103`. **⇒ NEXT (agent):** #397, then
-issue 321's small debts (after the merges); all else waits on a ruling, a trigger or data. **⇒ OWNER: make #124's check
-required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is
-meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+**Last round (2026-12-20): issue 397** (PROJECT-NOTES § "Lab-effect writes read the record back after commit"): both
+lab-effect writes now read the record after commit, off `db/100`'s table-wide lock; a failed read then answers
+`recorded_not_reloaded` (the app reloads). Issue 321 is merged (PRs 392, 393, 398), closed. **⇒ OWNER:** merge this
+round's PR; confirm issue 321's calls (PROJECT-NOTES § "Issue 321 across the round"); decide **issues 394, 395, 396**
+(unsigned member snapshot, recommended: sign a digest; unmasking writes preview nothing; rejoiners are covered
+unpreviewed); walk both screens (never walked by eye) on a scratch copy of `drugref_items389` at `db/103`. **⇒ NEXT
+(agent):** issue 321's small debts (same § "Known small debts"); all else waits on a ruling, a trigger or data. **⇒
+OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR
+description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
 `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
 prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
 `lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:
@@ -106,8 +106,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #321 (unmerged), #385,
-#394, #395, #396, #397;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #394, #395,
+#396;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
 #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
 **#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
 every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).

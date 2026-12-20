@@ -21,13 +21,14 @@ use crate::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
     },
-    lab_effects::{label_release, load_in, parse_key},
+    lab_effects::{label_release, load, load_in, parse_key},
     no_effect::{change, digest_of_pairs, guard, ruled_out_pairs, throwaway_id, Mode},
     AppError,
 };
 
 /// Append a ruling (or revise or withdraw the live one) atomically, then return the
-/// refreshed record. Idempotent: an identical live row is left alone.
+/// refreshed record, read after commit (a failed read then is `recorded_not_reloaded`).
+/// Idempotent: an identical live row is left alone.
 ///
 /// Guarded (issue 321): if the write would give any drug "no effect", the request's
 /// `expected_no_effect_digest` must be the digest [`preview`] returned for it, or the
@@ -78,7 +79,8 @@ enum Outcome {
 ///    [`throwaway_id`], so the identity sequence is never advanced.
 /// 4. The mode-specific tail, in an order that differs on purpose:
 ///    - Write: run the deferred checks, THEN read the change, check it with [`guard`],
-///      and commit. The deferred checks take `db/100`'s table-wide lock and wait for any
+///      and commit; the refreshed record is read only after commit, off the lock
+///      (#397). The deferred checks take `db/100`'s table-wide lock and wait for any
 ///      rival lab-effect write to commit, so the change read after them sees that rival.
 ///      Two overlapping writes on different targets (a class "no" and the drug's own,
 ///      which hold different target locks) therefore cannot both miss the fourth role:
@@ -184,9 +186,13 @@ async fn run(
             )
             .await?;
             guard(&shown, expected_digest)?;
-            // The refreshed record, read before commit so it shows the new row.
-            let record = load_in(&mut transaction, &input.target_key).await?;
             commit_ruling(transaction, STALE).await?;
+            // Read AFTER commit (#397), so `db/100`'s table-wide lock is already released
+            // and no rival writer waits on this read. A failure here is after the ruling
+            // is live, so it must say "recorded", never read as a refusal.
+            let record = load(pool, &input.target_key)
+                .await
+                .map_err(AppError::recorded_not_reloaded)?;
             Ok(Outcome::Recorded(record))
         }
         Mode::Preview => {

@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use crate::{
     authenticate_headers,
-    class_lab_effects::{digest_of, load_class_in, members_of},
+    class_lab_effects::{digest_of, load_class, load_class_in, members_of},
     decision_targets::{commit_ruling, lock_target, read_target_connection, run_deferred_checks},
     lab_effect_rows::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
@@ -43,7 +43,8 @@ const NO_EVIDENCE: &str =
     "no member has a label reading on this analyte; a new class ruling needs evidence";
 
 /// Append a class ruling (or revise or withdraw the live one) atomically, then return
-/// the refreshed class record. Idempotent: an identical live row is left alone (for a
+/// the refreshed class record, read after commit (a failed read then is
+/// `recorded_not_reloaded`, #397). Idempotent: an identical live row is left alone (for a
 /// `does_not_hold`, only while its snapshot still equals the members; see [`run`]).
 ///
 /// Guarded (issue 321): if the write would give any member "no effect", the request's
@@ -249,9 +250,14 @@ async fn run(
             )
             .await?;
             guard(&shown, expected_digest)?;
-            // The refreshed record, read before commit so it shows the new row.
-            let record = load_class_in(&mut transaction, target.class_uuid, Some(analyte)).await?;
             commit_ruling(transaction, STALE).await?;
+            // Read AFTER commit (#397): the class record reads reach and uncovered members
+            // for the whole class (about 1.8 s for the largest), which must not hold
+            // `db/100`'s table-wide lock. A failure here is after the ruling is live, so
+            // it says "recorded", never reads as a refusal.
+            let record = load_class(pool, target.class_uuid, Some(analyte))
+                .await
+                .map_err(AppError::recorded_not_reloaded)?;
             Ok(Outcome::Recorded(Box::new(record)))
         }
         Mode::Preview => {

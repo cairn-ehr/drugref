@@ -180,6 +180,10 @@ mod tests {
             serde_json::to_value(ApiErrorCode::NoEffectChanged).unwrap(),
             json!("no_effect_changed")
         );
+        assert_eq!(
+            serde_json::to_value(ApiErrorCode::RecordedNotReloaded).unwrap(),
+            json!("recorded_not_reloaded")
+        );
     }
 
     #[test]

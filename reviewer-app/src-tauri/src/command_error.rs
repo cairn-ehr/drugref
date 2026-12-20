@@ -162,6 +162,17 @@ mod tests {
         assert!(!other.unconfirmed);
     }
 
+    /// The service committed but could not read the record back (#397): its envelope and
+    /// code reach the GUI, which reloads; it is not "unconfirmed" (the service knows).
+    #[test]
+    fn a_recorded_but_not_reloaded_reply_keeps_its_code() {
+        let body = r#"{"error":"the ruling was recorded","code":"recorded_not_reloaded"}"#;
+        let error = decode(500, body).unwrap_err();
+        assert_eq!(error.code, Some(ApiErrorCode::RecordedNotReloaded));
+        assert_eq!(error.message, "the ruling was recorded");
+        assert!(!error.unconfirmed);
+    }
+
     /// A 4xx with an unreadable body (e.g. axum's own plain-text extractor rejection) was
     /// refused before any handler ran: still a confirmed refusal.
     #[test]
