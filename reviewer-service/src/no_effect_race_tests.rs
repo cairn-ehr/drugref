@@ -32,7 +32,7 @@ use crate::{
     class_lab_effect_write_tests::{class_rows, live},
     class_lab_effects::load_class,
     class_lab_effects_tests::pool,
-    decision_targets::commit_tests::live_pool,
+    decision_targets::commit_tests::{live_pool, until_waiting},
     lab_effect_write,
     live_class_seed::{insert_membership, insert_moiety, insert_ruling_as, seed_class},
     AppError,
@@ -164,33 +164,10 @@ enum Second {
     DrugNo,
 }
 
-/// How many sessions of the pool named `app` are waiting for `db/100`'s table-wide lock.
-/// That lock takes one bigint key (`objsubid = 1`); `lock_target`'s per-target advisory
-/// lock takes two int keys (`objsubid = 2`), so it is never counted. Ask on a pool, NOT
-/// inside the lock holder's transaction: `pg_stat_activity` is read once per transaction,
-/// so a session that connected after the first poll would never be seen there.
-async fn waiting_for_the_table_lock(pool: &PgPool, app: &str) -> i64 {
-    sqlx::query_scalar(
-        "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
-         WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND NOT l.granted \
-           AND a.application_name = $1",
-    )
-    .bind(app)
-    .fetch_one(pool)
-    .await
-    .expect("lock waiters")
-}
-
-/// Poll until `count` sessions of `app` wait for the table-wide lock (about 10 s at most).
-async fn until_waiting(pool: &PgPool, app: &str, count: i64) {
-    for _ in 0..200 {
-        if waiting_for_the_table_lock(pool, app).await == count {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("{count} write(s) never reached the table-wide lock");
-}
+/// `db/100`'s table-wide lock, for `until_waiting`. That lock takes one bigint key
+/// (`objsubid = 1`); `lock_target`'s per-target advisory lock takes two int keys
+/// (`objsubid = 2`), so it is never counted.
+const TABLE_LOCK: &str = "l.locktype = 'advisory' AND l.objsubid = 1";
 
 /// The race behind both tests below. The drug (the seed's reading member) has its own
 /// "no" on `more_dangerous` and `monitoring`. Two writes, both without a digest (their
@@ -273,16 +250,16 @@ async fn overlapping_writes(second: Second) {
     let (first, later) = match second {
         Second::ClassNo => {
             let first = tokio::spawn(drug_write);
-            until_waiting(&pool, &app, 1).await;
+            until_waiting(&pool, &app, TABLE_LOCK, 1).await;
             (first, tokio::spawn(class_write))
         }
         Second::DrugNo => {
             let first = tokio::spawn(class_write);
-            until_waiting(&pool, &app, 1).await;
+            until_waiting(&pool, &app, TABLE_LOCK, 1).await;
             (first, tokio::spawn(drug_write))
         }
     };
-    until_waiting(&pool, &app, 2).await;
+    until_waiting(&pool, &app, TABLE_LOCK, 2).await;
     holder.commit().await.expect("release the table-wide lock");
     let first: Result<(), AppError> = first.await.expect("first write task");
     let later: Result<(), AppError> = later.await.expect("second write task");
