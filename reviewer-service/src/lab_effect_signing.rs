@@ -312,7 +312,7 @@ pub(crate) mod tests {
     #[ignore = "requires a migrated Drugref PostgreSQL database"]
     async fn live_lab_effect_signing_round_trip() {
         use crate::{
-            lab_effects::create,
+            lab_effect_write::create,
             live_lab_seed::seed_lab_effect_pair,
             signing::{challenge, pending, submit},
             signing_core::encode_hex,
@@ -449,7 +449,7 @@ pub(crate) mod tests {
     #[tokio::test]
     #[ignore = "requires a migrated Drugref PostgreSQL database"]
     async fn live_lab_effect_revision_of_another_pair_is_refused() {
-        use crate::{lab_effects::create, live_lab_seed::seed_lab_effect_pair};
+        use crate::{lab_effect_write::create, live_lab_seed::seed_lab_effect_pair};
         use reviewer_domain::{
             CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
             LabEffectVerdict,

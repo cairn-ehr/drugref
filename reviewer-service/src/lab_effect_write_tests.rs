@@ -2,6 +2,7 @@
 //! (issue 321): `preview` reports what `create` would give "no effect" and leaves nothing
 //! behind; `create` refuses a gain whose digest was not previewed. They need a database
 //! migrated to `db/103` and seed their own fresh rows (`live_class_seed`, `live_lab_seed`).
+//! Run them with `--test-threads=1`: `footprint` reads the table-wide identity sequence.
 
 use axum::http::StatusCode;
 use reviewer_domain::{

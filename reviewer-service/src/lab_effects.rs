@@ -1,10 +1,10 @@
-//! Lab-effect review: the (drug, analyte) record read and the ruling write (#294 step 4).
+//! Lab-effect review: the (drug, analyte) record read (#294 step 4) and the helpers the
+//! ruling writes share (key parsing, the label release a ruling cites).
 //!
 //! Which label readings a ruling answers is decided ONLY by the database view
-//! `drugref.lab_effect_open_label_statement`; nothing here re-implements that rule.
-//! A ruling is appended to `drugref.curated_lab_effect` and supersedes the live row on
-//! its natural key, as the Python writer `curation_lab_effect.record_lab_effect_ruling`
-//! does.
+//! `drugref.lab_effect_open_label_statement`; nothing here re-implements that rule. The
+//! drug ruling write itself is in `lab_effect_write.rs`, the class one in
+//! `class_lab_effect_write.rs`.
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{
@@ -20,9 +20,6 @@ use crate::{
     signing::verification::{read_snapshot, relabel_unverified},
     AppError,
 };
-
-/// The ruling write lives in `lab_effect_write.rs`; re-exported so callers keep its path.
-pub use crate::lab_effect_write::create;
 
 /// Most evidence rows one record carries; a common drug has hundreds of occurrences.
 pub const EVIDENCE_LIMIT: i64 = 200;

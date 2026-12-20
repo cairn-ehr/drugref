@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::{
     class_lab_effect_write::create_class,
     class_lab_effect_write_tests::holds,
-    decisions, lab_effects,
+    decisions, lab_effect_write,
     live_class_seed::{insert_ruling, seed_class},
     live_graded_seed::seed_gui_moiety_ruling,
     live_lab_seed::seed_lab_effect_pair,
@@ -116,7 +116,7 @@ async fn live_drug_ruling_that_loses_the_commit_race_is_stale() {
     let subject = (None, Some(seed.moiety_uuid));
     insert_ruling(&mut *rival, subject, "potassium", "holds").await;
     let (result, ()) = tokio::join!(
-        lab_effects::create(&pool, &input, "tester"),
+        lab_effect_write::create(&pool, &input, "tester"),
         commit_once_awaited(rival, TABLE)
     );
     assert_stale(result);

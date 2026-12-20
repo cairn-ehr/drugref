@@ -418,7 +418,7 @@ async fn create_lab_effect_ruling(
         .validate()
         .map_err(|error| AppError::bad_request(error.0))?;
     let record =
-        lab_effects::create(&state.pool, &input, &authenticated.reviewer.full_name).await?;
+        lab_effect_write::create(&state.pool, &input, &authenticated.reviewer.full_name).await?;
     Ok((StatusCode::CREATED, Json(record)))
 }
 

@@ -49,8 +49,9 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("GET", "/v1/lab-effect-record", "targetKey is not canonical"),
     ("POST", "/v1/lab-effect-rulings", "targetKey is not a canonical lab-effect key"),
     ("POST", "/v1/lab-effect-rulings/preview", "targetKey is not a canonical lab-effect key"),
-    // Validated in `create_class`, the function behind the handler, not in the handler.
+    // Validated in `create_class` / `preview_class`, the functions behind the handlers.
     ("POST", "/v1/lab-effect-class-rulings", "expectedReachDigest is required for holds and does_not_hold"),
+    ("POST", "/v1/lab-effect-class-rulings/preview", "expectedReachDigest is required for holds and does_not_hold"),
     ("POST", "/v1/graded-pair-departures/acknowledgements", "rulingId must be positive"),
     ("POST", "/v1/review-evidence-references", "targetKey is not a canonical review target key"),
     ("POST", "/v1/signing-keys/current", "publicKeyHex must be 64 lowercase hexadecimal characters"),

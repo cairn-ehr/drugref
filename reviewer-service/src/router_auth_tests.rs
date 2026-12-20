@@ -85,6 +85,20 @@ pub(super) fn authenticated_requests() -> Vec<Case> {
         expected_revision_id: None,
         expected_no_effect_digest: None,
     };
+    let class_ruling = CreateClassLabEffectRulingRequest {
+        class_uuid: nil,
+        analyte_code: "potassium".into(),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+        expected_reach_digest: None,
+        expected_no_effect_digest: None,
+    };
     let ack_query = AckSignatureQuery {
         ack_ids: vec![1],
         key_fingerprint: "f".into(),
@@ -149,20 +163,12 @@ pub(super) fn authenticated_requests() -> Vec<Case> {
         (
             Method::POST,
             "/v1/lab-effect-class-rulings".into(),
-            body(CreateClassLabEffectRulingRequest {
-                class_uuid: nil,
-                analyte_code: "potassium".into(),
-                direction: LabEffectDirection::High,
-                role: LabEffectRole::Causes,
-                co_medication: CoMedication::None,
-                verdict: LabEffectVerdict::Holds,
-                onset_min_days: None,
-                onset_max_days: None,
-                method: None,
-                expected_revision_id: None,
-                expected_reach_digest: None,
-                expected_no_effect_digest: None,
-            }),
+            body(class_ruling.clone()),
+        ),
+        (
+            Method::POST,
+            "/v1/lab-effect-class-rulings/preview".into(),
+            body(class_ruling),
         ),
         (Method::GET, "/v1/graded-pair-departures".into(), None),
         (

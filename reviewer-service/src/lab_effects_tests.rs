@@ -1,7 +1,8 @@
 //! Live (`#[ignore]`) tests for `lab_effects`: each seeds its own fresh pair.
 
 use crate::lab_effect_rows::{insert_ruling, RulingSubject, RulingValues};
-use crate::lab_effects::{create, load, EVIDENCE_LIMIT};
+use crate::lab_effect_write::create;
+use crate::lab_effects::{load, EVIDENCE_LIMIT};
 use crate::live_lab_seed::{seed_extra_occurrences, seed_lab_effect_pair, LabSeed};
 use axum::http::StatusCode;
 use reviewer_domain::{

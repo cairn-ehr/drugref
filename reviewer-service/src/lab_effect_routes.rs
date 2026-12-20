@@ -1,5 +1,5 @@
-//! Lab-effect routes kept out of `lib.rs` (which sits at its size cap): the drug ruling
-//! preview (issue 321) and the three class routes (#294). `router()` merges them with one
+//! Lab-effect routes kept out of `lib.rs` (which sits at its size cap): the drug and class
+//! ruling previews (issue 321) and the three class routes (#294). `router()` merges them with one
 //! `.merge(lab_effect_routes::routes())`; `router_auth_tests.rs` counts the routes here
 //! together with `router()`'s, so each must also be listed in its request list.
 
@@ -34,6 +34,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/v1/lab-effect-class-rulings",
             post(class_lab_effect_write::create_handler),
+        )
+        .route(
+            "/v1/lab-effect-class-rulings/preview",
+            post(class_lab_effect_write::preview_handler),
         )
 }
 
