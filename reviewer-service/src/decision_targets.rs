@@ -166,10 +166,9 @@ pub(super) async fn commit_ruling(
 /// succeed where the write fails. A guarded write runs it BEFORE its second coverage
 /// read: the check takes `db/100`'s table-wide lock and waits for any rival's COMMIT, so
 /// that read sees the rival's ruling (design spec 5.3). The caller holds the write's
-/// transaction under READ COMMITTED (the check refuses to run above it); from here on its
-/// constraints stay IMMEDIATE, so nothing should be written after this call.
-// Task 6 (the drug write's preview mode) removes this allow.
-#[allow(dead_code)]
+/// transaction under READ COMMITTED (the check refuses to run above it). From here on its
+/// constraints stay IMMEDIATE: a later write in the transaction is checked at once, as
+/// its statement runs, instead of at COMMIT.
 pub(super) async fn run_deferred_checks(
     transaction: &mut Transaction<'_, Postgres>,
     stale: &str,
@@ -329,8 +328,9 @@ pub(super) async fn predecessor_release(
     }
 }
 
+// pub(crate): its rival-writer helpers also drive `lab_effect_write`'s lost-race test.
 #[cfg(test)]
-mod commit_tests;
+pub(crate) mod commit_tests;
 
 #[cfg(test)]
 mod tests {

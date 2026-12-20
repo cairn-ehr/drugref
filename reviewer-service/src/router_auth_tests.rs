@@ -60,7 +60,8 @@ fn body<T: Serialize>(input: T) -> Option<Value> {
     Some(serde_json::to_value(input).expect("request serialises"))
 }
 
-/// One well-formed request for every authenticated route, in `router()` order.
+/// One well-formed request for every authenticated route, in `router()` order (the
+/// routes `router()` merges in from `lab_effect_routes.rs` after the drug ruling write).
 pub(super) fn authenticated_requests() -> Vec<Case> {
     let nil = Uuid::nil();
     // The wire spelling of a review kind, for the query strings below.
@@ -71,6 +72,18 @@ pub(super) fn authenticated_requests() -> Vec<Case> {
         target_key: "k".into(),
         revision_id: 1,
         key_fingerprint: "f".into(),
+    };
+    let lab_effect_ruling = CreateLabEffectRulingRequest {
+        target_key: "k".into(),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+        expected_no_effect_digest: None,
     };
     let ack_query = AckSignatureQuery {
         ack_ids: vec![1],
@@ -120,18 +133,12 @@ pub(super) fn authenticated_requests() -> Vec<Case> {
         (
             Method::POST,
             "/v1/lab-effect-rulings".into(),
-            body(CreateLabEffectRulingRequest {
-                target_key: "k".into(),
-                direction: LabEffectDirection::High,
-                role: LabEffectRole::Causes,
-                co_medication: CoMedication::None,
-                verdict: LabEffectVerdict::Holds,
-                onset_min_days: None,
-                onset_max_days: None,
-                method: None,
-                expected_revision_id: None,
-                expected_no_effect_digest: None,
-            }),
+            body(lab_effect_ruling.clone()),
+        ),
+        (
+            Method::POST,
+            "/v1/lab-effect-rulings/preview".into(),
+            body(lab_effect_ruling),
         ),
         (Method::GET, "/v1/lab-effect-classes?q=ace".into(), None),
         (
@@ -322,19 +329,36 @@ fn calls(text: &str, name: &str) -> usize {
         .count()
 }
 
+/// The source text of the function that starts with `signature`, up to its closing brace.
+fn function_body<'a>(source: &'a str, signature: &str) -> &'a str {
+    let start = source.find(signature).expect("the function exists");
+    let end = start + source[start..].find("\n}\n").expect("the function ends");
+    &source[start..end]
+}
+
 /// A route added to `router()` must be added to the list above (or to
 /// `PUBLIC_HANDLERS`, if it is open on purpose), or this fails.
 ///
 /// axum cannot list a router's routes, so this counts the method calls in the
-/// source text of `router()`. Crude, but it turns "forgot the test" into a failure.
+/// source text of `router()` and of `lab_effect_routes::routes()`, the one router it
+/// merges in. Crude, but it turns "forgot the test" into a failure.
 #[test]
 fn every_route_in_the_router_is_covered() {
-    let source = include_str!("lib.rs");
-    let start = source.find("pub fn router(").expect("router() exists");
-    let end = start + source[start..].find("\n}\n").expect("router() ends");
-    let body = &source[start..end];
+    let body = function_body(include_str!("lib.rs"), "pub fn router(");
+    let merged = function_body(
+        include_str!("lab_effect_routes.rs"),
+        "pub(crate) fn routes(",
+    );
+    // The one merge this test knows how to count: its routes are counted below.
+    assert_eq!(
+        calls(body, "merge"),
+        1,
+        "router() merges an uncounted router"
+    );
+    assert!(body.contains(".merge(lab_effect_routes::routes())"));
+    let body_without_merge = body.replace(".merge(lab_effect_routes::routes())", "");
 
-    // The count below sees only these four methods, written in this function. Any
+    // The count below sees only these four methods, written in these functions. Any
     // other way of adding a route would be invisible to it, so each is refused until
     // this test is taught to count it.
     for unseen in [
@@ -352,16 +376,18 @@ fn every_route_in_the_router_is_covered() {
         "fallback",
         "fallback_service",
     ] {
-        assert_eq!(
-            calls(body, unseen),
-            0,
-            "router() calls {unseen}(, which this test cannot count",
-        );
+        for text in [body_without_merge.as_str(), merged] {
+            assert_eq!(
+                calls(text, unseen),
+                0,
+                "a router calls {unseen}(, which this test cannot count",
+            );
+        }
     }
 
     let handlers: usize = ["get", "post", "put", "delete"]
         .iter()
-        .map(|method| calls(body, method))
+        .map(|method| calls(body, method) + calls(merged, method))
         .sum();
     let listed = authenticated_requests();
     assert_eq!(

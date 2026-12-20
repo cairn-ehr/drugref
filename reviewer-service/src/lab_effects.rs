@@ -21,11 +21,8 @@ use crate::{
     AppError,
 };
 
-// The ruling write lives in `lab_effect_write.rs`, declared here only until `lib.rs` has
-// room for it; re-exported so callers keep its path.
-#[path = "lab_effect_write.rs"]
-mod lab_effect_write;
-pub use lab_effect_write::create;
+/// The ruling write lives in `lab_effect_write.rs`; re-exported so callers keep its path.
+pub use crate::lab_effect_write::create;
 
 /// Most evidence rows one record carries; a common drug has hundreds of occurrences.
 pub const EVIDENCE_LIMIT: i64 = 200;

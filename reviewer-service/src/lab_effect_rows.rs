@@ -12,9 +12,6 @@ use uuid::Uuid;
 
 use crate::AppError;
 
-#[path = "no_effect.rs"]
-pub(crate) mod no_effect;
-
 /// The stale-form conflict's display text. Clients branch on the `stale_form` code that
 /// [`AppError::stale`] attaches, never on this wording (#320).
 pub(crate) const STALE: &str = "ruling changed since this form was loaded; reload the record";
@@ -133,8 +130,9 @@ impl<'a> RulingValues<'a> {
 ///
 /// `explicit_id`: `None` takes the id from the identity sequence (every real write).
 /// `Some(id)` is for the "no effect" dry run (issue 321): the row is inserted with that id
-/// (`OVERRIDING SYSTEM VALUE`, see [`no_effect::throwaway_id`]), so a preview that is then
-/// rolled back never advances the sequence and never leaves a gap in revision numbers.
+/// (`OVERRIDING SYSTEM VALUE`, see [`crate::no_effect::throwaway_id`]), so a preview that
+/// is then rolled back never advances the sequence and never leaves a gap in revision
+/// numbers.
 pub(crate) async fn insert_ruling(
     transaction: &mut Transaction<'_, Postgres>,
     subject: RulingSubject,

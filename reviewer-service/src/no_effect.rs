@@ -29,8 +29,6 @@ use uuid::Uuid;
 use crate::{lab_effects::direction, AppError};
 
 /// Whether a ruling write is a dry run or the real, guarded write.
-// Task 6 (the drug write's preview mode) removes this allow.
-#[allow(dead_code)]
 pub(crate) enum Mode<'a> {
     /// Run every step, report the consequence, then roll back. Nothing is kept.
     Preview,
@@ -53,8 +51,6 @@ pub(crate) type Pair = (Uuid, LabEffectDirection);
 /// so the identity sequence is never advanced by a preview and real revision numbers stay
 /// gap-free. Real ids are far below 2^62; two concurrent previews meet on the primary key
 /// with odds of about 1 in 2^62 (and would then fail with a 500, never write).
-// Task 6 (the drug write's preview mode) removes this allow.
-#[allow(dead_code)]
 pub(crate) fn throwaway_id() -> i64 {
     // A v4 UUID's low half has two fixed variant bits on top and 62 random bits below.
     let (_, low) = Uuid::new_v4().as_u64_pair();
@@ -64,8 +60,6 @@ pub(crate) fn throwaway_id() -> i64 {
 /// The (drug, direction) pairs of `moieties` whose `all_roles_ruled_out` is true on the
 /// analyte, read from `lab_effect_coverage` (masked drugs, whose state is `stated` or
 /// `cannot_establish`, included: design spec 7, call 10). One query for all the drugs.
-// Task 6 (the drug write's preview mode) removes this allow.
-#[allow(dead_code)]
 pub(crate) async fn ruled_out_pairs(
     connection: &mut PgConnection,
     moieties: &[Uuid],
@@ -119,8 +113,6 @@ pub(crate) async fn digest_of_pairs(
 /// roles its own live rulings rule out, high then low) is read; `None` for a drug ruling.
 /// `counts` is passed through: whether this ruling can count toward "no effect".
 /// One query per view, never one per drug.
-// Task 6 (the drug write's preview mode) removes this allow.
-#[allow(dead_code)]
 pub(crate) async fn change(
     connection: &mut PgConnection,
     before: &BTreeSet<Pair>,
@@ -183,9 +175,17 @@ pub(crate) async fn change(
     // 2. The ruling behind each role of each gained drug.
     let mut sources = role_sources(connection, &gains, analyte_code, new_id).await?;
     for gain in &mut gains {
+        // A gain has at least four role rows, but this is a separate statement from the
+        // coverage read above and, under READ COMMITTED, sees a newer snapshot: a rival
+        // commit in between could leave none. A gain naming no ruling must not be shown.
         gain.roles = sources
             .remove(&(gain.moiety_uuid, gain.direction))
-            .unwrap_or_default();
+            .ok_or_else(|| {
+                AppError::internal(format!(
+                    "{} gained \"no effect\" with no role ruled out; preview it again",
+                    gain.display_name
+                ))
+            })?;
     }
 
     // 3. Where the class stands after the write.
@@ -215,8 +215,6 @@ pub(crate) async fn change(
 /// gains' digest: with gains, so that the set of drugs a write gives "no effect" is always
 /// one a preview showed (spec 5.3); without gains too, because the reviewer was then
 /// shown drugs that are no longer gained and should look again. Losses are never guarded.
-// Task 6 (the drug write's guarded write) removes this allow.
-#[allow(dead_code)]
 pub(crate) fn guard(
     preview: &NoEffectPreview,
     expected_digest: Option<&str>,

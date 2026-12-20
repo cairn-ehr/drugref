@@ -35,7 +35,7 @@ use super::commit_ruling;
 
 /// A two-connection pool whose sessions all carry one `application_name` unique to this
 /// test, so `commit_once_awaited` can tell the write under test from any other session.
-async fn live_pool() -> PgPool {
+pub(crate) async fn live_pool() -> PgPool {
     let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
         .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
     let options: PgConnectOptions = url.parse().expect("database url");
@@ -49,7 +49,7 @@ async fn live_pool() -> PgPool {
 
 /// Start the rival's transaction and take a lock on `table` that lets everyone else read
 /// it but makes their INSERT wait until the rival commits.
-async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> {
+pub(crate) async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> {
     let mut rival = pool.begin().await.expect("rival transaction");
     sqlx::query(&format!("LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE"))
         .execute(&mut *rival)
@@ -63,7 +63,7 @@ async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> 
 /// `application_name`, not the rival's own pid), so another test's waiter cannot release
 /// the rival early and let the write fail at its pre-check instead. Polls on the rival's
 /// own connection, because the test pool has only two.
-async fn commit_once_awaited(mut rival: Transaction<'static, Postgres>, table: &str) {
+pub(crate) async fn commit_once_awaited(mut rival: Transaction<'static, Postgres>, table: &str) {
     for _ in 0..200 {
         let awaited: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
