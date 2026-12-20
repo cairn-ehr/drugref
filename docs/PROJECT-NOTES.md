@@ -9407,7 +9407,7 @@ Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingFo
 **The whole of issue 321 is built**, in three parts on three stacked branches. Each part's pull request targets `main`
 and shows the earlier parts' commits until they merge. **Part 1** (pull request 392, `feat/321-class-does-not-hold`):
 `db/103` and the Python writer. **Part 2** (pull request 393, `feat/321-part-b-service`): the Rust domain and the
-service. **Part 3** (`feat/321-part-c-app`, its pull request opened after the whole-branch review): the reviewer app.
+service. **Part 3** (pull request 398, `feat/321-part-c-app`, opened after the whole-branch review): the reviewer app.
 **None is merged yet**: the owner reviews and merges them in that order. The issue ends with Part 3's pull request
 (its description carries the close). [Design](superpowers/specs/2026-12-19-drugref-class-no-effect-design.md),
 [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md). One subsection per part follows; the last one holds

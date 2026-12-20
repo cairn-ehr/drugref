@@ -15,13 +15,13 @@
 
 **Last round (2026-12-20): issue 321 built, all three parts** (PROJECT-NOTES § "Issue 321: a class "does not hold" from
 the reviewer app"; its § "Issue 321 across the round" holds the owner's calls, the screen checklists and the small
-debts). **⇒ OWNER:** review and merge, in this order, PR 392 (part 1; CI green), PR 393 (part 2) and PR 3: (number to be
-filled in by the controller) (part 3), each to `main`; confirm design §7's eleven calls and the build's; decide **issues
-394, 395, 396** (unsigned member snapshot, recommended: sign a digest; unmasking writes preview nothing; rejoiners are
-covered unpreviewed); walk both screens (never walked by eye) on a scratch copy of `drugref_items389` at `db/103`. **⇒
-NEXT (agent):** #397, then issue 321's small debts (after the merges); all else waits on a ruling, a trigger or data.
-**⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a
-PR description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+debts). **⇒ OWNER:** review and merge, in this order, PR 392 (part 1; CI green), PR 393 (part 2; CI green) and PR 398
+(part 3), each to `main`; confirm design §7's eleven calls and the build's; decide **issues 394, 395, 396** (unsigned
+member snapshot, recommended: sign a digest; unmasking writes preview nothing; rejoiners are covered unpreviewed); walk
+both screens (never walked by eye) on a scratch copy of `drugref_items389` at `db/103`. **⇒ NEXT (agent):** #397, then
+issue 321's small debts (after the merges); all else waits on a ruling, a trigger or data. **⇒ OWNER: make #124's check
+required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is
+meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
 `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
 prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
 `lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:

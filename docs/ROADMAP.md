@@ -1872,7 +1872,7 @@ previews again with a notice; the class screen lists a class "no"'s joiners with
 Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 219 (two of
 them from the final review's fix wave); Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a
 class "does not hold" from the reviewer app". **What remains:** the owner's review and merge of the three pull requests,
-in order (part 3's opens after the whole-branch review); the owner's calls listed in PROJECT-NOTES § "Issue 321 across
+in order (392, 393, then part 3's pull request 398); the owner's calls listed in PROJECT-NOTES § "Issue 321 across
 the round"; the manual walk of the two screens (not walked by eye; checklists in the same section); and **issue 394**
 (the member snapshot is not under the ruling's signature, though it now decides who reads "no effect"; owner decision),
 **issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
