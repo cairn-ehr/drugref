@@ -207,7 +207,8 @@ pub(crate) async fn load_in(
     let evidence_truncated = evidence.len() as i64 > EVIDENCE_LIMIT;
     evidence.truncate(EVIDENCE_LIMIT as usize);
 
-    // #311: live class `holds` rulings reaching this drug, shown read-only in its panel.
+    // #311: live class rulings reaching this drug (a `holds` of any class it is in, a
+    // `does_not_hold` only where it covers the drug), shown read-only in its panel.
     let class_rulings = crate::class_lab_effect_members::reaching_class_rulings(
         &mut *connection,
         target.moiety_uuid,

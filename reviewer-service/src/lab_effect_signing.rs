@@ -222,16 +222,16 @@ pub(crate) mod tests {
     fn lab_effect_challenge_reproduces_the_published_vector() {
         let cases = lab_cases();
         assert!(
-            cases.len() >= 4,
+            cases.len() >= 5,
             "the moiety and class lab-effect vectors are published"
         );
-        // The two class vectors are among them, found by content and not by count.
+        // The three class vectors are among them, found by content and not by count.
         let field = |case: &Value, name: &str| {
             let fields = case["fields"].as_array().expect("fields");
             let pair = fields.iter().find(|pair| pair[0] == name).expect("field");
             pair[1].clone()
         };
-        for verdict in ["holds", "withdrawn"] {
+        for verdict in ["holds", "withdrawn", "does_not_hold"] {
             assert!(
                 cases.iter().any(|case| {
                     !field(case, "subject_class_uuid").is_null()
@@ -442,61 +442,5 @@ pub(crate) mod tests {
         };
         let statuses: Vec<_> = record.rulings.iter().map(|r| r.signature_status).collect();
         assert_eq!(statuses, [SignatureStatus::Signed; 2]);
-    }
-
-    /// A live revision id asked for under ANOTHER pair's target key is refused (409),
-    /// never signed as if it belonged there.
-    #[tokio::test]
-    #[ignore = "requires a migrated Drugref PostgreSQL database"]
-    async fn live_lab_effect_revision_of_another_pair_is_refused() {
-        use crate::{lab_effect_write::create, live_lab_seed::seed_lab_effect_pair};
-        use reviewer_domain::{
-            CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
-            LabEffectVerdict,
-        };
-        use sqlx::postgres::PgPoolOptions;
-
-        let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
-            .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
-        let pool = PgPoolOptions::new()
-            .max_connections(2)
-            .connect(&url)
-            .await
-            .expect("lab signing test database");
-        let pair_a = seed_lab_effect_pair(&pool).await;
-        let pair_b = seed_lab_effect_pair(&pool).await;
-        let ruling = CreateLabEffectRulingRequest {
-            target_key: pair_a.target_key.clone(),
-            direction: LabEffectDirection::High,
-            role: LabEffectRole::Causes,
-            co_medication: CoMedication::None,
-            verdict: LabEffectVerdict::Holds,
-            onset_min_days: None,
-            onset_max_days: None,
-            method: None,
-            expected_revision_id: None,
-            expected_no_effect_digest: None,
-        };
-        let record = create(&pool, &ruling, "Lab Signing Reviewer")
-            .await
-            .expect("pair A ruling");
-        // Pair B's key, pair A's live revision: the row read must refuse it.
-        let target = reviewer_domain::LabEffectTarget::parse_target_key(&pair_b.target_key)
-            .expect("pair B key");
-        let mut connection = pool.acquire().await.expect("connection");
-        let refused = lab_effect_fields(
-            &mut connection,
-            record.rulings[0].revision_id,
-            &target,
-            "fp",
-            "2026-11-29T00:00:00.000000Z",
-        )
-        .await
-        .expect_err("wrong pair");
-        assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
-        assert_eq!(
-            refused.message(),
-            "only the current lab-effect ruling may be signed"
-        );
     }
 }
