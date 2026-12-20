@@ -7622,7 +7622,7 @@ query took **22.8 ms** with four live class roots, including the 3,626-member "C
 [MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
-- **The live Rust tests need `db/100` now (`db/095` in this round):** a `drugref_test` copy migrated forward
+- **The live Rust tests need `db/103` now (`db/095` in this round):** a `drugref_test` copy migrated forward
   (`reviewer-service/README.md`; this round used `drugref_review_class_scratch`). Never a lab database.
 - **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
   browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
@@ -9399,8 +9399,9 @@ Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingFo
 
 ## A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4477
 
-Part A of three (pull request 1; it does not close the issue). **Not built yet:** Part B (Rust domain and service:
-the preview by dry run, the guarded write, the routes) and Part C (the reviewer app). The plan lists their tasks.
+Part A of three (pull request 1; it does not close the issue). Part B (Rust domain and service) is built: § "The
+service previews and guards a class "does not hold"". **Not built yet:** Part C (the reviewer app). The plan lists its
+tasks.
 
 - **Owner rulings on issue 321 (2026-12-19).** Every class "no" preview says where the class stands; all five
   consequences put to the owner must be addressed; a class "no" reaches only the members previewed at the time of the
@@ -9449,6 +9450,67 @@ the preview by dry run, the guarded write, the routes) and Part C (the reviewer 
 
 Code map: `db/103_lab_effect_class_no_cover.sql`, `src/drugref/curation_lab_effect.py` (`record_lab_effect_ruling`,
 `_reach_is_current`, `_sorted_members_sql`).
+
+## The service previews and guards a class "does not hold" (#321 part 2, 2026-12-20) — no migration, suite unchanged
+
+Part B of three: plan Tasks 4–9 on branch `feat/321-part-b-service`, stacked on `feat/321-class-does-not-hold` (part
+1, pull request 392: CI green, awaiting the owner's review, **not merged**). It does not close the issue. **Not built
+yet:** Part C (the reviewer app, plan Tasks 10–14).
+
+- **Domain (`reviewer-domain/src/no_effect.rs`).** The preview's wire types: `NoEffectPreview` (gains, losses, the
+  class standing, `digest`, `counts`, `unchanged`), `NoEffectGain` / `NoEffectLoss`, `RoleRuledOut` with its
+  `RoleSource` (this ruling, the drug's own ruling, a class ruling), `ClassStanding`, `CoverageState`, and
+  `UncoveredMembers` / `UncoveredMember`. `ApiErrorCode::NoEffectChanged` (`no_effect_changed`, a 409).
+  `expected_no_effect_digest` on both ruling requests; `ReachingClassRuling.verdict`; `ClassLabEffectRecord.uncovered`.
+  Every new field an older service may not send is an `Option` with `serde(default)`. The class request's `validate`
+  accepts `does_not_hold`, which needs `expected_reach_digest` as `holds` does.
+- **The dry run (`reviewer-service/src/no_effect.rs`).** A preview runs the real write in a transaction that is rolled
+  back. The new row gets a throwaway id in [2^62, 2^63) (`throwaway_id`, inserted with `OVERRIDING SYSTEM VALUE`), so
+  a preview consumes no sequence value and leaves no row and no reach row. `ruled_out_pairs` reads the (drug,
+  direction) pairs ruled out on all four roles (`lab_effect_coverage.all_roles_ruled_out`, masked drugs included) before
+  and after; `digest_of_pairs` is their md5, sorted in SQL; `change` builds gains, losses, role sources and the class
+  standing from `db/103`'s views; `guard` compares the gains' digest with the one the reviewer was shown.
+- **The drug write** moved, verbatim, to `lab_effect_write.rs` (`create`, and `preview` sharing one inner `run`); the
+  routes are in `lab_effect_routes.rs`. **The class write** (`class_lab_effect_write.rs`) accepts `does_not_hold`,
+  has `preview_class`, and writes an identical class "no" again when its snapshot differs from the current members
+  (the "extend to current members" of design §5.5). Routes: `POST /v1/lab-effect-rulings/preview` and
+  `POST /v1/lab-effect-class-rulings/preview`, with the write routes' authentication and validation.
+- **Write-mode order, in both writes:** the deferred checks (`run_deferred_checks`: `SET CONSTRAINTS ALL IMMEDIATE`,
+  so the single-live table lock is taken now), then the second coverage read, then the guard, then COMMIT. Taking
+  the lock first makes two overlapping writes queue, so the second reads the first's committed row. Two race tests
+  (`no_effect_race_tests.rs`) pin the order for each write: both fail when the deferred checks are moved after the
+  coverage read.
+- **The records (Task 9).** The class record's `uncovered` lists, under each live class `does_not_hold`, the current
+  members it does not cover (read from `lab_effect_class_no_cover` where NOT `covered`; `Some(vec![])` when none). A
+  drug's class rulings, on the drug record and on its row in another class's record, include a class `does_not_hold`
+  only where that view marks the drug covered; every listed ruling carries its `verdict`. A class "no" is never
+  `carved_out` (a drug's own `holds` does not lift it in `lab_effect_coverage`). No cover logic is in Rust.
+- **Signing.** A class `does_not_hold` signs as any class ruling (`curated_lab_effect/v1`). A new vector, "a CLASS
+  lab-effect does_not_hold ruling", is published in `tests/fixtures/signing_vectors.json` (added in
+  `tests/make_signing_vectors.py`; no existing vector moved) and the Rust payload reproduces it.
+- **Controller rulings made during the build (⇒ OWNER to see):**
+  - a gain lists one role entry per ruling: a role ruled out by two rulings appears twice;
+  - the guard is strict: a digest that is sent must match; only "no gains and no digest" passes without one;
+  - an unchanged class preview still carries the standing (design §1, ruling 1, has no exception);
+  - the unchanged (idempotent) path of both writes writes nothing and does not check a sent digest (nothing can be
+    gained unseen when nothing is written);
+  - a preview of a first class "no" still needs a member reading on the analyte (the evidence check stays, §7 call 9).
+- **Test helpers.** `decision_targets::commit_tests::until_waiting` is the one poll for "a writer is blocked on a
+  lock". It polls from a pool of its own, never inside the lock holder's transaction: PostgreSQL reads
+  `pg_stat_activity` once per transaction, so a session that connected after the first poll was never seen there
+  (`commit_once_awaited` did that; fixed in this part). `live_lab_effect_revision_of_another_pair_is_refused` moved,
+  verbatim, from `lab_effect_signing.rs` (it was 502 lines) to `class_lab_effect_signing_tests.rs`.
+  `tests/test_lab_effect_reader_contract.py` had not followed the drug write's move to `lab_effect_write.rs` (the
+  Python suite failed on the branch from that move until Task 9); it now lists that file and `reaching_rows`' second
+  arm.
+- **Counts.** Rust: `reviewer-service` 38 database-free, live set 94 passed; `reviewer-domain` 55; `src-tauri` 19.
+  The live tests need `db/103` (service README). The Python suite is unchanged (4477): the new vector joins existing
+  data-driven tests.
+
+Code map: `reviewer-domain/src/no_effect.rs`; `reviewer-service/src/no_effect.rs`, `lab_effect_write.rs`,
+`lab_effect_routes.rs`, `class_lab_effect_write.rs`, `class_lab_effect_members.rs` (`reaching_rows`,
+`uncovered_by_ruling`); tests `no_effect_tests.rs`, `lab_effect_write_tests.rs`, `class_no_effect_tests.rs`,
+`no_effect_race_tests.rs`, `class_lab_effects/no_cover_tests.rs`, `class_lab_effect_signing_tests.rs`.
 
 ## The standing open-issue ledger
 
@@ -9830,8 +9892,9 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI,
 with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **in progress**: part 1 of
-3 (`db/103` and the Python writer) built 2026-12-20 (§ "A class "does not hold" covers only its snapshot"); Parts B
-(service) and C (reviewer app) not built · **#322** that round's deferred review minors: the reviewer-app ones **done
+3 (`db/103` and the Python writer) built 2026-12-20 (§ "A class "does not hold" covers only its snapshot"); part 2 of
+3 (the service) built 2026-12-20 (§ "The service previews and guards a class "does not hold""); Part C (reviewer app)
+not built · **#322** that round's deferred review minors: the reviewer-app ones **done
 2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
 analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
 `serde(default)` owner call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is
@@ -10208,7 +10271,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/100 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/103 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.
