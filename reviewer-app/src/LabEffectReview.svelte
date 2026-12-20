@@ -156,7 +156,12 @@
    * but could not be read back, #397): reload to show what the service holds.
    */
   function unconfirmed(message: string, recorded = false): void {
-    if (recorded) return reloadSaying("The ruling was recorded, but the review service could not read the record back.");
+    if (recorded) {
+      reloadSaying("The ruling was recorded, but the review service could not read the record back.");
+      // It is live, so the queue (and a class screen above) must learn of it as on a success.
+      onRecorded(item.targetKey);
+      return;
+    }
     reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of rulings, it is in force.`);
   }
 

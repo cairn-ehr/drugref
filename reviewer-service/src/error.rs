@@ -66,9 +66,14 @@ impl AppError {
     /// not then be read (#397). The record is read after commit, so the table-wide lock is
     /// not held for it; if that read fails the ruling is still live, so the answer must say
     /// "recorded" (code `recorded_not_reloaded`: the app reloads) and never read as a failed
-    /// write. `cause` is logged, not shown.
-    pub fn recorded_not_reloaded(cause: AppError) -> Self {
-        tracing::error!(error = %cause.message, "ruling recorded; reading the record failed");
+    /// write. `cause` is logged with the committed `ruling_id`, not shown; a database
+    /// cause's detail is in the `internal` log line just before (its message is generic).
+    pub fn recorded_not_reloaded(cause: AppError, ruling_id: i64) -> Self {
+        tracing::error!(
+            ruling_id,
+            error = %cause.message,
+            "ruling recorded; reading the record failed"
+        );
         Self {
             code: Some(ApiErrorCode::RecordedNotReloaded),
             ..Self::new(
@@ -186,7 +191,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_reload_after_commit_says_recorded() {
         let cause = AppError::internal("connection reset while reading the record");
-        let (status, body) = wire(AppError::recorded_not_reloaded(cause)).await;
+        let (status, body) = wire(AppError::recorded_not_reloaded(cause, 7)).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body.code, Some(ApiErrorCode::RecordedNotReloaded));
         assert!(body.error.contains("was recorded"), "{}", body.error);

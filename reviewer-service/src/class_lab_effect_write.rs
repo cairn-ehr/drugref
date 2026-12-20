@@ -257,7 +257,7 @@ async fn run(
             // it says "recorded", never reads as a refusal.
             let record = load_class(pool, target.class_uuid, Some(analyte))
                 .await
-                .map_err(AppError::recorded_not_reloaded)?;
+                .map_err(|cause| AppError::recorded_not_reloaded(cause, new_id))?;
             Ok(Outcome::Recorded(Box::new(record)))
         }
         Mode::Preview => {

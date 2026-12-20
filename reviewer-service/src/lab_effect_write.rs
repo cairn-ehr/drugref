@@ -192,7 +192,7 @@ async fn run(
             // is live, so it must say "recorded", never read as a refusal.
             let record = load(pool, &input.target_key)
                 .await
-                .map_err(AppError::recorded_not_reloaded)?;
+                .map_err(|cause| AppError::recorded_not_reloaded(cause, new_id))?;
             Ok(Outcome::Recorded(record))
         }
         Mode::Preview => {

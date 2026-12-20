@@ -9905,8 +9905,10 @@ reviewer's lab-effect write waited. The issue's option 1 is built.
   passes the code through (`refusal`, not `unconfirmed`, because the service knows it committed);
   `isRecordedNotReloaded` (`src/lib/commandError.ts`); both ruling forms call `onUnconfirmed(message, true)`, and the
   two panels then reload with "The ruling was recorded, but the review service could not read the record back." (the
-  class screen says "The class ruling …"). An older app drops the unknown code and shows the service's text, which
-  still says the ruling was recorded.
+  class screen says "The class ruling …"). The drug panel also calls `onRecorded` then, as on a success, so the queue
+  and a class screen above it learn the ruling is live (final review). The log line carries the committed `ruling_id`;
+  a database cause's detail is in the `internal` line logged just before it. An older app drops the unknown code and
+  shows the service's text, which still says the ruling was recorded. `reviewer-service/README.md` documents the 500.
 - **Tests.** `error.rs` `a_failed_reload_after_commit_says_recorded` (status, code, the "was recorded" text, the cause
   not shown); the domain's spelling test; `command_error.rs` `a_recorded_but_not_reloaded_reply_keeps_its_code`;
   vitest `isRecordedNotReloaded`. No test forces a real read failure after a real commit (there is no seam to fail

@@ -6,12 +6,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-/** The service's machine-readable refusal reasons (`reviewer_domain::ApiErrorCode`). */
+/** The service's machine-readable failure reasons (`reviewer_domain::ApiErrorCode`); `recorded_not_reloaded` means it DID commit. */
 export type ApiErrorCode = "stale_form" | "no_effect_changed" | "recorded_not_reloaded";
 
 /** A failed ruling command, as the forms receive it. */
 export class CommandError extends Error {
-  /** The service's refusal reason, when it gave one. */
+  /** The service's failure reason, when it gave one. */
   readonly code: ApiErrorCode | null;
   /** True when the write may already have committed (request or reply lost, unreadable, or a proxy 5xx). */
   readonly unconfirmed: boolean;

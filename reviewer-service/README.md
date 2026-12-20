@@ -68,6 +68,10 @@ A ruling write refused because someone else ruled first answers 409 with the cod
 CLI, which may only be noticed when the database checks the commit (since `db/100` that
 check also catches two overlapping commits, #376).
 
+A lab-effect ruling write reads its refreshed record back after commit (#397). If that
+read fails it answers 500 with the code `recorded_not_reloaded`: the ruling **was**
+recorded and is live, so a client must reload the record, not retry the write.
+
 `GET` and `POST /v1/signing-keys/current` expose the authenticated reviewer's public
 key enrolments; private key material never enters this service. `GET
 /v1/pending-signatures` lists current GUI revisions awaiting their first signature.

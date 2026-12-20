@@ -8,6 +8,8 @@
 //!   was loaded. The service sets this code; the GUI reloads and lets the reviewer decide again.
 //! - `code == Some(NoEffectChanged)`: the "no effect" preview the reviewer saw no longer matches
 //!   what the write would do (#321); the GUI previews again before the reviewer decides.
+//! - `code == Some(RecordedNotReloaded)`: a 500 from the service itself saying the ruling WAS
+//!   committed but its record could not be read back (#397); the GUI reloads and says so.
 //! - `unconfirmed == true`: the request or its reply was lost, a success reply could not be
 //!   read, or a 5xx came from something other than the service (a proxy). The service commits
 //!   before it replies, so the ruling MAY already be live: the GUI must say "not confirmed",
@@ -76,7 +78,8 @@ pub(crate) async fn decode_response<T: DeserializeOwned>(
 /// Turn a non-success reply into the error the GUI receives.
 pub(crate) fn refusal(status: StatusCode, body: &[u8]) -> CommandError {
     match serde_json::from_slice::<RefusalBody>(body) {
-        // The service's own envelope: it refused and wrote nothing.
+        // The service's own envelope: it knows the outcome. Mostly a refusal that wrote
+        // nothing; `RecordedNotReloaded` says it committed (#397). Either way not unconfirmed.
         Ok(body) => CommandError {
             message: body.error,
             // A code this build does not know (a newer service) is dropped, not the message.
