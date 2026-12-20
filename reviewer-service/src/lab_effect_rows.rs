@@ -127,6 +127,12 @@ impl<'a> RulingValues<'a> {
 /// foreign-key violation (23503, e.g. an unknown co-medication) becomes a 400 naming the
 /// constraint, and every other database error stays a 500. A class ruling cites no
 /// question (`None`); a drug ruling cites its (drug, analyte) worklist question.
+///
+/// `explicit_id`: `None` takes the id from the identity sequence (every real write).
+/// `Some(id)` is for the "no effect" dry run (issue 321): the row is inserted with that id
+/// (`OVERRIDING SYSTEM VALUE`, see [`crate::no_effect::throwaway_id`]), so a preview that
+/// is then rolled back never advances the sequence and never leaves a gap in revision
+/// numbers.
 pub(crate) async fn insert_ruling(
     transaction: &mut Transaction<'_, Postgres>,
     subject: RulingSubject,
@@ -134,6 +140,7 @@ pub(crate) async fn insert_ruling(
     question_uuid: Option<Uuid>,
     reviewed_by: &str,
     reviewed_against: &str,
+    explicit_id: Option<i64>,
 ) -> Result<i64, AppError> {
     let (subject_moiety, subject_class) = match subject {
         RulingSubject::Moiety(uuid) => (Some(uuid), None),
@@ -144,40 +151,56 @@ pub(crate) async fn insert_ruling(
         CoMedication::Moiety { uuid } => (Some(uuid), None),
         CoMedication::Class { uuid } => (None, Some(uuid)),
     };
-    sqlx::query_scalar(
+    // The id column and its value are spelled only when an id is given ($15).
+    let (id_column, overriding, id_value) = match explicit_id {
+        Some(_) => (
+            "curated_lab_effect_id, ",
+            "OVERRIDING SYSTEM VALUE ",
+            "$15, ",
+        ),
+        None => ("", "", ""),
+    };
+    let sql = format!(
         "INSERT INTO drugref.curated_lab_effect \
-         (subject_moiety_uuid, subject_class_uuid, analyte_code, direction, role, \
+         ({id_column}subject_moiety_uuid, subject_class_uuid, analyte_code, direction, role, \
           co_medication_moiety_uuid, co_medication_class_uuid, verdict, onset_min_days, \
           onset_max_days, method, question_uuid, source, reviewed_by, reviewed_against) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'DRUGREF', $13, $14) \
-         RETURNING curated_lab_effect_id",
-    )
-    .bind(subject_moiety)
-    .bind(subject_class)
-    .bind(values.analyte_code)
-    .bind(values.direction.as_str())
-    .bind(values.role.as_str())
-    .bind(moiety)
-    .bind(class)
-    .bind(values.verdict.as_str())
-    .bind(values.onset_min_days)
-    .bind(values.onset_max_days)
-    .bind(values.method)
-    .bind(question_uuid)
-    .bind(reviewed_by)
-    .bind(reviewed_against)
-    .fetch_one(&mut **transaction)
-    .await
-    .map_err(|error| match &error {
-        // 23514 = CHECK violation, 23503 = foreign-key violation (e.g. unknown co-medication).
-        sqlx::Error::Database(db) if matches!(db.code().as_deref(), Some("23514" | "23503")) => {
-            AppError::bad_request(format!(
-                "{}: the ruling violates a database rule",
-                db.constraint().unwrap_or("database constraint")
-            ))
-        }
-        _ => AppError::from(error),
-    })
+         {overriding}VALUES ({id_value}$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
+         'DRUGREF', $13, $14) RETURNING curated_lab_effect_id"
+    );
+    let mut query = sqlx::query_scalar(&sql)
+        .bind(subject_moiety)
+        .bind(subject_class)
+        .bind(values.analyte_code)
+        .bind(values.direction.as_str())
+        .bind(values.role.as_str())
+        .bind(moiety)
+        .bind(class)
+        .bind(values.verdict.as_str())
+        .bind(values.onset_min_days)
+        .bind(values.onset_max_days)
+        .bind(values.method)
+        .bind(question_uuid)
+        .bind(reviewed_by)
+        .bind(reviewed_against);
+    if let Some(id) = explicit_id {
+        query = query.bind(id);
+    }
+    query
+        .fetch_one(&mut **transaction)
+        .await
+        .map_err(|error| match &error {
+            // 23514 = CHECK violation, 23503 = foreign-key violation (e.g. unknown co-medication).
+            sqlx::Error::Database(db)
+                if matches!(db.code().as_deref(), Some("23514" | "23503")) =>
+            {
+                AppError::bad_request(format!(
+                    "{}: the ruling violates a database rule",
+                    db.constraint().unwrap_or("database constraint")
+                ))
+            }
+            _ => AppError::from(error),
+        })
 }
 
 /// The live (unsuperseded) row on the ruling's natural key, if any: subject, analyte,

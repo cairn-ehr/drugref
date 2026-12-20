@@ -1,7 +1,8 @@
 //! Live (`#[ignore]`) tests for `lab_effects`: each seeds its own fresh pair.
 
 use crate::lab_effect_rows::{insert_ruling, RulingSubject, RulingValues};
-use crate::lab_effects::{create, load, EVIDENCE_LIMIT};
+use crate::lab_effect_write::create;
+use crate::lab_effects::{load, EVIDENCE_LIMIT};
 use crate::live_lab_seed::{seed_extra_occurrences, seed_lab_effect_pair, LabSeed};
 use axum::http::StatusCode;
 use reviewer_domain::{
@@ -33,6 +34,7 @@ fn request(seed: &LabSeed) -> CreateLabEffectRulingRequest {
         onset_max_days: None,
         method: None,
         expected_revision_id: None,
+        expected_no_effect_digest: None,
     }
 }
 
@@ -219,6 +221,7 @@ async fn live_lab_check_violation_is_a_bad_request() {
         Some(seed.question_uuid),
         "t",
         "r",
+        None,
     )
     .await
     .expect_err("check violation");
@@ -311,6 +314,7 @@ async fn live_lab_unknown_co_medication_is_a_bad_request() {
         Some(seed.question_uuid),
         "t",
         "r",
+        None,
     )
     .await
     .expect_err("foreign key violation");

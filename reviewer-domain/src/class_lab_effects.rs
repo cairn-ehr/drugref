@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::lab_effects::{check_method_and_onset, check_withdrawal, is_analyte_code};
+use crate::no_effect::UncoveredMembers;
 use crate::{
     CoMedication, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
     ValidationError,
@@ -164,6 +165,10 @@ pub struct ReachingClassRuling {
     pub co_medication_name: Option<String>,
     /// Whether the drug's own ruling carves it out of the class ruling.
     pub carved_out: bool,
+    /// The class ruling's finding. `None`: an older service did not send it, meaning
+    /// `holds`.
+    #[serde(default)]
+    pub verdict: Option<LabEffectVerdict>,
 }
 
 /// Everything known about one class member for one analyte.
@@ -229,9 +234,14 @@ pub struct ClassLabEffectRecord {
     pub next_reviewed_against: Option<String>,
     /// Ruling history, oldest first.
     pub rulings: Vec<LabEffectRuling>,
+    /// Members each live class `does_not_hold` does not cover, one entry per ruling that
+    /// has any. `None`: an older service did not send it.
+    #[serde(default)]
+    pub uncovered: Option<Vec<UncoveredMembers>>,
 }
 
-/// A reviewer's class-level ruling: `holds` or taking one back (`withdrawn`).
+/// A reviewer's class-level ruling: `holds`, `does_not_hold`, or taking one back
+/// (`withdrawn`).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateClassLabEffectRulingRequest {
@@ -245,7 +255,7 @@ pub struct CreateClassLabEffectRulingRequest {
     pub role: LabEffectRole,
     /// Co-medication condition ruled on.
     pub co_medication: CoMedication,
-    /// The finding: `holds` or `withdrawn`.
+    /// The finding: `holds`, `does_not_hold` or `withdrawn`.
     pub verdict: LabEffectVerdict,
     /// Earliest onset, in days after starting the drug.
     pub onset_min_days: Option<i32>,
@@ -255,15 +265,21 @@ pub struct CreateClassLabEffectRulingRequest {
     pub method: Option<String>,
     /// Revision the reviewer saw as current; required to withdraw.
     pub expected_revision_id: Option<i64>,
-    /// Reach digest the reviewer saw; required for `holds`, ignored for `withdrawn`
+    /// Reach digest the reviewer saw; required for `holds` and `does_not_hold`, ignored
+    /// for `withdrawn`
     /// (a membership change never blocks taking a ruling back).
     pub expected_reach_digest: Option<String>,
+    /// `NoEffectPreview::digest` the reviewer saw; the write is refused with
+    /// `no_effect_changed` when the preview would now differ. `None`: not sent (older
+    /// client).
+    #[serde(default)]
+    pub expected_no_effect_digest: Option<String>,
 }
 
 impl CreateClassLabEffectRulingRequest {
     /// Check the analyte code's shape (as the class key does), the verdict and the fields
-    /// it needs, then the method and onset rules shared with drug rulings. `holds` needs
-    /// the reach digest; `withdrawn` needs the revision being taken back and carries no
+    /// it needs, then the method and onset rules shared with drug rulings. `holds` and
+    /// `does_not_hold` need the reach digest; `withdrawn` needs the revision being taken back and carries no
     /// onset or method.
     pub fn validate(mut self) -> Result<Self, ValidationError> {
         if !is_analyte_code(&self.analyte_code) {
@@ -272,14 +288,14 @@ impl CreateClassLabEffectRulingRequest {
             ));
         }
         match self.verdict {
-            LabEffectVerdict::Holds => {
+            LabEffectVerdict::Holds | LabEffectVerdict::DoesNotHold => {
                 if self
                     .expected_reach_digest
                     .as_deref()
                     .is_none_or(str::is_empty)
                 {
                     return Err(ValidationError(
-                        "expectedReachDigest is required for holds".into(),
+                        "expectedReachDigest is required for holds and does_not_hold".into(),
                     ));
                 }
             }
@@ -291,7 +307,7 @@ impl CreateClassLabEffectRulingRequest {
             )?,
             _ => {
                 return Err(ValidationError(
-                    "class rulings are holds or withdrawn".into(),
+                    "class rulings are holds, does_not_hold or withdrawn".into(),
                 ))
             }
         }
@@ -327,6 +343,7 @@ mod tests {
             method: None,
             expected_revision_id: None,
             expected_reach_digest: Some("abc".into()),
+            expected_no_effect_digest: None,
         }
     }
 
@@ -359,16 +376,37 @@ mod tests {
     }
 
     #[test]
-    fn class_request_accepts_only_holds_and_withdrawn() {
-        for verdict in [
-            LabEffectVerdict::DoesNotHold,
-            LabEffectVerdict::CannotEstablish,
-        ] {
-            let mut input = request();
-            input.verdict = verdict;
-            assert!(input.validate().is_err(), "{verdict:?}");
-        }
+    fn class_request_accepts_holds_does_not_hold_and_withdrawn() {
+        let mut input = request();
+        input.verdict = LabEffectVerdict::CannotEstablish;
+        assert!(input.validate().is_err(), "cannot_establish is refused");
+        let mut input = request();
+        input.verdict = LabEffectVerdict::DoesNotHold;
+        assert!(input.clone().validate().is_ok());
+        input.expected_reach_digest = None;
+        let refusal = input.validate().expect_err("no digest");
+        assert_eq!(
+            refusal.0,
+            "expectedReachDigest is required for holds and does_not_hold"
+        );
         assert!(request().validate().is_ok());
+    }
+
+    #[test]
+    fn old_json_without_the_new_fields_still_decodes() {
+        let mut wire = serde_json::to_value(request()).unwrap();
+        wire.as_object_mut()
+            .unwrap()
+            .remove("expectedNoEffectDigest");
+        let decoded: CreateClassLabEffectRulingRequest = serde_json::from_value(wire).unwrap();
+        assert_eq!(decoded.expected_no_effect_digest, None);
+        let ruling: ReachingClassRuling = serde_json::from_value(json!({
+            "revisionId": 1, "classUuid": CLASS, "className": "C", "classSource": "S",
+            "direction": "high", "role": "causes", "coMedication": {"kind": "none"},
+            "coMedicationName": null, "carvedOut": false
+        }))
+        .unwrap();
+        assert_eq!(ruling.verdict, None);
     }
 
     #[test]

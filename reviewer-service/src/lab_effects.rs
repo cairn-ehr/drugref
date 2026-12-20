@@ -1,26 +1,22 @@
-//! Lab-effect review: the (drug, analyte) record read and the ruling write (#294 step 4).
+//! Lab-effect review: the (drug, analyte) record read (#294 step 4) and the helpers the
+//! ruling writes share (key parsing, the label release a ruling cites).
 //!
 //! Which label readings a ruling answers is decided ONLY by the database view
-//! `drugref.lab_effect_open_label_statement`; nothing here re-implements that rule.
-//! A ruling is appended to `drugref.curated_lab_effect` and supersedes the live row on
-//! its natural key, as the Python writer `curation_lab_effect.record_lab_effect_ruling`
-//! does.
+//! `drugref.lab_effect_open_label_statement`; nothing here re-implements that rule. The
+//! drug ruling write itself is in `lab_effect_write.rs`, the class one in
+//! `class_lab_effect_write.rs`.
 
 use chrono::{DateTime, Utc};
 use reviewer_domain::{
-    CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectEvidence,
-    LabEffectReading, LabEffectRecord, LabEffectRole, LabEffectRuling, LabEffectTarget,
-    LabEffectVerdict, ReviewKind, SignatureStatus,
+    CoMedication, LabEffectDirection, LabEffectEvidence, LabEffectReading, LabEffectRecord,
+    LabEffectRole, LabEffectRuling, LabEffectTarget, LabEffectVerdict, ReviewKind, SignatureStatus,
 };
 use sqlx::{FromRow, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    decision_targets::{commit_ruling, lock_target, parse_target, resolve_question, ReviewTarget},
-    lab_effect_rows::{
-        insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
-        RulingValues, STALE,
-    },
+    decision_targets::{parse_target, ReviewTarget},
+    lab_effect_rows::RulingSubject,
     signing::verification::{read_snapshot, relabel_unverified},
     AppError,
 };
@@ -48,7 +44,7 @@ pub(crate) fn co_medication(kind: &str, uuid: Uuid) -> Result<CoMedication, AppE
 }
 
 /// Parse a request's target key into the pair it names (the shared target parser).
-fn parse_key(target_key: &str) -> Result<LabEffectTarget, AppError> {
+pub(crate) fn parse_key(target_key: &str) -> Result<LabEffectTarget, AppError> {
     match parse_target(ReviewKind::LabEffect, target_key)? {
         ReviewTarget::LabEffect {
             moiety_uuid,
@@ -211,7 +207,8 @@ pub(crate) async fn load_in(
     let evidence_truncated = evidence.len() as i64 > EVIDENCE_LIMIT;
     evidence.truncate(EVIDENCE_LIMIT as usize);
 
-    // #311: live class `holds` rulings reaching this drug, shown read-only in its panel.
+    // #311: live class rulings reaching this drug (a `holds` of any class it is in, a
+    // `does_not_hold` only where it covers the drug), shown read-only in its panel.
     let class_rulings = crate::class_lab_effect_members::reaching_class_rulings(
         &mut *connection,
         target.moiety_uuid,
@@ -314,7 +311,7 @@ pub(crate) async fn ruling_history(
 /// `reviewed_against` citation; `None` when no label reading is left. A `not_an_effect`
 /// occurrence is no reading, so it is excluded with the same predicate as the queue's
 /// `upstream_releases` and the gap view's `label_count`.
-async fn label_release(
+pub(crate) async fn label_release(
     connection: &mut PgConnection,
     target: &LabEffectTarget,
 ) -> Result<Option<String>, AppError> {
@@ -342,70 +339,4 @@ pub(crate) async fn label_release_of(
     .bind(analyte_code)
     .fetch_one(connection)
     .await?)
-}
-
-/// Append a ruling (or revise or withdraw the live one) atomically, then return the
-/// refreshed record. Idempotent: an identical live row is left alone.
-pub async fn create(
-    pool: &PgPool,
-    input: &CreateLabEffectRulingRequest,
-    reviewed_by: &str,
-) -> Result<LabEffectRecord, AppError> {
-    let target = parse_key(&input.target_key)?;
-    let mut transaction = pool.begin().await?;
-    // 1. Serialise on the target and find the question.
-    lock_target(&mut transaction, &input.target_key).await?;
-    let question_uuid =
-        resolve_question(&mut transaction, ReviewKind::LabEffect, &input.target_key).await?;
-    // 2. The live row on the natural key must be the one the form was loaded with.
-    let subject = RulingSubject::Moiety(target.moiety_uuid);
-    let values = RulingValues::of_drug(input, &target.analyte_code);
-    let live = live_ruling(&mut transaction, subject, &values).await?;
-    if live.as_ref().map(|l| l.curated_lab_effect_id) != input.expected_revision_id {
-        return Err(AppError::stale(STALE));
-    }
-    // A withdrawal (db/096) takes a live ruling back; with none on the key it is refused.
-    refuse_empty_withdrawal(live.as_ref(), input.verdict)?;
-    // The release the labels came from; failing that, the one the live ruling cited.
-    let reviewed_against = match label_release(&mut transaction, &target).await? {
-        Some(value) => value,
-        None => live
-            .as_ref()
-            .map(|l| l.reviewed_against.clone())
-            .ok_or_else(|| {
-                AppError::conflict(
-                    "this pair has no label readings left; only an existing ruling can be revised",
-                )
-            })?,
-    };
-    // 3. Same compared fields as the Python `_COMPARED`: nothing to write.
-    if let Some(l) = &live {
-        if l.verdict == input.verdict.as_str()
-            && l.onset_min_days == input.onset_min_days
-            && l.onset_max_days == input.onset_max_days
-            && l.method == input.method
-            && l.question_uuid == Some(question_uuid)
-            && l.reviewed_by == reviewed_by
-            && l.reviewed_against == reviewed_against
-        {
-            return load_in(&mut transaction, &input.target_key).await;
-        }
-    }
-    // 4. Insert, then point the old live row at it.
-    let new_id = insert_ruling(
-        &mut transaction,
-        subject,
-        &values,
-        Some(question_uuid),
-        reviewed_by,
-        &reviewed_against,
-    )
-    .await?;
-    if let Some(l) = live {
-        supersede(&mut transaction, l.curated_lab_effect_id, new_id).await?;
-    }
-    // 5. The refreshed record, read before commit so it shows the new row.
-    let record = load_in(&mut transaction, &input.target_key).await?;
-    commit_ruling(transaction, STALE).await?;
-    Ok(record)
 }

@@ -13,21 +13,21 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-20): #321 part 1 of 3** (`db/103`: a class "no" covers only snapshotted members still in the
-class; an identical one is rewritten when they change; PROJECT-NOTES § "A class "does not hold" covers only its
-snapshot"). **#315** merged (PR 391, 2026-12-20). Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a
-close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
-`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
-prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
-`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module. A screen that branches
-on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`,
-and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
-`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
-in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
-a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-20): #321 part 2 of 3** (PROJECT-NOTES § "The service previews and guards a class "does not
+hold"") on `feat/321-part-b-service`, stacked on part 1 (PR 392: CI green, **awaiting the owner's review, not merged**).
+**#315** merged (PR 391, 2026-12-20). Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant
+only alone on its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`,
+under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling
+write in the service commits through `decision_targets::commit_ruling`. Service `lib.rs` is near 500 lines: new service
+code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A
+field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a
+new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
+states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
+seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
+**only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
-when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
+when SAVED, not signed. **Live Rust tests need `db/103`+** (service README). **Not done:** biotin rulings; live GUI walk.
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
 name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
@@ -41,11 +41,11 @@ as the salt link, non-claims read `not_read`; step-3 §2: OTC skipped, combinati
 rules, the precedence; **quotes §2**: windows keyed on the reading not the term, none for `not_an_effect`, none for any
 wording a label carries in `drug_interactions`).
 
-**⇒ NEXT: #321 Part B** (Rust domain and service; [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md) Tasks
-4–9, first Task 4: `reviewer-domain/src/no_effect.rs`), then Part C (reviewer app, Tasks 10–14). No merge needed first:
-stack its branch on `feat/321-class-does-not-hold`; each part's PR targets `main`. Every other open issue waits on a
-ruling, a trigger or data. **⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or
-it blocks no merge. **#385** stays open (9 more phrases; most would read wrong).
+**⇒ NEXT: #321 Part C** (reviewer app; [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md) Tasks 10–14,
+first Task 10: native commands and wire types). No merge needed first: stack its branch on `feat/321-part-b-service`;
+each part's PR targets `main`. **⇒ OWNER:** Part B's build rulings (same §). Every other open issue waits on a ruling, a
+trigger or data. **⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks
+no merge. **#385** stays open (9 more phrases; most would read wrong).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with

@@ -30,6 +30,7 @@ pub(crate) async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffe
         method: None,
         expected_revision_id: None,
         expected_reach_digest: Some(digest(pool, class_uuid).await),
+        expected_no_effect_digest: None,
     }
 }
 
@@ -45,7 +46,7 @@ async fn withdraw(pool: &PgPool, class_uuid: Uuid, revision_id: i64) -> ClassLab
 }
 
 /// The record's one live ruling.
-fn live(record: &ClassLabEffectRecord) -> &LabEffectRuling {
+pub(crate) fn live(record: &ClassLabEffectRecord) -> &LabEffectRuling {
     let live: Vec<_> = record
         .rulings
         .iter()
@@ -56,7 +57,7 @@ fn live(record: &ClassLabEffectRecord) -> &LabEffectRuling {
 }
 
 /// The four seeded members, sorted as the reach snapshot sorts them.
-fn sorted_members(seed: &ClassSeed) -> Vec<Uuid> {
+pub(crate) fn sorted_members(seed: &ClassSeed) -> Vec<Uuid> {
     let mut members = vec![
         seed.reading_member,
         seed.silent_member,
@@ -81,7 +82,7 @@ async fn confirmed_via(pool: &PgPool, class_uuid: Uuid) -> Vec<Uuid> {
 }
 
 /// The reach snapshot of one ruling, if any.
-async fn reach(pool: &PgPool, revision_id: i64) -> Option<Vec<Uuid>> {
+pub(crate) async fn reach(pool: &PgPool, revision_id: i64) -> Option<Vec<Uuid>> {
     sqlx::query_scalar(
         "SELECT members FROM drugref.curated_lab_effect_reach WHERE curated_lab_effect_id = $1",
     )
@@ -92,7 +93,7 @@ async fn reach(pool: &PgPool, revision_id: i64) -> Option<Vec<Uuid>> {
 }
 
 /// How many rulings (live or not) exist on a class subject.
-async fn class_rows(pool: &PgPool, class_uuid: Uuid) -> i64 {
+pub(crate) async fn class_rows(pool: &PgPool, class_uuid: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM drugref.curated_lab_effect WHERE subject_class_uuid = $1",
     )
@@ -408,24 +409,6 @@ async fn live_class_withdraw_with_stale_revision_is_a_conflict() {
         (ruling.revision_id, ruling.verdict, ruling.onset_max_days),
         (second_id, LabEffectVerdict::Holds, Some(14))
     );
-}
-
-/// The write itself refuses what the request's `validate()` refuses, whoever calls it:
-/// the database allows a class `does_not_hold` (the Python CLI writes one), which would
-/// give every member with no statement of its own "no effect" (#321).
-#[tokio::test]
-#[ignore = "requires a migrated Drugref PostgreSQL database"]
-async fn live_class_does_not_hold_is_refused() {
-    let pool = pool().await;
-    let seed = seed_class(&pool).await;
-    let mut input = holds(&pool, seed.class_uuid).await;
-    input.verdict = LabEffectVerdict::DoesNotHold;
-    let error = create_class(&pool, &input, "tester")
-        .await
-        .expect_err("does_not_hold");
-    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(error.message(), "class rulings are holds or withdrawn");
-    assert_eq!(class_rows(&pool, seed.class_uuid).await, 0);
 }
 
 /// The reach snapshot is the class's membership, a carved-out member included (what

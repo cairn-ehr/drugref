@@ -14,11 +14,12 @@ use crate::{decisions::normalised_optional, SignatureStatus, ValidationError};
 pub(crate) const LAB_EFFECT_KEY_PREFIX: &str = "LABEFFECT:";
 
 /// Define a closed snake_case vocabulary whose JSON spelling, `as_str` and `parse` all come
-/// from one spelling table (#322).
+/// from one spelling table (#322). Variants order as listed (`Ord`), so a vocabulary value
+/// can key a sorted set, e.g. the (drug, direction) pairs of the "no effect" dry run (#321).
 macro_rules! vocabulary {
     ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident => $text:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+        #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
         pub enum $name {
             $($(#[$vmeta])* #[serde(rename = $text)] $variant),+
         }
@@ -209,6 +210,11 @@ pub struct CreateLabEffectRulingRequest {
     /// Revision the reviewer saw as current, for optimistic concurrency; required to
     /// withdraw.
     pub expected_revision_id: Option<i64>,
+    /// `NoEffectPreview::digest` the reviewer saw; the write is refused with
+    /// `no_effect_changed` when the preview would now differ. `None`: not sent (older
+    /// client).
+    #[serde(default)]
+    pub expected_no_effect_digest: Option<String>,
 }
 
 impl CreateLabEffectRulingRequest {

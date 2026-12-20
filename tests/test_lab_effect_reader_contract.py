@@ -110,8 +110,10 @@ READERS = {
     "src/drugref/replay_loader.py": 1,
     # 1. `own_rulings_by_member`: `verdict <> 'withdrawn'`.
     # 2. `reaching_rows`' carve-out: `does_not_hold`.
-    # 3. `reaching_rows` itself: class rows that are `holds`.
-    "reviewer-service/src/class_lab_effect_members.rs": 3,
+    # 3. `reaching_rows`' first arm: class rows that are `holds`.
+    # 4. `reaching_rows`' second arm (#321): one row by id per `lab_effect_class_no_cover`
+    #    row marked covered, to name the class "no" (that view keeps `does_not_hold` only).
+    "reviewer-service/src/class_lab_effect_members.rs": 4,
     # 1. The signing queue, class arm. Every live class row on purpose: a withdrawal
     #    is signed like any other revision, and the queue prints the verdict.
     # 2. `class_lab_effect_fields`: one row by id and subject class, to sign what it says.
@@ -130,9 +132,11 @@ READERS = {
     #    question, any verdict on purpose, as the class arm.
     # 2. `lab_effect_fields`: one row by id and subject drug, to sign what it says.
     "reviewer-service/src/lab_effect_signing.rs": 2,
-    # 1. `ruling_history`: every revision, superseded ones too, with its verdict shown.
-    # 2. The drug write's `live_ruling` call: as the class write's.
-    "reviewer-service/src/lab_effects.rs": 2,
+    # `ruling_history`: every revision, superseded ones too, with its verdict shown.
+    "reviewer-service/src/lab_effects.rs": 1,
+    # The drug write's `live_ruling` call, as the class write's (moved here from
+    # `lab_effects.rs` with the write, #321).
+    "reviewer-service/src/lab_effect_write.rs": 1,
     # The signature check (#299): rows by id (those with a registry-unobjected
     # signature), drug and class, live and superseded, ANY verdict on purpose: it asks
     # only "does a signature verify over this content", and a withdrawal is signed too.

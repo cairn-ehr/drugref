@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::{
     class_lab_effect_write::create_class,
     class_lab_effect_write_tests::holds,
-    decisions, lab_effects,
+    decisions, lab_effect_write,
     live_class_seed::{insert_ruling, seed_class},
     live_graded_seed::seed_gui_moiety_ruling,
     live_lab_seed::seed_lab_effect_pair,
@@ -35,7 +35,7 @@ use super::commit_ruling;
 
 /// A two-connection pool whose sessions all carry one `application_name` unique to this
 /// test, so `commit_once_awaited` can tell the write under test from any other session.
-async fn live_pool() -> PgPool {
+pub(crate) async fn live_pool() -> PgPool {
     let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
         .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
     let options: PgConnectOptions = url.parse().expect("database url");
@@ -49,7 +49,7 @@ async fn live_pool() -> PgPool {
 
 /// Start the rival's transaction and take a lock on `table` that lets everyone else read
 /// it but makes their INSERT wait until the rival commits.
-async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> {
+pub(crate) async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> {
     let mut rival = pool.begin().await.expect("rival transaction");
     sqlx::query(&format!("LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE"))
         .execute(&mut *rival)
@@ -58,33 +58,59 @@ async fn rival_on(pool: &PgPool, table: &str) -> Transaction<'static, Postgres> 
     rival
 }
 
+/// A one-session pool on the live test database, apart from every session a test
+/// watches: each statement on it runs in its own autocommit transaction, so it reads the
+/// lock table and `pg_stat_activity` as they are at that moment.
+async fn observer_pool() -> PgPool {
+    let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
+        .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .expect("observer pool")
+}
+
+/// Poll until exactly `count` sessions named `app` wait (not yet granted) for a lock that
+/// `lock` describes, about 10 s at most. `lock` is an SQL condition on `pg_locks l`, taken
+/// from a test's own constants (never from input). Ask on `observer`, a pool apart from
+/// the sessions watched, NEVER inside one of their transactions: PostgreSQL reads
+/// `pg_stat_activity` once per transaction, so a session that connected after the first
+/// poll would never be seen there and the test would fail or pass by timing.
+pub(crate) async fn until_waiting(observer: &PgPool, app: &str, lock: &str, count: i64) {
+    let sql = format!(
+        "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
+         WHERE NOT l.granted AND a.application_name = $1 AND ({lock})"
+    );
+    for _ in 0..200 {
+        let waiting: i64 = sqlx::query_scalar(&sql)
+            .bind(app)
+            .fetch_one(observer)
+            .await
+            .expect("lock waiters");
+        if waiting == count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("{count} session(s) of {app} never waited for a lock where {lock}");
+}
+
 /// Commit the rival once the write under test is waiting for `table`, i.e. once it has
 /// done its reads and stands at its INSERT. Only the pool's other session counts (same
 /// `application_name`, not the rival's own pid), so another test's waiter cannot release
-/// the rival early and let the write fail at its pre-check instead. Polls on the rival's
-/// own connection, because the test pool has only two.
-async fn commit_once_awaited(mut rival: Transaction<'static, Postgres>, table: &str) {
-    for _ in 0..200 {
-        let awaited: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
-                            WHERE l.relation = to_regclass($1) AND NOT l.granted \
-                              AND a.application_name = current_setting('application_name') \
-                              AND l.pid <> pg_backend_pid())",
-        )
-        .bind(table)
-        .fetch_one(&mut *rival)
-        .await
-        .expect("lock state");
-        if awaited {
-            rival.commit().await.expect("rival commit");
-            return;
-        }
-        sqlx::query("SELECT pg_sleep(0.05)")
-            .execute(&mut *rival)
+/// the rival early and let the write fail at its pre-check instead. The rival's
+/// transaction only names its session; the waiting is watched from `observer_pool`
+/// (see `until_waiting` for why never from inside the rival's transaction).
+pub(crate) async fn commit_once_awaited(mut rival: Transaction<'static, Postgres>, table: &str) {
+    let (app, pid): (String, i32) =
+        sqlx::query_as("SELECT current_setting('application_name'), pg_backend_pid()")
+            .fetch_one(&mut *rival)
             .await
-            .expect("poll pause");
-    }
-    panic!("the write under test never reached its INSERT on {table}");
+            .expect("rival session");
+    let lock = format!("l.relation = to_regclass('{table}') AND l.pid <> {pid}");
+    until_waiting(&observer_pool().await, &app, &lock, 1).await;
+    rival.commit().await.expect("rival commit");
 }
 
 /// The lost race is the stale-form 409 the GUI reloads on, not a 500.
@@ -110,12 +136,13 @@ async fn live_drug_ruling_that_loses_the_commit_race_is_stale() {
         onset_max_days: None,
         method: None,
         expected_revision_id: None,
+        expected_no_effect_digest: None,
     };
     let mut rival = rival_on(&pool, TABLE).await;
     let subject = (None, Some(seed.moiety_uuid));
     insert_ruling(&mut *rival, subject, "potassium", "holds").await;
     let (result, ()) = tokio::join!(
-        lab_effects::create(&pool, &input, "tester"),
+        lab_effect_write::create(&pool, &input, "tester"),
         commit_once_awaited(rival, TABLE)
     );
     assert_stale(result);

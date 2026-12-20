@@ -1,5 +1,7 @@
 //! Live (`#[ignore]`) tests for `class_lab_effect_signing`: each seeds its own fresh
-//! class, so they rerun safely on one scratch database.
+//! class, so they rerun safely on one scratch database. The drug arm's wrong-key refusal
+//! (`lab_effect_signing::lab_effect_fields`) sits here too, beside the class one, moved
+//! out of `lab_effect_signing.rs` to keep that file under the 500-line cap.
 
 use axum::http::StatusCode;
 use ed25519_dalek::{Signer, SigningKey};
@@ -38,6 +40,7 @@ async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffectRulingReq
         method: None,
         expected_revision_id: None,
         expected_reach_digest: Some(digest(pool, class_uuid).await),
+        expected_no_effect_digest: None,
     }
 }
 
@@ -181,6 +184,30 @@ async fn live_class_ruling_is_pending_and_signs_round_trip() {
     assert_eq!(refused.message(), NOT_CURRENT);
 }
 
+/// A class `does_not_hold` (issue 321) is pending as `does_not_hold · causes · high`,
+/// signs through challenge and submit like a `holds` (the same `curated_lab_effect/v1`
+/// payload; its bytes are pinned by the published class `does_not_hold` vector), and the
+/// record it gives back reads it `signed`, which means the signature verified.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_class_no_is_pending_and_signs_round_trip() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let mut input = holds(&pool, seed.class_uuid).await;
+    input.verdict = LabEffectVerdict::DoesNotHold;
+    let record = create_class(&pool, &input, "Signer")
+        .await
+        .expect("class no");
+    let revision_id = live(&record).revision_id;
+    let item = pending_item(&pool, revision_id).await.expect("pending");
+    assert_eq!(item.decision, "does_not_hold · causes · high");
+
+    let signed = sign(&pool, &item.target_key, revision_id).await;
+    assert_eq!(live(&signed).verdict, LabEffectVerdict::DoesNotHold);
+    assert_eq!(live(&signed).signature_status, SignatureStatus::Signed);
+    assert!(pending_item(&pool, revision_id).await.is_none());
+}
+
 /// #299 option 2: a signature row by an ACTIVE key over other bytes (copied from
 /// another ruling, or the ruling altered under it) makes the registry read `signed`.
 /// The pending list and the class record check the mathematics: both read
@@ -312,4 +339,63 @@ async fn live_class_revision_of_another_class_is_refused() {
         .await
         .expect_err("class key under the drug kind");
     assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+}
+
+/// A live revision id asked for under ANOTHER pair's target key is refused (409),
+/// never signed as if it belonged there.
+#[tokio::test]
+#[ignore = "requires a migrated Drugref PostgreSQL database"]
+async fn live_lab_effect_revision_of_another_pair_is_refused() {
+    use crate::{
+        lab_effect_signing::lab_effect_fields, lab_effect_write::create,
+        live_lab_seed::seed_lab_effect_pair,
+    };
+    use reviewer_domain::{
+        CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectRole,
+        LabEffectVerdict,
+    };
+    use sqlx::postgres::PgPoolOptions;
+
+    let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
+        .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a migrated database");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .expect("lab signing test database");
+    let pair_a = seed_lab_effect_pair(&pool).await;
+    let pair_b = seed_lab_effect_pair(&pool).await;
+    let ruling = CreateLabEffectRulingRequest {
+        target_key: pair_a.target_key.clone(),
+        direction: LabEffectDirection::High,
+        role: LabEffectRole::Causes,
+        co_medication: CoMedication::None,
+        verdict: LabEffectVerdict::Holds,
+        onset_min_days: None,
+        onset_max_days: None,
+        method: None,
+        expected_revision_id: None,
+        expected_no_effect_digest: None,
+    };
+    let record = create(&pool, &ruling, "Lab Signing Reviewer")
+        .await
+        .expect("pair A ruling");
+    // Pair B's key, pair A's live revision: the row read must refuse it.
+    let target =
+        reviewer_domain::LabEffectTarget::parse_target_key(&pair_b.target_key).expect("pair B key");
+    let mut connection = pool.acquire().await.expect("connection");
+    let refused = lab_effect_fields(
+        &mut connection,
+        record.rulings[0].revision_id,
+        &target,
+        "fp",
+        "2026-11-29T00:00:00.000000Z",
+    )
+    .await
+    .expect_err("wrong pair");
+    assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
+    assert_eq!(
+        refused.message(),
+        "only the current lab-effect ruling may be signed"
+    );
 }

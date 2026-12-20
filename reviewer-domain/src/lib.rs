@@ -11,6 +11,7 @@ mod decisions;
 mod departures;
 mod lab_effect_signing;
 mod lab_effects;
+mod no_effect;
 mod records;
 mod signing;
 mod trust;
@@ -46,6 +47,7 @@ pub use lab_effects::{
     LabEffectReading, LabEffectRecord, LabEffectRecordQuery, LabEffectRole, LabEffectRuling,
     LabEffectTarget, LabEffectVerdict,
 };
+pub use no_effect::*; // every type in the module is public API
 pub use records::{
     CreateAnnotationRequest, CreateEvidenceReferenceRequest, EvidenceReference,
     EvidenceReferenceScheme, ReviewAnnotation, ReviewRecord, ReviewRecordQuery,
@@ -301,6 +303,8 @@ pub struct ApiErrorBody {
 pub enum ApiErrorCode {
     /// What the form was loaded against changed meanwhile (409): reload, then decide again.
     StaleForm,
+    /// The "no effect" preview the reviewer saw no longer matches (409): look again.
+    NoEffectChanged,
 }
 
 /// Human-readable validation failure produced before storage is accessed.

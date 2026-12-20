@@ -121,10 +121,11 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
   cargo test live_account_administration_round_trip -- --ignored
 ```
 
-The live tests need a database at `db/100` or later (the lab-effect checks and the unsigned-ack
-list need `db/098`; the commit-wait test of #376 needs `db/100`), and `drugref_test` stops
-at `db/078`. Copy it, migrate the copy, run the whole ignored set, then drop the copy.
-Never point these tests at a lab database:
+The live tests need a database at `db/103` or later (the lab-effect checks and the
+unsigned-ack list need `db/098`, the commit-wait test of #376 needs `db/100`, and the
+class "does not hold" tests of issue 321 need `db/103`), and `drugref_test` stops at
+`db/078`. Copy it, migrate the copy, run the whole ignored set, then drop the copy. Never
+point these tests at a lab database:
 
 ```sh
 createdb -h localhost -p 5532 -U postgres -T drugref_test drugref_review_class_scratch
@@ -140,13 +141,18 @@ takes the same key first, and expects the 409 `stale_form` (#322).
 The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 `src/class_lab_effects_tests.rs` (class search and record),
 `src/class_lab_effects/default_analyte_tests.rs` (the analyte a class opens on),
-`src/class_lab_effect_write_tests.rs` (class rulings and withdrawals) and
-`src/class_lab_effect_signing_tests.rs`, plus `live_lab_effect_queue_rows`
-(`src/queue.rs`) and `live_lab_effect_signing_round_trip` and
-`live_lab_effect_revision_of_another_pair_is_refused` (`src/lab_effect_signing.rs`). Each
-runs alone too, for example `cargo test live_class_withdraw_then_reassert -- --ignored`.
-`--test-threads=1` is the safe default; the queue tests also pass in parallel because they
-read a page and its counts in one `REPEATABLE READ` snapshot.
+`src/class_lab_effects/no_cover_tests.rs` (the members a class "no" does not cover, and
+where a class "no" is listed), `src/class_lab_effect_write_tests.rs` (class rulings and
+withdrawals), `src/class_lab_effect_signing_tests.rs` (with the drug arm's
+`live_lab_effect_revision_of_another_pair_is_refused`), `src/no_effect_tests.rs`,
+`src/lab_effect_write_tests.rs`, `src/class_no_effect_tests.rs` and its child
+`src/no_effect_race_tests.rs` (the "no effect" dry run of issue 321, and the drug and
+class writes' previews, guards and overlapping-writes race), plus
+`live_lab_effect_queue_rows` (`src/queue.rs`) and `live_lab_effect_signing_round_trip`
+(`src/lab_effect_signing.rs`). Each runs alone too, for example
+`cargo test live_class_withdraw_then_reassert -- --ignored`. `--test-threads=1` is the
+safe default; the queue tests also pass in parallel because they read a page and its
+counts in one `REPEATABLE READ` snapshot.
 
 `live_only_a_live_session_of_an_active_reviewer_is_let_in`
 (`src/router_session_tests.rs`) is the only test of which session tokens the service

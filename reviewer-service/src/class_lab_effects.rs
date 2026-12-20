@@ -1,8 +1,11 @@
 //! Class-subject lab-effect review: class search and the class record read (#294).
 //!
-//! A class ruling reaches every drug in `drugref.lab_effect_class_member` (db/090). The
-//! record shows each member's own label readings, its own rulings and other classes'
-//! rulings, so the reviewer sees what the class ruling would say about every drug.
+//! A class `holds` reaches every drug in `drugref.lab_effect_class_member` (db/090); a
+//! class `does_not_hold` covers only the members in its snapshot that are still members
+//! (`db/103`). The record shows each member's own label readings, its own rulings and
+//! other classes' rulings, so the reviewer sees what the class ruling would say about
+//! every drug, and under each live class "no" the members that joined after it
+//! (`uncovered`, issue 321).
 //! Member states are derived straight from the label tables, NEVER from
 //! `lab_effect_coverage`: that view took 4.8 s for one 84-member class (spec §3).
 //!
@@ -25,7 +28,7 @@ use crate::{
     authenticate_headers,
     class_lab_effect_members::{
         build_members, member_rows, other_class_rulings_by_member, own_rulings_by_member,
-        readings_by_member,
+        readings_by_member, uncovered_by_ruling,
     },
     lab_effect_rows::RulingSubject,
     lab_effects::{label_release_of, ruling_history},
@@ -266,6 +269,7 @@ pub(crate) async fn load_class_in(
         reach_digest,
         next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
         rulings: ruling_history(&mut *conn, RulingSubject::Class(class_uuid), analyte).await?,
+        uncovered: Some(uncovered_by_ruling(&mut *conn, class_uuid, analyte, &uuids).await?),
     })
 }
 
@@ -295,6 +299,9 @@ pub(crate) async fn record_handler(
 
 #[cfg(test)]
 mod default_analyte_tests;
+
+#[cfg(test)]
+mod no_cover_tests;
 
 #[cfg(test)]
 mod tests {
