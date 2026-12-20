@@ -13,39 +13,39 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-19): #315 done** (reviewer app only: the ruling preview no longer promises "nothing new is
-written", the outcome lists no longer credit the ruling alone, a form whose reading is gone after a reload closes with a
-notice; the copy is the builder's, the owner may reword). PROJECT-NOTES § "The ruling form's wording and a hidden
-draft". Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant only alone on its own line;
-elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
-CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits
-through `decision_targets::commit_ruling`. Service `lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service
-code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A
-field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a
-new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
-states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
-seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
-**only** PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-20): #321 part 1 of 3** (`db/103`: a class "no" covers only snapshotted members still in the
+class; an identical one is rewritten when they change; PROJECT-NOTES § "A class "does not hold" covers only its
+snapshot"). **#315** merged (PR 391, 2026-12-20). Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a
+close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
+prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
+`lib.rs` and `lab_effect_signing.rs` are at 500 lines: new service code goes in a child module. A screen that branches
+on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`,
+and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
+in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/100`+** (service README). **Not done:** biotin rulings; live GUI walk.
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
 name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
-ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Classes:**
-**#321** a class `does_not_hold` from the GUI (holds only: a class "no" gives every member with no statement of its
-own "no effect"); a new class ruling needs a member reading on the analyte; the typed count above 200 members
-applies to withdrawals too. **Open (spec §12):** may a ruling hide readings only when it cites the pair's question?
-**⇒ OWNER, #294 step 3** ([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)):
-(a) the clinical read of the `--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%,
-co-medication 90%; Wilson lower bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls (tuned §1: no
-co-medication from tables, first word as the salt link, non-claims read `not_read`; step-3 §2: OTC skipped,
-combinations to no drug, the adverse-reactions rules, the precedence; **quotes §2**: windows keyed on the reading
-not the term, none for `not_an_effect`, none for any wording a label carries in `drug_interactions`).
+ruling stays revisable; evidence capped at 200 per pair; a `not_read` reading never pre-fills a role. **Classes:** a new
+class ruling needs a member reading on the analyte; the typed count above 200 members applies to withdrawals too. **Open
+(spec §12):** may a ruling hide readings only when it cites the pair's question? **⇒ OWNER, #294 step 3**
+([tuned results](superpowers/specs/2026-11-29-drugref-lab-reader-tuning-results.md)): (a) the clinical read of the
+`--seed 304` sample on `drugref_lab304` (§3: effect 86%, role 90.9%, direction 100%, co-medication 90%; Wilson lower
+bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls (tuned §1: no co-medication from tables, first word
+as the salt link, non-claims read `not_read`; step-3 §2: OTC skipped, combinations to no drug, the adverse-reactions
+rules, the precedence; **quotes §2**: windows keyed on the reading not the term, none for `not_an_effect`, none for any
+wording a label carries in `drug_interactions`).
 
-**⇒ NEXT: every open issue waits on a ruling, a trigger or data.** **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. **#385** stays open (9 more phrases; most would read
-wrong). Next ruling: **#321** (put to the owner 2026-12-19: only a class's FOURTH role "no" gives members "no effect").
+**⇒ NEXT: #321 Part B** (Rust domain and service; [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md) Tasks
+4–9, first Task 4: `reviewer-domain/src/no_effect.rs`), then Part C (reviewer app, Tasks 10–14). No merge needed first:
+stack its branch on `feat/321-class-does-not-hold`; each part's PR targets `main`. Every other open issue waits on a
+ruling, a trigger or data. **⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or
+it blocks no merge. **#385** stays open (9 more phrases; most would read wrong).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -68,10 +68,9 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## ⇒ DO THIS NEXT
 
-0. **Allergy groups (owner):** (a) who reviews the allow-list so `structural-seed` can come off; (b) when does
-   case (c) come, and at what grain (R1 side-chain groups vs blanket); (c) **#223**: the registry's `RXNORM_IN`
-   lacks MED-RT's RxCUIs for ampicillin / amoxicillin / nafcillin sodium / Penicillin, which blocks any MED-RT
-   `has_SC` join.
+0. **Allergy groups (owner):** (a) who reviews the allow-list so `structural-seed` can come off; (b) when does case (c)
+   come, and at what grain (R1 side-chain groups vs blanket); (c) **#223**: the registry's `RXNORM_IN` lacks MED-RT's
+   RxCUIs for ampicillin / amoxicillin / nafcillin sodium / Penicillin, which blocks any MED-RT `has_SC` join.
 1. **Owner's clinical read of the class-mentions round's precision sample** (results record, "Precision sample" and "Gates").
    Trade-offs to decide:
    - Sentence-scope avoid / monitor are withheld by EXACT agreement. Most disagreements were the machine reading
@@ -118,9 +117,10 @@ parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the thre
 
 - Test-only DSN: `host=localhost port=5532 dbname=drugref_test user=postgres` (`DRUGREF_TEST_DSN`; never for reviewer
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
-- **The lab databases** (never patch any): `drugref_items389` (SPL_LAB run 26) ← `drugref_classes385` (`db/102`, run
-  25) ← `drugref_rulings356` (run 24) ← `drugref_own358` (`db/100`, run 23) ← `drugref_alias304` (`db/099`, SPL run 22)
-  ← `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample).
+- **The lab databases** (never patch any): `drugref_items389` (SPL_LAB run 26) ← `drugref_classes385` (`db/102`, run 25)
+  ← `drugref_rulings356` (run 24) ← `drugref_own358` (`db/100`, run 23) ← `drugref_alias304` (`db/099`, SPL run 22) ←
+  `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample). Not in it:
+  `drugref_no321` (`db/103`, patched once), #321's synthetic timing seed: never a template (use `drugref_items389`).
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test

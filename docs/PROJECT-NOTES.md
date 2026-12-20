@@ -7588,7 +7588,9 @@ schema ended at `db/095` with this round** (`db/097` since).
 - **A class ruling never closes a drug's own readings** (rule 4, owner-confirmed 2026-11-30): each member's
   worklist item stays open. It saves the consumer a lookup, not the curator a drug-by-drug review.
 - **Holds only in the GUI.** A class `does_not_hold` gives `ruled_no_effect`, drugref's only "no effect", to every
-  member with no statement of its own, including members whose labels were never read: **#321**.
+  member it covers with no statement of its own, including members whose labels were never read: **#321**. Since
+  `db/103` (#321 part 1) it covers only the members in its reach snapshot that are still members, never a joiner (§
+  "A class "does not hold" covers only its snapshot").
 - **The 200-member typed count** (`COUNT_CONFIRMATION_THRESHOLD` in `reviewer-app/src/lib/classLabEffects.ts`, its
   one home): strictly more than 200 members means typing the count to submit; it applies to withdrawals too. The
   service does not enforce it (a screen slip guard; the Python writer has none). No class is refused for size.
@@ -9395,6 +9397,59 @@ The four residual minors of step 4's final review, all in the reviewer app. Pyth
 Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingForm.svelte`, `ClassRulingForm.svelte`,
 `src/lib/labEffectOutcome.ts` (`formAnchorPresent`), `src/lib/presentation.ts`, `src/lib/labEffectOutcome.test.ts`.
 
+## A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4477
+
+Part A of three (pull request 1; it does not close the issue). **Not built yet:** Part B (Rust domain and service:
+the preview by dry run, the guarded write, the routes) and Part C (the reviewer app). The plan lists their tasks.
+
+- **Owner rulings on issue 321 (2026-12-19).** Every class "no" preview says where the class stands; all five
+  consequences put to the owner must be addressed; a class "no" reaches only the members previewed at the time of the
+  ruling, never a drug that joins later; a database change is acceptable. Design approved 2026-12-19
+  ([spec](superpowers/specs/2026-12-19-drugref-class-no-effect-design.md),
+  [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md)); the owner chose subagent-driven execution on
+  2026-12-20.
+- **`db/103_lab_effect_class_no_cover.sql`: the cover rule has one home.** A class `does_not_hold` rules a role out for
+  a drug only when the drug is in the ruling's reach snapshot (`curated_lab_effect_reach.members`) AND still a member
+  now. A joiner is not covered; a leaver loses the cover and regains it on rejoining; a class "no" with no snapshot
+  row covers nobody (fail closed). A class `holds` is unchanged (it still reaches every current member). Three new
+  views and one replaced:
+  - `lab_effect_class_no_cover` — one row per (live class "no", any co-medication; current member), `covered` = in
+    the snapshot;
+  - `lab_effect_role_ruled_out_by_ruling` — RULING grain: live co-medication-free `does_not_hold` rows, `unspecified`
+    listed under both `high` and `low`;
+  - `lab_effect_role_ruled_out` — DRUG grain: which ruling rules out which role for which drug (`via_class_uuid`);
+  - `lab_effect_coverage` — replaced: built on the drug grain, columns and states unchanged, plus
+    `all_roles_ruled_out` (true can sit beneath `stated` or `cannot_establish`: a masked drug). "Four roles means all"
+    is computed once, in its `ruled_out` CTE (`all_four`), and both the state and the column read it.
+- **The Python writer** (`curation_lab_effect.record_lab_effect_ruling`): an identical class `does_not_hold` is
+  written again (a new revision with a new snapshot) when the live row's snapshot differs from the class's current
+  sorted members, or it has none. With the same members it writes nothing, as before; a class `holds` and every drug
+  ruling keep the old idempotence. The snapshot and the check share one SQL spelling of the sorted members
+  (`_sorted_members_sql`). **The writer has no "no effect" preview or guard**: a command that ever calls it for a
+  class `does_not_hold` must add one (its docstring says so). No command calls it today.
+- **Cost (Task 1 and 2 timings, `drugref_no321`).** The read is `lab_effect_coverage` for one analyte and the members
+  of one class; the budget is 2.5 s per read. Before seeding: 0.68 s (84 members) and 0.69 s (3,626). After seeding
+  300 drug and 8 class `does_not_hold` rulings, under db/092's view: 0.94 s and **11.8 s** (two correlated subplans
+  re-expanded class membership per output row). Under db/103: **0.86 s and 0.90 s**; re-measured after the "four
+  means all" change: 0.91 s and 0.90 s (last of three runs). The floor is now the pre-existing `stated` arm (the
+  `lab_effect` view, about 0.7 s whatever the class size).
+- **The class-rulings design's 4.8 s was not reproduced.** That spec gave no query text. On `drugref_quote294`, whose
+  view definition is byte-identical to `drugref_items389`'s, the same query for the same 84-member class takes about
+  0.6 s. Likely a cold cache, a loaded machine or a different query form; neither a changed view nor stale statistics
+  explains it.
+- **`drugref_no321`** (lab database, § Current DSN in HANDOVER): `createdb -T drugref_items389`, then 300 drug
+  rulings (potassium, high; 150 `holds` and 150 `does_not_hold`, roles rotating) and 8 class `does_not_hold` rulings
+  (one per role on "Cellular or Molecular Interactions [MoA]", 3,626 members, and "Antidepressive Agent [TC]", 84),
+  then migrated to `db/103`. db/103 was edited before merge (the "four means all" change), so its one ledger row on
+  this database (and none elsewhere) was deleted and the file applied again: it is only `CREATE OR REPLACE VIEW` and
+  `COMMENT`, with unchanged columns.
+- Tests: `tests/test_lab_effect_coverage.py` (the cover rule, the masked cases, `unspecified` and co-medication on
+  the class path), `tests/test_curated_lab_effect.py` (the writer rule), `tests/test_lab_effect_reader_contract.py`
+  (db/103's three reads), `tests/test_db.py` (the relation inventory).
+
+Code map: `db/103_lab_effect_class_no_cover.sql`, `src/drugref/curation_lab_effect.py` (`record_lab_effect_ruling`,
+`_reach_is_current`, `_sorted_members_sql`).
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9773,16 +9828,19 @@ builds the desktop app's Rust crate"), and what #319 left out is **#326**, **don
 "Debt round 2", the handlers' validation in § "Debt round 3") · **#297** (live queue test race) closed 2026-12-01:
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers **done 2026-12-10**
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
-**done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect" (§ "Lab effects: class
-rulings") · **#322** that round's deferred review minors: the reviewer-app ones **done 2026-12-10** (§ "#322
-reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default analyte **done
-2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings` `serde(default)` owner
-call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is finished** ·
-from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
-2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
-that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") · **#314**
-three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's `npm audit` is
-clean again") · **#124** a CI check on PR descriptions for closing keywords, **done 2026-12-17** (§ "A PR description that closes an issue by accident fails CI").
+**done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI,
+with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **in progress**: part 1 of
+3 (`db/103` and the Python writer) built 2026-12-20 (§ "A class "does not hold" covers only its snapshot"); Parts B
+(service) and C (reviewer app) not built · **#322** that round's deferred review minors: the reviewer-app ones **done
+2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
+analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
+`serde(default)` owner call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is
+finished** · from that round: **#376** two overlapping commits on one new key both passed the single-live trigger,
+**done 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that
+loses that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") ·
+**#314** three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's
+`npm audit` is clean again") · **#124** a CI check on PR descriptions for closing keywords, **done 2026-12-17** (§ "A PR
+description that closes an issue by accident fails CI").
 
 ## Verify before the first production load
 
@@ -9862,7 +9920,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4461 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4477 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

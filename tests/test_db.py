@@ -414,6 +414,10 @@ def test_apply_migrations_is_idempotent(conn):
         "lab_effect_coverage", "gap_unconfirmed_label_lab_effect",
         # db/094 (#294): the lab ingest's quote windows, under their own budget.
         "spl_lab_wording_quote",
+        # db/103 (#321): a class "no" covers only its snapshot -- the cover, and the
+        # ruling-grain and drug-grain ruled-out views lab_effect_coverage reads.
+        "lab_effect_class_no_cover", "lab_effect_role_ruled_out_by_ruling",
+        "lab_effect_role_ruled_out",
     }
 
 
