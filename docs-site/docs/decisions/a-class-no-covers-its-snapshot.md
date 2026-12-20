@@ -55,8 +55,10 @@ preview showed.
 
 ## Consequences
 
-- Lab-effect ruling commits queue behind one coverage read of the drugs concerned: milliseconds for a drug ruling,
-  about 0.9 s for the largest class (3,626 members), measured with hundreds of live rulings.
+- Lab-effect ruling commits queue behind the write's last reads, which run under the table-wide lock: one coverage
+  read of the drugs concerned and the reload of the record the app is shown. For a drug ruling that is milliseconds
+  (about 17 ms and 20 ms); for the largest class (3,626 members) about 0.9 s and 1.8 s, measured with hundreds of
+  live rulings.
 - A refused write may skip a revision number, as a failed commit always could; a preview never does.
 - A drug that joins a class is not "no effect" until a reviewer extends the ruling. Until then it reads "label read,
   nothing found" or "not examined", which say nothing reassuring.
@@ -65,8 +67,15 @@ preview showed.
 - An app older than the service sends no digest and is refused only when its write would give some drug "no
   effect"; a service older than the app has no preview route, and the app then cannot record a class "does not
   hold" at all.
-- The member snapshot is exported with the curated data but is not under the ruling's signature, although it now
+- The member snapshot is exported with the curated data but is not under the ruling's signature, although it
   decides who reads "no effect". Whether to sign it is an open owner decision (issue 394).
+- A write that unmasks a drug previews nothing for that drug: one that takes back the "holds" or "cannot be
+  established", or answers the last label reading, that kept a drug whose four roles are already ruled out from
+  reading "no effect". The dry run lists changes to the four roles only; a withdrawal's preview says so. Whether
+  previews should list such drugs is an open owner decision (issue 395).
+- A drug that leaves a class and rejoins it is covered again without a new preview. If other rulings ruled out its
+  remaining roles while it was away, it reads "no effect" on rejoining and no preview named it. Whether to change
+  that is an open owner decision (issue 396).
 - The Python writer (`record_lab_effect_ruling`) follows the same cover rule but has no preview and no guard. No
   command calls it; a command that ever does must add both.
 
@@ -75,7 +84,7 @@ preview showed.
 - [Lab effects are keyed to drugref's own analytes](lab-effects-keyed-to-analytes.md) -- the coverage states, the
   four roles, and what a class ruling reaches
 - [Release tag as the decision-audit anchor](release-tag-as-the-audit-anchor.md) -- the per-ruling reach snapshot
-  this decision now reads
+  this decision reads
 - [A curated correction needs a deferred check](correcting-a-curated-assertion.md) -- the single-live check whose
   table-wide lock orders overlapping writes
 - Code: `db/103_lab_effect_class_no_cover.sql`, `reviewer-service/src/no_effect.rs`,

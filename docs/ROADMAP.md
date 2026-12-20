@@ -1869,12 +1869,15 @@ pure helpers in `noEffect.ts`; one shared block, `NoEffectPreview.svelte`): it n
 effect" at once or is masked, the ruling behind each role and the drugs whose labels were never read, and says where
 the class stands; the class form records a `does_not_hold` behind a typed count of those drugs; a refused write
 previews again with a notice; the class screen lists a class "no"'s joiners with **Extend to current members**.
-Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 217;
-Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a class "does not hold" from the reviewer
-app". **What remains:** the owner's review and merge of the three pull requests, in order (part 3's opens after the
-whole-branch review); the owner's calls listed in PROJECT-NOTES § "Issue 321 across the round"; the manual walk of
-the two screens (not walked by eye; checklists in the same section); and **issue 394** (the member snapshot is not
-under the ruling's signature, though it now decides who reads "no effect"; owner decision).
+Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 219 (two of
+them from the final review's fix wave); Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a
+class "does not hold" from the reviewer app". **What remains:** the owner's review and merge of the three pull requests,
+in order (part 3's opens after the whole-branch review); the owner's calls listed in PROJECT-NOTES § "Issue 321 across
+the round"; the manual walk of the two screens (not walked by eye; checklists in the same section); and **issue 394**
+(the member snapshot is not under the ruling's signature, though it now decides who reads "no effect"; owner decision),
+**issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
+review; owner decision) and **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
+owner decision).
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
