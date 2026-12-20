@@ -2,8 +2,9 @@
 //! and its guard (issue 321): `preview_class` reports which members `create_class` would
 //! leave ruled out on all four roles and leaves nothing behind; `create_class` refuses a
 //! gain whose digest was not previewed, and extends an identical "no" to a joiner. They
-//! need a database migrated to `db/103` and seed their own fresh classes.
-//! Run them with `--test-threads=1`: `footprint` reads the table-wide identity sequence.
+//! need a database migrated to `db/103` and seed their own fresh classes. Run them with
+//! `--test-threads=1`, like the child module `no_effect_race_tests.rs` (which shares this
+//! file's helpers and holds the preview-footprint tests and the overlapping-writes race).
 
 use std::collections::BTreeSet;
 
@@ -87,38 +88,6 @@ fn gained(shown: &reviewer_domain::NoEffectPreview) -> BTreeSet<Pair> {
 /// Every member of `members` paired with `direction`.
 fn pairs(members: &[Uuid], direction: LabEffectDirection) -> BTreeSet<Pair> {
     members.iter().map(|m| (*m, direction)).collect()
-}
-
-/// What a preview must not change: the class's rulings as (id, verdict, superseded_by),
-/// their reach rows, and the identity sequence's `last_value`.
-type Footprint = (Vec<(i64, String, Option<i64>)>, Vec<(i64, Vec<Uuid>)>, i64);
-
-/// Read the class's [`Footprint`].
-async fn footprint(pool: &PgPool, class_uuid: Uuid) -> Footprint {
-    let rulings = sqlx::query_as(
-        "SELECT curated_lab_effect_id, verdict, superseded_by FROM drugref.curated_lab_effect \
-         WHERE subject_class_uuid = $1 ORDER BY curated_lab_effect_id",
-    )
-    .bind(class_uuid)
-    .fetch_all(pool)
-    .await
-    .expect("rulings");
-    let reach_rows = sqlx::query_as(
-        "SELECT r.curated_lab_effect_id, r.members FROM drugref.curated_lab_effect_reach r \
-         JOIN drugref.curated_lab_effect c USING (curated_lab_effect_id) \
-         WHERE c.subject_class_uuid = $1 ORDER BY 1",
-    )
-    .bind(class_uuid)
-    .fetch_all(pool)
-    .await
-    .expect("reach rows");
-    let sequence = sqlx::query_scalar(
-        "SELECT last_value FROM drugref.curated_lab_effect_curated_lab_effect_id_seq",
-    )
-    .fetch_one(pool)
-    .await
-    .expect("sequence value");
-    (rulings, reach_rows, sequence)
 }
 
 /// A class `does_not_hold` is written like a `holds`: one live row, citing the members'
@@ -413,32 +382,6 @@ async fn live_a_class_write_with_a_gain_needs_the_previewed_digest() {
     assert_eq!(class_rows(&pool, seed.class_uuid).await, 4);
 }
 
-/// A class preview leaves no ruling row, no reach row and the same sequence value, on a
-/// new key and on a key with a live row (a revision).
-#[tokio::test]
-#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
-async fn live_a_class_preview_leaves_nothing_behind() {
-    let pool = pool().await;
-    let seed = seed_class(&pool).await;
-    let mut input = no(&pool, seed.class_uuid, Causes).await;
-    let before = footprint(&pool, seed.class_uuid).await;
-    preview_class(&pool, &input, "tester")
-        .await
-        .expect("new key");
-    assert_eq!(footprint(&pool, seed.class_uuid).await, before);
-
-    let first = create_class(&pool, &input, "tester").await.expect("create");
-    input.verdict = LabEffectVerdict::Holds;
-    input.expected_revision_id = Some(live(&first).revision_id);
-    let before = footprint(&pool, seed.class_uuid).await;
-    assert_eq!((before.0.len(), before.1.len()), (1, 1));
-    let shown = preview_class(&pool, &input, "tester")
-        .await
-        .expect("revision");
-    assert!(!shown.unchanged && !shown.counts);
-    assert_eq!(footprint(&pool, seed.class_uuid).await, before);
-}
-
 /// The evidence check holds for a class "no" as for a `holds`: on a class whose members
 /// have no potassium reading, the first ruling is the `NO_EVIDENCE` 409, in the preview
 /// and in the write, and nothing is written.
@@ -465,8 +408,9 @@ async fn live_a_first_class_no_still_needs_a_member_reading() {
 }
 
 /// A preview of an identical class "no" writes nothing (`unchanged`), but still says where
-/// the class stands (owner ruling 1: every class "no" preview does); its digest, the
-/// empty-gain one, is accepted by the write, which writes nothing.
+/// the class stands (owner ruling 1: every class "no" preview does). The write of the same
+/// request writes nothing either: the row count is what is checked. (It does not prove the
+/// digest is accepted: the write's idempotent path returns before any digest is read.)
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
 async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() {
@@ -495,6 +439,9 @@ async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() 
     let rows = class_rows(&pool, seed.class_uuid).await;
     create_class(&pool, &again, "tester")
         .await
-        .expect("the digest is accepted");
+        .expect("an identical write is no error");
     assert_eq!(class_rows(&pool, seed.class_uuid).await, rows);
 }
+
+#[path = "no_effect_race_tests.rs"]
+mod race_tests;
