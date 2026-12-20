@@ -250,8 +250,9 @@ def test_a_new_revision_snapshots_again_and_covers_the_joiner(world):
     conn, r, _a, p = _class_world(world)
     b = w.moiety(conn, r, "drugB")
     w.member(conn, r, b, p)
-    # A changed field makes each a new revision, which snapshots today's members.
-    _rule_out(conn, subject_class_uuid=p, reviewed_against="label 2")
+    # Recorded again UNCHANGED: the members changed, so the writer still makes each a
+    # new revision, which snapshots today's members (issue 321).
+    _rule_out(conn, subject_class_uuid=p)
     assert _state(conn, b) == "ruled_no_effect"
 
 
