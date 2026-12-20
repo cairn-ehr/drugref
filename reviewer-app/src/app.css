@@ -446,7 +446,7 @@ button { color: inherit; }
 .lab-reading p { text-transform: none; }
 .lab-ruling-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dde2de; }
 .lab-form-note { margin: 0; color: #74827a; font-size: 8px; line-height: 1.5; align-self: center; }
-.decision-preview .lab-preview-line { font: 700 9px ui-sans-serif, sans-serif; text-transform: none; }
+.decision-preview .lab-preview-line { font: 9px ui-sans-serif, sans-serif; font-weight: 700; text-transform: none; }
 /* Class lab-effect rulings (#294): the member table scrolls sideways; the preview's full member list scrolls. */
 .class-member-table { overflow-x: auto; margin-bottom: 10px; }
 .class-member-table table { width: 100%; border-collapse: collapse; background: #fff; font-size: 8px; }

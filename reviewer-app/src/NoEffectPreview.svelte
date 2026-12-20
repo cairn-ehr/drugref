@@ -82,7 +82,7 @@
     {@render drugList(groups.atOnce)}
   {/if}
   {#if groups.masked.length}
-    <p>Not yet, because something still states an effect ({groups.masked.length}):</p>
+    <p>Not yet: something still states an effect, or the effect cannot be established ({groups.masked.length}):</p>
     {@render drugList(groups.masked)}
   {/if}
   {#if copy.losses && preview}

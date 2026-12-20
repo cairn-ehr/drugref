@@ -319,6 +319,12 @@ describe("previewCopy", () => {
     expect(previewCopy(noEffectPreview(), "holds", 87).cover).toBeNull();
     expect(previewCopy(noEffectPreview(), "does_not_hold", null).cover).toBeNull();
   });
+
+  it("says member, not members, for a one-member class", () => {
+    expect(previewCopy(noEffectPreview(), "does_not_hold", 1).cover).toBe(
+      "Covers the 1 member listed below as it is now. A drug that joins this class later is not covered until the ruling is extended to it.",
+    );
+  });
 });
 
 describe("countPrompt", () => {

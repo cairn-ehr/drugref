@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { classesRulingOnKey, closedReadings, formAnchorPresent, readingKey, rulingOutcome } from "./labEffectOutcome";
+import { classRulingVerdict, classesRulingOnKey, closedReadings, formAnchorPresent, readingKey, rulingOutcome } from "./labEffectOutcome";
 import type { CreateLabEffectRulingRequest } from "./labEffectTypes";
 import { classRuling, reading, record, ruling } from "./labEffectTestData";
 
@@ -85,6 +85,25 @@ describe("classesRulingOnKey", () => {
       ],
     });
     expect(classesRulingOnKey(after, key)).toEqual(["Same key"]);
+  });
+
+  // #321: a class "does not hold" now reaches the list too; it states no effect for the drug.
+  it("does not name a class whose ruling on the key does not hold", () => {
+    const after = record({
+      classRulings: [classRuling({ className: "Says no", verdict: "does_not_hold" }), classRuling({ className: "Older service", verdict: null })],
+    });
+    expect(classesRulingOnKey(after, key)).toEqual(["Older service"]);
+  });
+});
+
+describe("classRulingVerdict", () => {
+  // #321: a service older than class "no" rulings sends no verdict; every class ruling it knows is a holds.
+  it.each([[undefined], [null]])("reads a missing verdict (%j) as holds", (verdict) => {
+    expect(classRulingVerdict(classRuling({ verdict }))).toBe("holds");
+  });
+
+  it("keeps the verdict the service sent", () => {
+    expect(classRulingVerdict(classRuling({ verdict: "does_not_hold" }))).toBe("does_not_hold");
   });
 });
 

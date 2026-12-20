@@ -27,6 +27,7 @@ MUST_READ_SELECTORS = [
     ".signed-field-list dt code",  # the field names of the content being signed
     ".decision-preview .no-effect-unread",  # "no label was read" beside a drug given "no effect" (issue 321)
     ".decision-revision .class-joiner-notice",  # members a class "does not hold" does not cover (issue 321)
+    ".decision-preview .lab-preview-line",  # bold preview lines, e.g. "the record changed since this preview" (321)
 ]
 
 

@@ -14,6 +14,7 @@ import type {
   LabEffectReading,
   LabEffectRecord,
   LabEffectRole,
+  LabEffectVerdict,
 } from "./labEffectTypes";
 
 /**
@@ -74,6 +75,14 @@ export function formAnchorPresent(record: LabEffectRecord, anchor: string): bool
 }
 
 /**
+ * The verdict of a class ruling the service reported. A service older than class "does not
+ * hold" rulings (#321) sends none, and every class ruling it knows is a `holds`.
+ */
+export function classRulingVerdict(ruling: { verdict?: LabEffectVerdict | null }): LabEffectVerdict {
+  return ruling.verdict ?? "holds";
+}
+
+/**
  * Name the classes whose live `holds` ruling sits on `key`'s direction, role and
  * co-medication. Once the drug has no ruling of its own on that key (a withdrawn one
  * carves nothing out, db/096), each of them states the effect for the drug.
@@ -88,6 +97,7 @@ export function classesRulingOnKey(
   return (record.classRulings ?? [])
     .filter(
       (ruling): boolean =>
+        classRulingVerdict(ruling) === "holds" && // a class "does not hold" states no effect
         ruling.direction === key.direction &&
         ruling.role === key.role &&
         coMedicationKey(ruling.coMedication) === coMedicationKey(key.coMedication),

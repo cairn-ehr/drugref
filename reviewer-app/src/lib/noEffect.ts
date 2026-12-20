@@ -14,8 +14,15 @@ import type { CreateLabEffectRulingRequest, LabEffectDirection, LabEffectVerdict
 import type { CoverageState, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
 import { wireLabel } from "./presentation";
 
-/** Ask the service what a drug ruling would do; null when the service is older and has no preview route. */
+/** True inside the native shell; false in the browser stand-in, which has no service to ask. */
+const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/**
+ * Ask the service what a drug ruling would do; null when the service is older and has no preview
+ * route. The browser stand-in answers null too, so its drug form still records as it did.
+ */
 export async function previewRuling(input: CreateLabEffectRulingRequest): Promise<NoEffectPreview | null> {
+  if (!isTauri) return null;
   return invokeChecked<NoEffectPreview | null>("preview_lab_effect_ruling", { input });
 }
 
@@ -39,7 +46,7 @@ export interface GainedDrug {
   directions: LabEffectDirection[];
   /** False when no label was read for this drug. */
   labelRead: boolean;
-  /** True when something still states an effect: the drug is not yet "no effect". */
+  /** True when something still states an effect, or the effect cannot be established: not yet "no effect". */
   masked: boolean;
   /** The drug's state after the write (`ruled_no_effect`, or what masks it). */
   stateAfter: CoverageState;
@@ -244,7 +251,7 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
     losses: preview.losses.length > 0 ? "These drugs are no longer ruled out on all four roles:" : null,
     cover:
       isClass && no
-        ? `Covers the ${memberCount} members listed below as they are now. A drug that joins this class later is not covered until the ruling is extended to it.`
+        ? `Covers the ${memberCount === 1 ? "1 member listed below as it is" : `${memberCount} members listed below as they are`} now. A drug that joins this class later is not covered until the ruling is extended to it.`
         : null,
   };
 }
@@ -284,4 +291,56 @@ export function recordEnabled<R extends { verdict: string }>(
   if (request.verdict === "does_not_hold" && answer.preview === null) return false;
   const required = requiredCount(answer.preview, memberCount);
   return required === null || typed.trim() === String(required);
+}
+
+/**
+ * The answer when it was for exactly `request`; null when nothing has answered yet, there is no
+ * request, or the answer was for another request (the record reloaded and the live revision
+ * moved, or the draft changed). Only a current answer may be shown as the preview or recorded.
+ */
+export function currentAnswer<R extends object>(answer: PreviewAnswer<R> | null, request: R | null): PreviewAnswer<R> | null {
+  return answer !== null && request !== null && previewIsFor(answer.request, request) ? answer : null;
+}
+
+/**
+ * True when an answer is on screen but no longer speaks for `request` (see `currentAnswer`): the
+ * form must show `STALE_PREVIEW_TEXT` in its place, keep Record disabled and let Preview run again.
+ */
+export function previewOutOfDate<R extends object>(answer: PreviewAnswer<R> | null, request: R | null): boolean {
+  return answer !== null && currentAnswer(answer, request) === null;
+}
+
+/** Shown in place of an out-of-date preview (`previewOutOfDate`). */
+export const STALE_PREVIEW_TEXT = "The record changed since this preview; preview again.";
+
+/**
+ * Whether the drug form shows the "no effect" block (spec §5.4, "Drug form": only when the dry
+ * run reports a change). It shows while the service checks, against an older service (to say
+ * the check is unavailable), after a refused write (to say why nothing was recorded), and when
+ * the drug gains or loses "no effect". `answer` is the current answer, or null.
+ */
+export function drugBlockShown(answer: PreviewAnswer<unknown> | null, checking: boolean, changed: boolean): boolean {
+  if (checking) return true;
+  if (answer === null) return false;
+  const { preview } = answer;
+  return changed || preview === null || preview.gains.length > 0 || preview.losses.length > 0;
+}
+
+/**
+ * The drug form's sentence on what the ruling does to the live revision. "Nothing new is
+ * written" comes from the service's preview (`unchanged`), never from comparing fields; only an
+ * older service (an answer with a null preview) keeps the panel's own field comparison
+ * (`repeatsLive`, from `repeatsLiveRuling`). Before any answer it says the ruling supersedes.
+ */
+export function drugRevisionLine(
+  expectedRevisionId: number | null,
+  answer: PreviewAnswer<unknown> | null,
+  repeatsLive: boolean,
+): string {
+  if (expectedRevisionId === null) return "This is the first ruling on this direction, role and co-medication.";
+  if (answer?.preview?.unchanged)
+    return `The service checked: this matches revision #${expectedRevisionId} field for field, so nothing new is written.`;
+  if (answer !== null && answer.preview === null && repeatsLive)
+    return `This matches revision #${expectedRevisionId} field for field as this panel last loaded it; if the service agrees, nothing new is written.`;
+  return `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`;
 }

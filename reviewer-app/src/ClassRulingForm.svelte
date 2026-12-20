@@ -28,7 +28,17 @@
     classWithdrawRequest,
     createClassRuling,
   } from "./lib/classLabEffects";
-  import { countPrompt, previewClassRuling, recordEnabled, withDigest, withdrawCopy, type PreviewAnswer } from "./lib/noEffect";
+  import {
+    STALE_PREVIEW_TEXT,
+    countPrompt,
+    currentAnswer,
+    previewClassRuling,
+    previewOutOfDate,
+    recordEnabled,
+    withDigest,
+    withdrawCopy,
+    type PreviewAnswer,
+  } from "./lib/noEffect";
   import NoEffectPreview from "./NoEffectPreview.svelte";
   import type { ClassLabEffectRecord, CreateClassLabEffectRulingRequest } from "./lib/classLabEffectTypes";
   import type { LabEffectRuling } from "./lib/labEffectTypes";
@@ -92,8 +102,12 @@
   /** The release the ruling will cite; null when it is a first ruling and no member has a reading, which the service refuses. */
   let reviewedAgainst = $derived(reviewedAgainstText(record.nextReviewedAgainst, expectedRevisionId, NO_READINGS));
   let recordLabel = $derived(withdrawing ? "Record withdrawal" : "Record class ruling");
+  /** The answer, only while it is for the request on screen (the record reloads under an open preview). */
+  let current = $derived(currentAnswer(answer, request));
+  /** An answer is on screen but was for another request: it must not read as this request's preview. */
+  let outOfDate = $derived(previewOutOfDate(answer, request));
   /** The typed-count label (what is counted, and the number); null when nothing has to be typed. */
-  let prompt = $derived(answer ? countPrompt(answer.preview, record.memberCount, recordLabel) : null);
+  let prompt = $derived(current ? countPrompt(current.preview, record.memberCount, recordLabel) : null);
   let canSubmit = $derived(
     !saving && !checking && reviewedAgainst !== null && recordEnabled(answer, request, record.memberCount, typedCount),
   );
@@ -140,10 +154,10 @@
 
   /** Record the previewed ruling; a stale form or membership, or a lost reply, goes back to the screen to reload. */
   async function submit(): Promise<void> {
-    if (!request || !canSubmit || !answer) return;
+    if (!request || !canSubmit || !current) return;
     // `request` is derived from the live record, which may reload while the write is in flight.
     const asked = request;
-    const sent = withDigest(asked, answer.preview);
+    const sent = withDigest(asked, current.preview);
     saving = true;
     errorMessage = "";
     try {
@@ -189,7 +203,7 @@
   <div class="wide decision-preview-actions">
     {#if onsetHint}<span class="lab-form-note" role="alert">{onsetHint}</span>{:else if !request}<span class="lab-form-note">Choose a role to preview.</span>{/if}
     <button class="secondary-button" type="button" disabled={saving} onclick={onCancel}>Cancel</button>
-    <button class="secondary-button" type="submit" disabled={!request || previewing || saving}>{withdrawing ? "Preview withdrawal" : "Preview ruling"}</button>
+    <button class="secondary-button" type="submit" disabled={!request || (previewing && !outOfDate) || saving}>{withdrawing ? "Preview withdrawal" : "Preview ruling"}</button>
   </div>
 </form>
 
@@ -204,9 +218,13 @@
       {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
       <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so a first class ruling on this direction, role and co-medication cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     {/if}
-    <p>{classRevisionLine(withdrawing?.revisionId ?? null, expectedRevisionId, answer?.preview ?? null)}</p>
+    <p>{classRevisionLine(withdrawing?.revisionId ?? null, expectedRevisionId, current?.preview ?? null)}</p>
     <p><strong class="lab-preview-line">{withdrawing ? withdrawCopy(withdrawing.verdict) : HOLDS_COPY}</strong></p>
-    <NoEffectPreview preview={answer?.preview ?? null} {checking} {changed} verdict={request.verdict} ownClassUuid={record.classUuid} memberCount={record.memberCount} />
+    {#if outOfDate}
+      <p><strong class="lab-preview-line" role="alert">{STALE_PREVIEW_TEXT}</strong></p>
+    {:else}
+      <NoEffectPreview preview={current?.preview ?? null} {checking} {changed} verdict={request.verdict} ownClassUuid={record.classUuid} memberCount={record.memberCount} />
+    {/if}
     <small><b>Members</b> {record.memberCount}</small>
     <ul class="class-member-names">
       {#each record.members as member (member.moietyUuid)}<li>{member.displayName}{#if carvedOut(member, key)} — <b>carved out</b> (its own "does not hold" on this key){/if}</li>{/each}

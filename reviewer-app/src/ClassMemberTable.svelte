@@ -11,6 +11,7 @@
   import { coMedicationKey, type CoMedicationChoice } from "./lib/labEffects";
   import type { ClassMemberEvidence, MemberState } from "./lib/classLabEffectTypes";
   import type { CoMedication } from "./lib/labEffectTypes";
+  import { classRulingVerdict } from "./lib/labEffectOutcome";
 
   /** Rows shown before "Show all". */
   const MEMBER_PAGE_SIZE = 100;
@@ -64,7 +65,7 @@
             {:else}<span class="class-member-absent">{STATE_LABELS[member.state]}</span>{/if}
           </td>
           <td>{#each member.ownRulings as ruling, position (position)}<div>{label(ruling.verdict)} · {label(ruling.role)} · {label(ruling.direction)} · {coMedicationText(ruling.coMedication)}</div>{:else}—{/each}</td>
-          <td>{#each member.otherClassRulings as ruling (ruling.revisionId)}<div>{label(ruling.verdict ?? "holds")} · {ruling.className} ({ruling.classSource}) · {label(ruling.role)} · {label(ruling.direction)}{ruling.carvedOut ? " · carved out" : ""}</div>{:else}—{/each}</td>
+          <td>{#each member.otherClassRulings as ruling (ruling.revisionId)}<div>{label(classRulingVerdict(ruling))} · {ruling.className} ({ruling.classSource}) · {label(ruling.role)} · {label(ruling.direction)}{ruling.carvedOut ? " · carved out" : ""}</div>{:else}—{/each}</td>
           {#if draft}<td>{stanceText(member, draft)}</td>{/if}
         </tr>
       {/each}
