@@ -1553,9 +1553,10 @@ verdict, class-only until `db/096`; [design](superpowers/specs/2026-11-30-drugre
 rulings"): a "Class rulings" screen with the members' label evidence, class `holds` rulings and withdrawals written
 with their reach snapshot and signed under `curated_lab_effect/v1`, and #311 (the drug panel lists class rulings
 reaching the drug). **Still open in step 4:** unasked special rulings such as biotin interference, and **#321** (a class
-`does_not_hold` from the GUI, with a preview naming the members it would give "no effect"; in progress, parts 1 and 2 of
-3 built 2026-12-20, below). Sources: openFDA labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed),
-LiverTox and DILIrank later for liver tests (public domain). Blocked: MedDRA, so OnSIDES and SIDER as data.
+`does_not_hold` from the GUI, with a preview naming the members it would give "no effect"; all three parts built
+2026-12-20, awaiting the owner's review and merge, below). Sources: openFDA labels (main, all four roles), MED-RT
+`CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests (public domain). Blocked: MedDRA, so OnSIDES
+and SIDER as data.
 PROJECT-NOTES § "Drug effects on laboratory values".
 
 ### Debt round (#317, #319, part of #302) ✅ DONE (2026-12-01) — no migration
@@ -1848,7 +1849,7 @@ outcome lists no longer credit the ruling alone for readings a colleague may hav
 ruling is gone after a reload is closed with a notice instead of being hidden with its draft. vitest 93 → 97.
 PROJECT-NOTES § "The ruling form's wording and a hidden draft".
 
-### A class "does not hold" covers only its snapshot (#321 parts 1 and 2 of 3) IN PROGRESS (2026-12-20) — `db/103`
+### A class "does not hold" covers only its snapshot (#321 parts 1 to 3) BUILT, NOT MERGED (2026-12-20) — `db/103`
 Owner rulings 2026-12-19: a class "no" reaches only the members previewed at the time of the ruling, never a drug that
 joins later, and every class "no" preview says where the class stands
 ([design](superpowers/specs/2026-12-19-drugref-class-no-effect-design.md),
@@ -1862,7 +1863,18 @@ effect" gains were not previewed (409 `no_effect_changed`), queues overlapping l
 read, accepts a class `does_not_hold` and extends one to the current members; the class record lists the members a
 class "no" does not cover, and a drug's class rulings include a class "no" only where it covers the drug; a class
 `does_not_hold` signing vector. Python suite unchanged. PROJECT-NOTES § "The service previews and guards a class "does
-not hold"". **Part C** (reviewer app, plan Tasks 10–14) is not built.
+not hold"". Pull requests 392 (part 1) and 393 (part 2). **Part C (built, branch `feat/321-part-c-app`, stacked on
+part 2):** the reviewer app previews every drug and class ruling through the service's dry run (two native commands;
+pure helpers in `noEffect.ts`; one shared block, `NoEffectPreview.svelte`): it names each drug that would be given "no
+effect" at once or is masked, the ruling behind each role and the drugs whose labels were never read, and says where
+the class stands; the class form records a `does_not_hold` behind a typed count of those drugs; a refused write
+previews again with a notice; the class screen lists a class "no"'s joiners with **Extend to current members**.
+Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 217;
+Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a class "does not hold" from the reviewer
+app". **What remains:** the owner's review and merge of the three pull requests, in order (part 3's opens after the
+whole-branch review); the owner's calls listed in PROJECT-NOTES § "Issue 321 across the round"; the manual walk of
+the two screens (not walked by eye; checklists in the same section); and **issue 394** (the member snapshot is not
+under the ruling's signature, though it now decides who reads "no effect"; owner decision).
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

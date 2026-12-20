@@ -1,0 +1,83 @@
+# A class "does not hold" covers only the members it was previewed for
+
+**Status:** Active
+**Last reviewed:** 2026-12-20 (issue 321)
+**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `db/103`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
+**Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
+
+## Context
+
+drugref has one way of saying a drug has **no effect** on a laboratory value: `ruled_no_effect` in the coverage
+view. A ruling covers one role (causes, makes more dangerous, defines monitoring, interferes with the assay), so a
+drug reads "no effect" only when a curator's "does not hold", with no co-medication, stands for **all four roles**.
+The four pieces can come from different rulings, reviewers and classes: the drug's own rulings and the rulings of
+any class it belongs to.
+
+A class ruling reaches many drugs at once. A class "does not hold" could therefore give "no effect" to a drug nobody
+looked at: a member whose labels were never read, a drug that joins the class at the next ingest, or a drug whose
+fourth role was supplied by someone else's ruling a minute earlier. "No effect" is reassurance, and reassurance
+nobody checked is the direction that harms.
+
+## Decision
+
+**1. A class "does not hold" covers only the members in its reach snapshot that are still members** (owner ruling,
+2026-12-19; `db/103`). Every class ruling records the members it reached when it was written. A class "does not
+hold" rules a role out for a drug only when the drug is in that snapshot **and** is still in the class. A drug that
+joins the class later is not covered until a reviewer extends the ruling to it: the class screen lists, under each
+class "does not hold", the members that joined after it, with **Extend to current members**, which writes a new
+revision (previewed like any other) whose snapshot is today's members. A drug that leaves the class loses the cover
+and gets it back if it rejoins, because it was previewed. A class "does not hold" with no snapshot covers nobody. A
+class **holds** is not limited this way: it still reaches every current member, because the error there is a warning
+too many, not false reassurance.
+
+**2. Every ruling preview is a dry run answered by the reviewer service**, for a drug ruling and a class ruling,
+for every verdict and for a withdrawal. The service performs the real write in a transaction, reads from the
+database which drugs become ruled out on all four roles (or stop being so), and rolls back. It leaves no row, no
+revision number and no lock behind. The preview names each such drug, marks the ones whose labels were never read,
+and names the ruling behind each of its four roles. On the class form the reviewer types the number of those drugs
+before Record is enabled. No rule about "no effect" is written in the service's Rust or the app's TypeScript: the
+database's views are the one home of "who is covered" and "what makes four", so the preview cannot drift from what
+the write will do.
+
+**3. "No effect" is said only when all four roles are ruled out, and previews watch that, not today's state.** A
+drug can have all four roles ruled out and still not read "no effect", because a label reading or a "holds" states
+an effect, or its own "cannot be established" stands. If that goes away later, the drug reads "no effect" with no
+ruling written at that moment. So a preview lists those drugs too, under "Not yet", with the reason, and they count
+toward the typed number.
+
+**4. A write that would rule out all four roles for a different set of drugs than its preview showed is refused.**
+The write carries a digest of the drugs its preview listed. If the set has changed (another reviewer's ruling on
+another drug or class landed in between), the service refuses the write and the app runs the preview again, with a
+notice that the list changed. Two overlapping writes on different targets cannot both miss a drug: each write takes
+the database's table-wide lock for lab-effect rulings before it reads the drugs a second time, so the later one sees
+the earlier one's row and is refused. So the set of drugs a write rules out on all four roles is always a set some
+preview showed.
+
+## Consequences
+
+- Lab-effect ruling commits queue behind one coverage read of the drugs concerned: milliseconds for a drug ruling,
+  about 0.9 s for the largest class (3,626 members), measured with hundreds of live rulings.
+- A refused write may skip a revision number, as a failed commit always could; a preview never does.
+- A drug that joins a class is not "no effect" until a reviewer extends the ruling. Until then it reads "label read,
+  nothing found" or "not examined", which say nothing reassuring.
+- A class "does not hold" still needs a member whose label mentions the analyte, as any first class ruling does, so
+  the plainest "no" (no label mentions it at all) cannot yet be recorded from the reviewer app.
+- An app older than the service sends no digest and is refused only when its write would give some drug "no
+  effect"; a service older than the app has no preview route, and the app then cannot record a class "does not
+  hold" at all.
+- The member snapshot is exported with the curated data but is not under the ruling's signature, although it now
+  decides who reads "no effect". Whether to sign it is an open owner decision (issue 394).
+- The Python writer (`record_lab_effect_ruling`) follows the same cover rule but has no preview and no guard. No
+  command calls it; a command that ever does must add both.
+
+## Related
+
+- [Lab effects are keyed to drugref's own analytes](lab-effects-keyed-to-analytes.md) -- the coverage states, the
+  four roles, and what a class ruling reaches
+- [Release tag as the decision-audit anchor](release-tag-as-the-audit-anchor.md) -- the per-ruling reach snapshot
+  this decision now reads
+- [A curated correction needs a deferred check](correcting-a-curated-assertion.md) -- the single-live check whose
+  table-wide lock orders overlapping writes
+- Code: `db/103_lab_effect_class_no_cover.sql`, `reviewer-service/src/no_effect.rs`,
+  `reviewer-service/src/lab_effect_write.rs`, `reviewer-service/src/class_lab_effect_write.rs`,
+  `reviewer-app/src/NoEffectPreview.svelte`, `reviewer-app/src/lib/noEffect.ts`
