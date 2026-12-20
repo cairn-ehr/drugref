@@ -264,30 +264,19 @@ def _cases(fp: str) -> list[dict]:
     # A CLASS "does not hold" (issue 321): the verdict that, on all four roles, gives the
     # members in the ruling's reach snapshot "no effect". The snapshot itself is not
     # signed this round (design 2026-12-19 section 7, call 6); the row is signed like any
-    # class ruling, and the Rust service must reproduce these bytes.
+    # class ruling, and the Rust service must reproduce these bytes. Built from the
+    # withdrawal's fields (same class, no co-medication) with these values replaced, so
+    # the field order stays the frozen one; the published case lists every field.
+    class_no_values = {
+        "role": "monitoring",
+        "verdict": "does_not_hold",
+        "reviewed_against": "class member labels, warnings, 2026-12",
+        "reviewed_at": "2026-12-19T09:30:00.000000Z",
+        "signed_at": "2026-12-19T09:31:45.750000Z",
+    }
     lab_effect_class_no_fields = [
-        ["subject_class_uuid", "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"],
-        ["subject_moiety_uuid", None],
-        ["analyte_code", "potassium"],
-        ["direction", "high"],
-        ["role", "monitoring"],
-        ["co_medication_moiety_uuid", None],
-        ["co_medication_class_uuid", None],
-        ["subject_kind", "class"],
-        ["subject_uuid", "5c0a7e13-9b42-5d86-a1f7-3e8d2b4c6091"],
-        ["co_medication_kind", "none"],
-        ["co_medication_uuid", "00000000-0000-0000-0000-000000000000"],
-        ["verdict", "does_not_hold"],
-        ["onset_min_days", None],
-        ["onset_max_days", None],
-        ["method", None],
-        ["question_uuid", None],
-        ["source", "DRUGREF"],
-        ["reviewed_by", "a lab-effect curator"],
-        ["reviewed_against", "class member labels, warnings, 2026-12"],
-        ["reviewed_at", "2026-12-19T09:30:00.000000Z"],
-        ["signer_key_fingerprint", fp],
-        ["signed_at", "2026-12-19T09:31:45.750000Z"],
+        [name, class_no_values.get(name, value)]
+        for name, value in lab_effect_class_withdrawn_fields
     ]
     departure_ack_fields = [
         # THE DEPARTURE-ACK case (db/088, #284). The only context signed over a VIEW:

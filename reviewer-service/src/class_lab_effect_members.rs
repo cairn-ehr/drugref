@@ -290,10 +290,10 @@ struct UncoveredRow {
 }
 
 /// For each live `does_not_hold` of `class_uuid` on the analyte (any co-medication), the
-/// current members it does not cover because they joined after its snapshot, read from
-/// `drugref.lab_effect_class_no_cover` where NOT `covered` (the cover rule's one home,
-/// `db/103`). Only rulings with such a member get an entry, in revision order; members are
-/// in name order. Limited to `members` (the record's one membership read), so the list
+/// current members it does not cover (they joined after its snapshot; with no snapshot
+/// row, fail closed, every member), read from `drugref.lab_effect_class_no_cover` where
+/// NOT `covered` (the cover rule's one home, `db/103`). Only rulings with such a member
+/// get an entry, in revision order; members are in name order. Limited to `members` (the record's one membership read), so the list
 /// never names a drug the record does not show.
 pub(crate) async fn uncovered_by_ruling(
     connection: &mut PgConnection,
