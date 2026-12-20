@@ -43,6 +43,8 @@ pub fn run() {
             lab_effects::search_lab_effect_classes,
             lab_effects::load_class_lab_effect_record,
             lab_effects::create_class_lab_effect_ruling,
+            lab_effects::preview_lab_effect_ruling,
+            lab_effects::preview_class_lab_effect_ruling,
             accounts::list_users,
             accounts::create_user,
             accounts::update_user_profile,

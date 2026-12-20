@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { CommandError, errorText } from "./commandError";
+import { CommandError, errorText, isNoEffectChanged } from "./commandError";
 
 describe("errorText", () => {
   it.each([
@@ -13,5 +13,14 @@ describe("errorText", () => {
     ["a native string rejection", "boom", "boom"],
   ])("shows %s as its message alone", (_case, thrown, expected) => {
     expect(errorText(thrown)).toBe(expected);
+  });
+});
+
+describe("isNoEffectChanged", () => {
+  it("is true only for a CommandError carrying the no_effect_changed code", () => {
+    expect(isNoEffectChanged(new CommandError("m", { code: "no_effect_changed" }))).toBe(true);
+    expect(isNoEffectChanged(new CommandError("m", { code: "stale_form" }))).toBe(false);
+    expect(isNoEffectChanged(new CommandError("m"))).toBe(false);
+    expect(isNoEffectChanged(new Error("no_effect_changed"))).toBe(false);
   });
 });

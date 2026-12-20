@@ -9,6 +9,7 @@ import type {
   LabEffectVerdict,
   ReachingClassRuling,
 } from "./labEffectTypes";
+import type { UncoveredMembers } from "./noEffectTypes";
 
 /** One class found by a search. */
 export interface ClassSearchResult {
@@ -117,6 +118,11 @@ export interface ClassLabEffectRecord {
   nextReviewedAgainst: string | null;
   /** Ruling history, oldest first. */
   rulings: LabEffectRuling[];
+  /**
+   * Members each live class `does_not_hold` does not cover (they joined after it was written),
+   * one entry per ruling that has any. Null or absent: an older service did not send it (#321).
+   */
+  uncovered?: UncoveredMembers[] | null;
 }
 
 /** A class ruling: `holds`, or taking one back (`withdrawn`). */
@@ -143,4 +149,9 @@ export interface CreateClassLabEffectRulingRequest {
   expectedRevisionId: number | null;
   /** The record's `reachDigest` the preview showed; required for `holds`. */
   expectedReachDigest: string | null;
+  /**
+   * The `digest` of the `NoEffectPreview` the reviewer saw (#321); the service refuses with
+   * `no_effect_changed` when the write would now differ. Absent or null: not sent (no preview).
+   */
+  expectedNoEffectDigest?: string | null;
 }
