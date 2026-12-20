@@ -7,7 +7,7 @@
    */
 
   import { wireLabel as label } from "./lib/presentation";
-  import { carvedOut, memberStance, type ClassDraft } from "./lib/classLabEffects";
+  import { stanceText, type ClassDraft } from "./lib/classLabEffects";
   import { coMedicationKey, type CoMedicationChoice } from "./lib/labEffects";
   import type { ClassMemberEvidence, MemberState } from "./lib/classLabEffectTypes";
   import type { CoMedication } from "./lib/labEffectTypes";
@@ -64,8 +64,8 @@
             {:else}<span class="class-member-absent">{STATE_LABELS[member.state]}</span>{/if}
           </td>
           <td>{#each member.ownRulings as ruling, position (position)}<div>{label(ruling.verdict)} · {label(ruling.role)} · {label(ruling.direction)} · {coMedicationText(ruling.coMedication)}</div>{:else}—{/each}</td>
-          <td>{#each member.otherClassRulings as ruling (ruling.revisionId)}<div>{ruling.className} ({ruling.classSource}) · {label(ruling.role)} · {label(ruling.direction)}{ruling.carvedOut ? " · carved out" : ""}</div>{:else}—{/each}</td>
-          {#if draft}<td>{memberStance(member, draft)}{carvedOut(member, draft) ? " (carved out)" : ""}</td>{/if}
+          <td>{#each member.otherClassRulings as ruling (ruling.revisionId)}<div>{label(ruling.verdict ?? "holds")} · {ruling.className} ({ruling.classSource}) · {label(ruling.role)} · {label(ruling.direction)}{ruling.carvedOut ? " · carved out" : ""}</div>{:else}—{/each}</td>
+          {#if draft}<td>{stanceText(member, draft)}</td>{/if}
         </tr>
       {/each}
     </tbody>

@@ -7,15 +7,19 @@
 import { describe, expect, it } from "vitest";
 import { COUNT_CONFIRMATION_THRESHOLD } from "./classLabEffects";
 import {
+  countPrompt,
   gainGroups,
+  maskReason,
+  previewCopy,
   previewIsFor,
+  recordEnabled,
   requiredCount,
   roleSourceText,
   standingLines,
   withDigest,
   withdrawCopy,
 } from "./noEffect";
-import type { ClassStanding } from "./noEffectTypes";
+import type { ClassStanding, NoEffectGain } from "./noEffectTypes";
 import { gain, noEffectPreview, roleOut } from "./labEffectTestData";
 
 const classSource = (revisionId: number, classUuid = "class-a", className = "Class A") =>
@@ -78,6 +82,16 @@ describe("gainGroups", () => {
 
   it("gives two empty lists for no gains", () => {
     expect(gainGroups(noEffectPreview())).toEqual({ atOnce: [], masked: [] });
+  });
+
+  it("keeps a drug masked by a statement apart from one masked by a cannot_establish", () => {
+    const { masked } = gainGroups(
+      noEffectPreview({ gains: [gain({ direction: "high", stateAfter: "stated" }), gain({ direction: "low", stateAfter: "cannot_establish" })] }),
+    );
+    expect(masked.map((d) => [d.directions, d.stateAfter])).toEqual([
+      [["high"], "stated"],
+      [["low"], "cannot_establish"],
+    ]);
   });
 
   it("carries labelRead", () => {
@@ -229,5 +243,139 @@ describe("withdrawCopy", () => {
 
   it("has the plain wording for any other verdict", () => {
     expect(withdrawCopy("holds")).toBe("Members lose this class ruling. Their own rulings and label readings are unchanged.");
+  });
+});
+
+describe("maskReason", () => {
+  const drug = (stateAfter: NoEffectGain["stateAfter"]) => gainGroups(noEffectPreview({ gains: [gain({ stateAfter })] }));
+
+  it("is null for a drug given no effect at once", () => {
+    expect(maskReason(drug("ruled_no_effect").atOnce[0])).toBeNull();
+  });
+
+  it.each([
+    ["stated", 'a label reading or a "holds" ruling states an effect; it would read "no effect" if that went away'],
+    ["cannot_establish", 'its own ruling says the effect cannot be established; it would read "no effect" if that ruling were taken back'],
+  ] as const)("says what masks a %s drug", (stateAfter, expected) => {
+    expect(maskReason(drug(stateAfter).masked[0])).toBe(expected);
+  });
+});
+
+describe("previewCopy", () => {
+  const drugs = (n: number) =>
+    Array.from({ length: n }, (_, i) => gain({ moietyUuid: `d${i}`, displayName: `drug ${i}` }));
+
+  it("says the check is unavailable without a preview, and that a class no cannot be recorded", () => {
+    expect(previewCopy(null, "does_not_hold", 87).unavailable).toBe(
+      'The check of which drugs this would give "no effect" is unavailable: this review service is older than the app. A class "does not hold" cannot be recorded until the service is updated.',
+    );
+    expect(previewCopy(null, "holds", 87).unavailable).toBe(
+      'The check of which drugs this would give "no effect" is unavailable: this review service is older than the app.',
+    );
+    expect(previewCopy(null, "does_not_hold", null).unavailable).toBe(
+      'The check of which drugs this would give "no effect" is unavailable: this review service is older than the app.',
+    );
+    expect(previewCopy(noEffectPreview(), "does_not_hold", 87).unavailable).toBeNull();
+  });
+
+  it("counts the drugs ruled out on all four roles, each once", () => {
+    expect(previewCopy(noEffectPreview({ gains: drugs(3) }), "does_not_hold", 87).gains).toBe(
+      "This ruling rules out all four roles for 3 drugs.",
+    );
+    expect(previewCopy(noEffectPreview({ gains: [gain(), gain({ direction: "low" })] }), "holds", 87).gains).toBe(
+      "This ruling rules out all four roles for 1 drug.",
+    );
+  });
+
+  it("says a counting no gives no drug no effect, and says nothing for another verdict", () => {
+    expect(previewCopy(noEffectPreview(), "does_not_hold", 87).gains).toBe(
+      'This ruling rules out all four roles for no drug, so it gives no drug "no effect".',
+    );
+    expect(previewCopy(noEffectPreview({ counts: false }), "holds", 87).gains).toBeNull();
+    expect(previewCopy(noEffectPreview({ unchanged: true }), "does_not_hold", 87).gains).toBeNull();
+  });
+
+  it("says a co-medication no never counts, only for a no", () => {
+    const line = 'This "no" is for a co-medication, so it never counts toward "no effect".';
+    expect(previewCopy(noEffectPreview({ counts: false }), "does_not_hold", 87).coMedication).toBe(line);
+    expect(previewCopy(noEffectPreview({ counts: false }), "does_not_hold", 87).gains).toBeNull();
+    expect(previewCopy(noEffectPreview({ counts: false }), "holds", 87).coMedication).toBeNull();
+    expect(previewCopy(noEffectPreview(), "does_not_hold", 87).coMedication).toBeNull();
+  });
+
+  it("heads the losses only when there are some", () => {
+    const losses = [{ moietyUuid: "x", displayName: "X", direction: "high" as const }];
+    expect(previewCopy(noEffectPreview({ losses }), "withdrawn", 87).losses).toBe(
+      "These drugs are no longer ruled out on all four roles:",
+    );
+    expect(previewCopy(noEffectPreview(), "withdrawn", 87).losses).toBeNull();
+  });
+
+  it("gives the cover sentence for a class no only", () => {
+    expect(previewCopy(noEffectPreview(), "does_not_hold", 87).cover).toBe(
+      "Covers the 87 members listed below as they are now. A drug that joins this class later is not covered until the ruling is extended to it.",
+    );
+    expect(previewCopy(null, "does_not_hold", 87).cover).toBeNull();
+    expect(previewCopy(noEffectPreview(), "holds", 87).cover).toBeNull();
+    expect(previewCopy(noEffectPreview(), "does_not_hold", null).cover).toBeNull();
+  });
+});
+
+describe("countPrompt", () => {
+  const drugs = (n: number) =>
+    Array.from({ length: n }, (_, i) => gain({ moietyUuid: `d${i}`, displayName: `drug ${i}` }));
+
+  it("asks for the number of drugs ruled out on all four roles when there are any", () => {
+    expect(countPrompt(noEffectPreview({ gains: drugs(3) }), 250, "Record class ruling")).toBe(
+      'This ruling leaves 3 drugs ruled out on all four roles (listed above). Type 3 to enable "Record class ruling".',
+    );
+    expect(countPrompt(noEffectPreview({ gains: drugs(1) }), 5, "Record class ruling")).toBe(
+      'This ruling leaves 1 drug ruled out on all four roles (listed above). Type 1 to enable "Record class ruling".',
+    );
+  });
+
+  it("asks for the member count of a large class otherwise", () => {
+    expect(countPrompt(noEffectPreview(), 250, "Record withdrawal")).toBe(
+      `This class has more than ${COUNT_CONFIRMATION_THRESHOLD} members. Type the member count (250) to enable "Record withdrawal".`,
+    );
+    expect(countPrompt(null, 250, "Record class ruling")).toContain("Type the member count (250)");
+  });
+
+  it("is null when nothing has to be typed", () => {
+    expect(countPrompt(noEffectPreview(), 87, "Record class ruling")).toBeNull();
+    expect(countPrompt(null, 87, "Record class ruling")).toBeNull();
+  });
+});
+
+describe("recordEnabled", () => {
+  const request = { classUuid: "c", verdict: "does_not_hold", expectedNoEffectDigest: null } as const;
+  const holds = { ...request, verdict: "holds" } as const;
+  const answer = (preview = noEffectPreview()) => ({ request, preview });
+
+  it("is true once the preview of this very request answered and nothing has to be typed", () => {
+    expect(recordEnabled(answer(), request, 87, "")).toBe(true);
+  });
+
+  it("is false before any preview answered", () => {
+    expect(recordEnabled(null, request, 87, "")).toBe(false);
+  });
+
+  it("is false when the preview was for another request", () => {
+    expect(recordEnabled(answer(), { ...request, classUuid: "other" }, 87, "")).toBe(false);
+    expect(recordEnabled(answer(), null, 87, "")).toBe(false);
+  });
+
+  it("needs the typed count to equal the required count", () => {
+    const three = answer(noEffectPreview({ gains: ["a", "b", "c"].map((id) => gain({ moietyUuid: id })) }));
+    expect(recordEnabled(three, request, 87, "")).toBe(false);
+    expect(recordEnabled(three, request, 87, "87")).toBe(false);
+    expect(recordEnabled(three, request, 87, " 3 ")).toBe(true);
+  });
+
+  it("refuses a class no against an older service (no preview), but not a holds", () => {
+    expect(recordEnabled({ request, preview: null }, request, 87, "")).toBe(false);
+    expect(recordEnabled({ request: holds, preview: null }, holds, 87, "")).toBe(true);
+    expect(recordEnabled({ request: holds, preview: null }, holds, 250, "")).toBe(false);
+    expect(recordEnabled({ request: holds, preview: null }, holds, 250, "250")).toBe(true);
   });
 });

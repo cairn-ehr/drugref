@@ -7,17 +7,23 @@
 import { describe, expect, it } from "vitest";
 import {
   COUNT_CONFIRMATION_THRESHOLD,
+  carvedOut,
   classCoMedicationChoices,
+  classFormFromRuling,
   classKeyParts,
+  classRevisionLine,
   classRulingRequest,
+  classVerdictOf,
   countConfirmed,
+  joinerNotice,
   memberStance,
   needsCountConfirmation,
+  stanceText,
   uncoveredFor,
 } from "./classLabEffects";
 import type { ClassLabEffectRecord, ClassMemberEvidence } from "./classLabEffectTypes";
 import type { CoMedication } from "./labEffectTypes";
-import { classRuling, ruling } from "./labEffectTestData";
+import { classRuling, noEffectPreview, ruling } from "./labEffectTestData";
 
 /** A class record with no members and no rulings; tests add what they are about. */
 function classRecord(overrides: Partial<ClassLabEffectRecord> = {}): ClassLabEffectRecord {
@@ -146,8 +152,8 @@ describe("memberStance by the drafted verdict", () => {
     expect(memberStance(other, { ...key, verdict: "holds" })).toBe("contradicts");
   });
 
-  it("a draft with no verdict is a holds draft, as before", () => {
-    expect(memberStance(memberReading({ kind: "none" }), key)).toBe("supports");
+  it("a holds draft supported by a reading, as before", () => {
+    expect(memberStance(memberReading({ kind: "none" }), { ...key, verdict: "holds" })).toBe("supports");
   });
 });
 
@@ -173,5 +179,101 @@ describe("uncoveredFor", () => {
 
   it.each([[undefined], [null], [[]]])("is empty when the record carries %j", (uncovered) => {
     expect(uncoveredFor(classRecord({ uncovered }), 5)).toEqual([]);
+  });
+});
+
+describe("carved out, and the stance the member table shows", () => {
+  const key = { direction: "high", role: "causes", coMedication: { kind: "none" } } as const;
+  const ownNo = { ...memberReading({ kind: "none" }), readings: [], ownRulings: [{ ...key, verdict: "does_not_hold" as const }] };
+  const plain = { ...memberReading({ kind: "none" }), readings: [] };
+
+  it("a member's own does_not_hold carves it out of a holds draft only", () => {
+    expect(carvedOut(ownNo, { ...key, verdict: "holds" })).toBe(true);
+    expect(carvedOut(ownNo, { ...key, verdict: "does_not_hold" })).toBe(false);
+  });
+
+  it.each([
+    ["holds", ownNo, "contradicts (carved out)"],
+    ["does_not_hold", ownNo, "supports"],
+    ["holds", plain, "neither"],
+    ["does_not_hold", memberReading({ kind: "none" }), "contradicts"],
+  ] as const)("a %s draft shows %#", (verdict, member, expected) => {
+    expect(stanceText(member, { ...key, verdict })).toBe(expected);
+  });
+});
+
+describe("the class form's verdict", () => {
+  it.each([
+    ["does_not_hold", "does_not_hold"],
+    ["holds", "holds"],
+    [null, "holds"],
+    ["withdrawn", "holds"],
+  ] as const)("a form verdict of %j drafts %s", (verdict, expected) => {
+    const form = { direction: "high", role: "causes", coMedication: { kind: "none" }, verdict, onsetMinDays: null, onsetMaxDays: null, method: "" } as const;
+    expect(classVerdictOf(form)).toBe(expected);
+  });
+
+  it.each([
+    ["holds", "holds"],
+    ["does_not_hold", "does_not_hold"],
+    ["withdrawn", "holds"],
+  ] as const)("revising (or extending) a live %s opens the form with verdict %s and the ruling's values", (verdict, expected) => {
+    const live = ruling({ verdict, role: "monitoring", direction: "low", onsetMinDays: 2, method: null });
+    expect(classFormFromRuling(live)).toEqual({
+      direction: "low",
+      role: "monitoring",
+      coMedication: { kind: "none" },
+      verdict: expected,
+      onsetMinDays: 2,
+      onsetMaxDays: null,
+      method: "",
+    });
+  });
+});
+
+describe("joinerNotice", () => {
+  const no = ruling({ revisionId: 5, verdict: "does_not_hold" });
+  const members = [
+    { moietyUuid: "m1", displayName: "M1" },
+    { moietyUuid: "m2", displayName: "M2" },
+  ];
+
+  it("names the members a live class does_not_hold does not cover", () => {
+    expect(joinerNotice(classRecord({ uncovered: [{ revisionId: 5, members }] }), no)).toEqual({
+      text: "2 members joined after this ruling and are not covered",
+      members,
+    });
+  });
+
+  it("says one member in the singular", () => {
+    const one = joinerNotice(classRecord({ uncovered: [{ revisionId: 5, members: members.slice(0, 1) }] }), no);
+    expect(one?.text).toBe("1 member joined after this ruling and is not covered");
+  });
+
+  it("says the check is unavailable when an older service sent no cover", () => {
+    expect(joinerNotice(classRecord({ uncovered: null }), no)).toEqual({
+      text: "Whether members joined after this ruling is unavailable from this review service.",
+      members: [],
+    });
+  });
+
+  it.each([
+    ["no member is uncovered", classRecord({ uncovered: [] }), no],
+    ["the ruling is a holds", classRecord({ uncovered: [{ revisionId: 5, members }] }), ruling({ revisionId: 5 })],
+    ["the ruling is superseded", classRecord({ uncovered: null }), ruling({ revisionId: 5, verdict: "does_not_hold", supersededBy: 6 })],
+  ])("is null when %s", (_what, record, live) => {
+    expect(joinerNotice(record, live)).toBeNull();
+  });
+});
+
+describe("classRevisionLine", () => {
+  it.each([
+    [7, 7, null, "This takes back revision #7."],
+    [null, null, null, "This is the first class ruling on this direction, role and co-medication."],
+    [null, 7, noEffectPreview(), "This will supersede revision #7 on the same direction, role and co-medication."],
+    [null, 7, null, "This will supersede revision #7 on the same direction, role and co-medication."],
+    [null, 7, noEffectPreview({ unchanged: true }), "The service checked: this matches revision #7 field for field, so nothing new is written."],
+  ] as const)("withdrawing %j, live %j: %j", (withdrawingRevision, expected, preview, line) => {
+    expect(classRevisionLine(withdrawingRevision, expected, preview)).toBe(line);
   });
 });

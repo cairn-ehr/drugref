@@ -25,6 +25,8 @@ MUST_READ_SELECTORS = [
     ".lab-quote .lab-quote-warning",  # the warning shown under a label quote
     ".provenance-card dd",  # the provenance values themselves
     ".signed-field-list dt code",  # the field names of the content being signed
+    ".decision-preview .no-effect-unread",  # "no label was read" beside a drug given "no effect" (issue 321)
+    ".decision-revision .class-joiner-notice",  # members a class "does not hold" does not cover (issue 321)
 ]
 
 

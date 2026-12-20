@@ -2,7 +2,9 @@
   /**
    * Class lab-effect rulings (#294): find a drug class, pick an analyte, see every member's
    * label evidence, and rule once for the whole class (or take a class ruling back). Signing
-   * happens later, from Pending signatures, as for every other ruling.
+   * happens later, from Pending signatures, as for every other ruling. Under each live class
+   * "does not hold" the screen names the members that joined after it (#321): the ruling does
+   * not cover them until it is extended to the current members.
    */
 
   import { errorText } from "./lib/commandError";
@@ -11,6 +13,9 @@
   import LabEffectReview from "./LabEffectReview.svelte";
   import {
     classCoMedicationChoices,
+    classFormFromRuling,
+    classVerdictOf,
+    joinerNotice,
     loadClassRecord,
     searchClasses,
     summaryLine,
@@ -66,7 +71,9 @@
   let drugItem = $state<(ReviewRecordQuery & { name: string }) | null>(null);
 
   let draft = $derived<ClassDraft | null>(
-    form.role === null ? null : { direction: form.direction, role: form.role, coMedication: form.coMedication },
+    form.role === null
+      ? null
+      : { direction: form.direction, role: form.role, coMedication: form.coMedication, verdict: classVerdictOf(form) },
   );
   let choices = $derived(record ? classCoMedicationChoices(record) : []);
   let groups = $derived(record ? rulingGroups(record) : []);
@@ -142,9 +149,13 @@
     draftVersion += 1;
   }
 
-  /** Prefill a `holds` draft from a live ruling: revise a `holds`, re-assert a withdrawn key, or revise any other verdict to `holds`. */
+  /**
+   * Prefill a draft from a live ruling, keeping its verdict: revise it, re-assert a withdrawn key
+   * (as `holds`), or extend a "does not hold" to the current members (the same values; the
+   * preview and the write are the ordinary ones, and the new revision covers today's members).
+   */
   function revise(ruling: LabEffectRuling): void {
-    form = { ...rulingFormFromRuling(ruling), verdict: "holds" };
+    form = classFormFromRuling(ruling);
     withdrawing = null;
     draftVersion += 1;
     status = "";
@@ -262,19 +273,24 @@
       <div class="decision-history">
         {#each groups as group (group[0].revisionId)}
           {#each group as ruling (ruling.revisionId)}
+            {@const joiners = joinerNotice(record, ruling)}
             <article class="decision-revision" class:decision-revision--current={ruling.supersededBy === null} class:lab-ruling--history={ruling.supersededBy !== null}>
               <div><strong>{label(ruling.verdict)} · {label(ruling.role)} · {label(ruling.direction)}</strong><span>{ruling.supersededBy === null ? "Current" : `Superseded by #${ruling.supersededBy}`} · #{ruling.revisionId} · {signatureStatusLabel(ruling.signatureStatus)}</span></div>
               <small>{coMedicationText(ruling.coMedication, ruling.coMedicationName)}</small>
               {#if ruling.onsetMinDays !== null || ruling.onsetMaxDays !== null}<small><b>Onset</b> {onsetLabel(ruling.onsetMinDays, ruling.onsetMaxDays)}</small>{/if}
               {#if ruling.method}<small><b>Assay method</b> {ruling.method}</small>{/if}
               <footer>{ruling.reviewedBy} · {workingRecordDate(ruling.reviewedAt)} · against {ruling.reviewedAgainst}</footer>
+              {#if joiners}
+                <p class="class-joiner-notice" role="note">{joiners.text}{joiners.members.length ? ":" : ""}</p>
+                {#if joiners.members.length}<ul class="class-member-names">{#each joiners.members as member (member.moietyUuid)}<li>{member.displayName}</li>{/each}</ul>{/if}
+              {/if}
               {#if ruling.supersededBy === null}
                 <div class="decision-preview-actions">
                   {#if ruling.verdict === "withdrawn"}
                     <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Re-assert</button>
                   {:else}
-                    <!-- A class `does_not_hold` (written by the Python CLI) can only become `holds` or be withdrawn here. -->
-                    <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>{ruling.verdict === "holds" ? "Revise" : "Revise to holds"}</button>
+                    {#if joiners?.members.length}<button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Extend to current members</button>{/if}
+                    <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Revise</button>
                     <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => withdraw(ruling)}>Withdraw</button>
                   {/if}
                 </div>

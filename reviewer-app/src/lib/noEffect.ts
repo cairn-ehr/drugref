@@ -11,7 +11,7 @@ import type { CreateClassLabEffectRulingRequest } from "./classLabEffectTypes";
 import { invokeChecked } from "./commandError";
 import { LAB_EFFECT_ROLES } from "./labEffects";
 import type { CreateLabEffectRulingRequest, LabEffectDirection, LabEffectVerdict } from "./labEffectTypes";
-import type { NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
+import type { CoverageState, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
 import { wireLabel } from "./presentation";
 
 /** Ask the service what a drug ruling would do; null when the service is older and has no preview route. */
@@ -41,6 +41,8 @@ export interface GainedDrug {
   labelRead: boolean;
   /** True when something still states an effect: the drug is not yet "no effect". */
   masked: boolean;
+  /** The drug's state after the write (`ruled_no_effect`, or what masks it). */
+  stateAfter: CoverageState;
   /** Every ruling that rules a role out, as the service ordered them (a role may appear twice). */
   roles: RoleRuledOut[];
 }
@@ -62,7 +64,7 @@ export function gainGroups(preview: NoEffectPreview): { atOnce: GainedDrug[]; ma
   const groups = new Map<string, GainedDrug>();
   for (const gain of preview.gains) {
     const masked = gain.stateAfter !== "ruled_no_effect";
-    const key = [gain.moietyUuid, masked, gain.labelRead, ...gain.roles.map(roleEntryKey)].join("/");
+    const key = [gain.moietyUuid, gain.stateAfter, gain.labelRead, ...gain.roles.map(roleEntryKey)].join("/");
     const group = groups.get(key);
     if (group) group.directions.push(gain.direction);
     else
@@ -72,6 +74,7 @@ export function gainGroups(preview: NoEffectPreview): { atOnce: GainedDrug[]; ma
         directions: [gain.direction],
         labelRead: gain.labelRead,
         masked,
+        stateAfter: gain.stateAfter,
         roles: gain.roles,
       });
   }
@@ -170,4 +173,115 @@ export function withDigest<T extends { expectedNoEffectDigest: string | null }>(
   preview: NoEffectPreview | null,
 ): T {
   return { ...request, expectedNoEffectDigest: preview?.digest ?? null };
+}
+
+/** Shown in the preview while the service runs its check. */
+export const CHECKING_TEXT = "Checking which drugs this would give 'no effect'…";
+
+/** Shown with the fresh preview after the service refused a write whose preview had gone stale. */
+export const NO_EFFECT_CHANGED_TEXT =
+  "The drugs this ruling would rule out on all four roles changed since your last preview. Check the list again.";
+
+/** The mark beside a gained drug whose labels were never read: its "no effect" rests on no label at all. */
+export const NEVER_READ_MARK = "NO LABEL WAS READ FOR THIS DRUG";
+
+/** Why a masked drug does not read "no effect" yet; null for a drug that reads it at once. */
+export function maskReason(drug: GainedDrug): string | null {
+  if (!drug.masked) return null;
+  if (drug.stateAfter === "cannot_establish")
+    return 'its own ruling says the effect cannot be established; it would read "no effect" if that ruling were taken back';
+  return 'a label reading or a "holds" ruling states an effect; it would read "no effect" if that went away';
+}
+
+/** The number of distinct drugs among the gains (a drug on two directions counts once). */
+function gainedDrugCount(preview: NoEffectPreview): number {
+  return new Set(preview.gains.map((gain): string => gain.moietyUuid)).size;
+}
+
+/** "1 drug" / "3 drugs". */
+function drugs(count: number): string {
+  return count === 1 ? "1 drug" : `${count} drugs`;
+}
+
+/** The sentences of the preview block; null where a sentence does not apply. */
+export interface PreviewCopy {
+  /** The service has no preview route (it is older than the app). */
+  unavailable: string | null;
+  /** A co-medication "no", which never counts. */
+  coMedication: string | null;
+  /** How many drugs are ruled out on all four roles (or that none is, for a counting "no"). */
+  gains: string | null;
+  /** The heading of the losses list. */
+  losses: string | null;
+  /** Which members a class "no" covers. */
+  cover: string | null;
+}
+
+/**
+ * Which sentences the preview block shows. `verdict` is the request's; `memberCount` is the
+ * class's member count, or null on the drug form (no class, so no cover sentence and no
+ * "cannot be recorded" against an older service).
+ */
+export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectVerdict, memberCount: number | null): PreviewCopy {
+  const no = verdict === "does_not_hold";
+  const isClass = memberCount !== null;
+  if (preview === null) {
+    const base = 'The check of which drugs this would give "no effect" is unavailable: this review service is older than the app.';
+    const blocked = isClass && no ? ' A class "does not hold" cannot be recorded until the service is updated.' : "";
+    return { unavailable: base + blocked, coMedication: null, gains: null, losses: null, cover: null };
+  }
+  const count = gainedDrugCount(preview);
+  const gains =
+    count > 0
+      ? `This ruling rules out all four roles for ${drugs(count)}.`
+      : no && preview.counts && !preview.unchanged
+        ? 'This ruling rules out all four roles for no drug, so it gives no drug "no effect".'
+        : null;
+  return {
+    unavailable: null,
+    coMedication: no && !preview.counts ? 'This "no" is for a co-medication, so it never counts toward "no effect".' : null,
+    gains,
+    losses: preview.losses.length > 0 ? "These drugs are no longer ruled out on all four roles:" : null,
+    cover:
+      isClass && no
+        ? `Covers the ${memberCount} members listed below as they are now. A drug that joins this class later is not covered until the ruling is extended to it.`
+        : null,
+  };
+}
+
+/**
+ * The label of the typed-count input, saying what is counted so the reviewer can find the
+ * number on screen; null when nothing has to be typed (`requiredCount` is null). `action` is
+ * the Record button's text.
+ */
+export function countPrompt(preview: NoEffectPreview | null, memberCount: number, action: string): string | null {
+  const required = requiredCount(preview, memberCount);
+  if (required === null) return null;
+  if (preview !== null && gainedDrugCount(preview) > 0)
+    return `This ruling leaves ${drugs(required)} ruled out on all four roles (listed above). Type ${required} to enable "${action}".`;
+  return `This class has more than ${COUNT_CONFIRMATION_THRESHOLD} members. Type the member count (${required}) to enable "${action}".`;
+}
+
+/** A preview the service answered, with the request it was asked about. */
+export interface PreviewAnswer<R> {
+  request: R;
+  /** Null: the service is older and has no preview route. */
+  preview: NoEffectPreview | null;
+}
+
+/**
+ * Whether Record may be pressed: a preview answered for exactly this request, a `does_not_hold`
+ * had a real preview (an older service cannot name the drugs it gives "no effect"), and the
+ * typed count equals `requiredCount` when one is required.
+ */
+export function recordEnabled<R extends { verdict: string }>(
+  answer: PreviewAnswer<R> | null,
+  request: R | null,
+  memberCount: number,
+  typed: string,
+): boolean {
+  if (answer === null || request === null || !previewIsFor(answer.request, request)) return false;
+  if (request.verdict === "does_not_hold" && answer.preview === null) return false;
+  const required = requiredCount(answer.preview, memberCount);
+  return required === null || typed.trim() === String(required);
 }

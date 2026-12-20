@@ -15,10 +15,11 @@ import type {
   ClassSearchResponse,
   CreateClassLabEffectRulingRequest,
 } from "./classLabEffectTypes";
-import type { UncoveredMember } from "./noEffectTypes";
+import type { NoEffectPreview, UncoveredMember } from "./noEffectTypes";
 import {
   coMedicationKey,
   formToRequest,
+  rulingFormFromRuling,
   sameCoMedication,
   type CoMedicationChoice,
   type LabEffectRulingForm,
@@ -34,7 +35,10 @@ export const CLASS_PREVIEW_MESSAGE = "Class rulings need the live review service
 /** How one member's evidence stands against the drafted class ruling. */
 export type Stance = "supports" | "contradicts" | "neither";
 
-/** The natural key of the class ruling being drafted (what the summary is counted against). */
+/** The two verdicts a class ruling can draft (#321); `withdrawn` takes a ruling back instead. */
+export type ClassVerdict = "holds" | "does_not_hold";
+
+/** The natural key and verdict of the class ruling being drafted (what the summary is counted against). */
 export interface ClassDraft {
   /** Direction drafted. */
   direction: LabEffectDirection;
@@ -42,8 +46,8 @@ export interface ClassDraft {
   role: LabEffectRole;
   /** Co-medication condition drafted. */
   coMedication: CoMedication;
-  /** The verdict drafted; absent means `holds` (the screens that predate `does_not_hold` drafts). */
-  verdict?: "holds" | "does_not_hold";
+  /** The verdict drafted. */
+  verdict: ClassVerdict;
 }
 
 /** Support counts over every member of the class. */
@@ -68,10 +72,12 @@ export function countConfirmed(memberCount: number, typed: string): boolean {
 }
 
 /**
- * Whether the member's own live `does_not_hold` sits on exactly the drafted direction, role
- * and co-medication: db/092 then keeps the class ruling off this member ("carved out").
+ * Whether a `holds` draft is kept off this member ("carved out"): the member's own live
+ * `does_not_hold` sits on exactly the drafted direction, role and co-medication (db/092). A
+ * `does_not_hold` draft carves nobody out: the member's own "no" agrees with it.
  */
 export function carvedOut(member: ClassMemberEvidence, draft: ClassDraft): boolean {
+  if (draft.verdict === "does_not_hold") return false;
   return member.ownRulings.some(
     (ruling): boolean =>
       ruling.verdict === "does_not_hold" &&
@@ -138,6 +144,15 @@ export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): St
   return sameCo > 0 ? "contradicts" : "neither";
 }
 
+/**
+ * The member table's "Against the draft" cell: the stance, with "(carved out)" only where a
+ * `holds` draft really is kept off the member. A "no" draft shows the stance alone.
+ */
+export function stanceText(member: ClassMemberEvidence, draft: ClassDraft): string {
+  const stance = memberStance(member, draft);
+  return carvedOut(member, draft) ? `${stance} (carved out)` : stance;
+}
+
 /** Count supports / contradicts / neither over ALL members (the table may page; this never does). */
 export function classSummary(record: ClassLabEffectRecord, draft: ClassDraft): ClassSummary {
   const summary: ClassSummary = { supports: 0, contradicts: 0, neither: 0, total: record.members.length };
@@ -196,6 +211,62 @@ export function classRulingRequest(
     expectedReachDigest: record.reachDigest,
     expectedNoEffectDigest: null,
   };
+}
+
+/** The class verdict a form drafts: `does_not_hold` when chosen, else `holds` (the class form's default). */
+export function classVerdictOf(form: LabEffectRulingForm): ClassVerdict {
+  return form.verdict === "does_not_hold" ? "does_not_hold" : "holds";
+}
+
+/**
+ * Prefill the class form from a live ruling, keeping its verdict: revising a `holds` or a
+ * `does_not_hold`, extending a `does_not_hold` to the current members (the same values; the
+ * service writes a new revision because the members changed), or re-asserting a withdrawn key
+ * (which starts as `holds`).
+ */
+export function classFormFromRuling(ruling: LabEffectRuling): LabEffectRulingForm {
+  return { ...rulingFormFromRuling(ruling), verdict: ruling.verdict === "does_not_hold" ? "does_not_hold" : "holds" };
+}
+
+/** What the screen says under one class ruling about members it does not cover; `members` may be empty. */
+export interface JoinerNotice {
+  text: string;
+  members: UncoveredMember[];
+}
+
+/**
+ * The joiner notice under a LIVE class `does_not_hold`: how many current members joined after
+ * it (so it does not cover them), or that an older service could not say. Null for any other
+ * ruling, or when every member is covered.
+ */
+export function joinerNotice(record: ClassLabEffectRecord, ruling: LabEffectRuling): JoinerNotice | null {
+  if (ruling.verdict !== "does_not_hold" || ruling.supersededBy !== null) return null;
+  if (record.uncovered == null)
+    return { text: "Whether members joined after this ruling is unavailable from this review service.", members: [] };
+  const members = uncoveredFor(record, ruling.revisionId);
+  if (members.length === 0) return null;
+  const text =
+    members.length === 1
+      ? "1 member joined after this ruling and is not covered"
+      : `${members.length} members joined after this ruling and are not covered`;
+  return { text, members };
+}
+
+/**
+ * The preview's sentence about revisions. Only the service's preview can say a write changes
+ * nothing (`unchanged`): an extension repeats the live ruling field for field and still writes a
+ * new revision, because the members changed.
+ */
+export function classRevisionLine(
+  withdrawingRevisionId: number | null,
+  expectedRevisionId: number | null,
+  preview: NoEffectPreview | null,
+): string {
+  if (withdrawingRevisionId !== null) return `This takes back revision #${withdrawingRevisionId}.`;
+  if (expectedRevisionId === null) return "This is the first class ruling on this direction, role and co-medication.";
+  if (preview?.unchanged)
+    return `The service checked: this matches revision #${expectedRevisionId} field for field, so nothing new is written.`;
+  return `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`;
 }
 
 /** The members that one live class `does_not_hold` (by revision) does not cover; empty when none or an older service. */
