@@ -257,9 +257,10 @@ fn role(value: &str) -> Result<LabEffectRole, AppError> {
 type SourceRow = (Uuid, String, String, i64, Option<Uuid>, Option<String>);
 
 /// The ruled-out roles of the gained drugs, from `lab_effect_role_ruled_out` (the drug
-/// grain), keyed by pair. Within a pair the roles come in the fixed order (causes, more
-/// dangerous, monitoring, interferes); a role two rulings rule out is listed once per
-/// ruling (oldest first), so every source is named.
+/// grain), keyed by pair. One entry per (role, ruling), so a role two rulings rule out is
+/// listed twice and every source is named. Order (the `NoEffectGain.roles` contract): by
+/// role (causes, more dangerous, monitoring, interferes), then this ruling, then the
+/// drug's own rulings, then class rulings, then by revision id.
 async fn role_sources(
     connection: &mut PgConnection,
     gains: &[NoEffectGain],
@@ -279,10 +280,12 @@ async fn role_sources(
          WHERE o.moiety_uuid = ANY($1) AND o.analyte_code = $2 \
          ORDER BY array_position( \
                     ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'], o.role), \
+                  o.curated_lab_effect_id <> $3, o.via_class_uuid IS NOT NULL, \
                   o.curated_lab_effect_id",
     )
     .bind(drugs)
     .bind(analyte_code)
+    .bind(new_id)
     .fetch_all(connection)
     .await?;
     for (moiety, direction_text, role_text, revision_id, via_class, class_name) in rows {

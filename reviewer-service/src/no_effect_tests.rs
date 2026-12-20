@@ -9,7 +9,7 @@ use reviewer_domain::{
     ApiErrorCode, CoMedication, CoverageState, LabEffectDirection, LabEffectRole, LabEffectVerdict,
     NoEffectGain, NoEffectPreview, RoleSource,
 };
-use sqlx::{postgres::PgPoolOptions, PgPool};
+use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::{change, digest_of_pairs, guard, ruled_out_pairs, throwaway_id, Pair};
@@ -107,6 +107,25 @@ async fn sequence_value(pool: &PgPool) -> i64 {
     .fetch_one(pool)
     .await
     .expect("sequence value")
+}
+
+/// A class "no" on high / causes whose reach snapshot holds only `drug`; its revision id.
+async fn class_causes_no(tx: &mut Transaction<'_, Postgres>, class: Uuid, drug: Uuid) -> i64 {
+    let values = no(LabEffectDirection::High, LabEffectRole::Causes);
+    let subject = RulingSubject::Class(class);
+    let id = insert_ruling(tx, subject, &values, None, "t", "r", None)
+        .await
+        .expect("class no");
+    sqlx::query(
+        "INSERT INTO drugref.curated_lab_effect_reach (curated_lab_effect_id, members, captured) \
+         VALUES ($1, ARRAY[$2]::uuid[], 'at_ruling')",
+    )
+    .bind(id)
+    .bind(drug)
+    .execute(&mut **tx)
+    .await
+    .expect("reach snapshot");
+    id
 }
 
 #[tokio::test]
@@ -226,26 +245,7 @@ async fn live_no_effect_change_reports_a_gain_with_its_sources_and_standing() {
     let seed = seed_class(&pool).await;
     let (class, drug) = (seed.class_uuid, seed.silent_member);
     let mut tx = pool.begin().await.expect("tx");
-    let class_no = insert_ruling(
-        &mut tx,
-        RulingSubject::Class(class),
-        &no(LabEffectDirection::High, LabEffectRole::Causes),
-        None,
-        "t",
-        "r",
-        None,
-    )
-    .await
-    .expect("class no");
-    sqlx::query(
-        "INSERT INTO drugref.curated_lab_effect_reach (curated_lab_effect_id, members, captured) \
-         VALUES ($1, ARRAY[$2]::uuid[], 'at_ruling')",
-    )
-    .bind(class_no)
-    .bind(drug)
-    .execute(&mut *tx)
-    .await
-    .expect("reach snapshot");
+    let class_no = class_causes_no(&mut tx, class, drug).await;
     let mut own = Vec::new();
     for role in [LabEffectRole::MoreDangerous, LabEffectRole::Interferes] {
         let values = no(LabEffectDirection::High, role);
@@ -389,4 +389,104 @@ async fn live_no_effect_deferred_checks_pass_on_one_live_row() {
     run_deferred_checks(&mut tx, "stale")
         .await
         .expect("one live row passes");
+}
+
+/// A role ruled out by two rulings is listed once per ruling, the drug's own before the
+/// class's even when the class ruling is older; the pair is still one gain.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_no_effect_a_role_with_two_sources_is_listed_once_per_ruling() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let (class, drug) = (seed.class_uuid, seed.silent_member);
+    let mut tx = pool.begin().await.expect("tx");
+    let high = LabEffectDirection::High;
+    // The class "no" on causes is written first, so its revision id is the lower one.
+    let class_no = class_causes_no(&mut tx, class, drug).await;
+    let mut own = Vec::new();
+    for role in [
+        LabEffectRole::Causes,
+        LabEffectRole::MoreDangerous,
+        LabEffectRole::Interferes,
+    ] {
+        let id = insert_ruling(
+            &mut tx,
+            RulingSubject::Moiety(drug),
+            &no(high, role),
+            None,
+            "t",
+            "r",
+            None,
+        )
+        .await
+        .expect("own no");
+        own.push(id);
+    }
+    let concerned = [drug];
+    let before = ruled_out_pairs(&mut tx, &concerned, "potassium")
+        .await
+        .expect("before");
+    assert!(before.is_empty());
+    let new_id = throwaway_id();
+    let values = no(high, LabEffectRole::Monitoring);
+    insert_ruling(
+        &mut tx,
+        RulingSubject::Moiety(drug),
+        &values,
+        None,
+        "t",
+        "r",
+        Some(new_id),
+    )
+    .await
+    .expect("this ruling");
+    let preview = change(
+        &mut tx,
+        &before,
+        &concerned,
+        "potassium",
+        new_id,
+        None,
+        true,
+    )
+    .await
+    .expect("change");
+    assert_eq!(preview.gains.len(), 1);
+    let sources: Vec<_> = preview.gains[0]
+        .roles
+        .iter()
+        .map(|r| (r.role, r.source.clone()))
+        .collect();
+    assert_eq!(
+        sources,
+        vec![
+            (
+                LabEffectRole::Causes,
+                RoleSource::OwnRuling {
+                    revision_id: own[0]
+                }
+            ),
+            (
+                LabEffectRole::Causes,
+                RoleSource::ClassRuling {
+                    revision_id: class_no,
+                    class_uuid: class,
+                    class_name: seed.class_name.clone(),
+                }
+            ),
+            (
+                LabEffectRole::MoreDangerous,
+                RoleSource::OwnRuling {
+                    revision_id: own[1]
+                }
+            ),
+            (LabEffectRole::Monitoring, RoleSource::ThisRuling),
+            (
+                LabEffectRole::Interferes,
+                RoleSource::OwnRuling {
+                    revision_id: own[2]
+                }
+            ),
+        ]
+    );
 }

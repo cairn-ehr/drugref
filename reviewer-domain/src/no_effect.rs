@@ -72,7 +72,11 @@ pub struct NoEffectGain {
     pub state_after: CoverageState,
     /// False when no label was read for this drug.
     pub label_read: bool,
-    /// The four roles, in fixed order, each with its source.
+    /// One entry per ruling that rules a role out, so each of the four roles appears at
+    /// least once and a role ruled out by several rulings appears once per ruling (none is
+    /// hidden). Ordered by role (causes, more dangerous, monitoring, interferes), then
+    /// within a role `ThisRuling` first, then `OwnRuling`, then `ClassRuling`, then by
+    /// revision id.
     pub roles: Vec<RoleRuledOut>,
 }
 
