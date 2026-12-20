@@ -110,6 +110,7 @@ async fn live_drug_ruling_that_loses_the_commit_race_is_stale() {
         onset_max_days: None,
         method: None,
         expected_revision_id: None,
+        expected_no_effect_digest: None,
     };
     let mut rival = rival_on(&pool, TABLE).await;
     let subject = (None, Some(seed.moiety_uuid));

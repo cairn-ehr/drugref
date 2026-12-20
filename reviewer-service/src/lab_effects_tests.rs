@@ -33,6 +33,7 @@ fn request(seed: &LabSeed) -> CreateLabEffectRulingRequest {
         onset_max_days: None,
         method: None,
         expected_revision_id: None,
+        expected_no_effect_digest: None,
     }
 }
 

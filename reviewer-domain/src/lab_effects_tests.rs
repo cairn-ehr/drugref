@@ -29,6 +29,7 @@ fn request() -> CreateLabEffectRulingRequest {
         onset_max_days: None,
         method: None,
         expected_revision_id: None,
+        expected_no_effect_digest: None,
     }
 }
 
@@ -209,4 +210,14 @@ fn vocabulary_spells_json_from_its_table() {
         assert_eq!(value.as_str(), text);
         assert_eq!(Sample::parse(text), Some(value));
     }
+}
+
+#[test]
+fn a_request_without_expected_no_effect_digest_decodes_to_none() {
+    let mut wire = serde_json::to_value(request()).unwrap();
+    wire.as_object_mut()
+        .unwrap()
+        .remove("expectedNoEffectDigest");
+    let decoded: CreateLabEffectRulingRequest = serde_json::from_value(wire).unwrap();
+    assert_eq!(decoded.expected_no_effect_digest, None);
 }

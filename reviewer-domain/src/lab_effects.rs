@@ -209,6 +209,11 @@ pub struct CreateLabEffectRulingRequest {
     /// Revision the reviewer saw as current, for optimistic concurrency; required to
     /// withdraw.
     pub expected_revision_id: Option<i64>,
+    /// `NoEffectPreview::digest` the reviewer saw; the write is refused with
+    /// `no_effect_changed` when the preview would now differ. `None`: not sent (older
+    /// client).
+    #[serde(default)]
+    pub expected_no_effect_digest: Option<String>,
 }
 
 impl CreateLabEffectRulingRequest {

@@ -30,6 +30,7 @@ pub(crate) async fn holds(pool: &PgPool, class_uuid: Uuid) -> CreateClassLabEffe
         method: None,
         expected_revision_id: None,
         expected_reach_digest: Some(digest(pool, class_uuid).await),
+        expected_no_effect_digest: None,
     }
 }
 

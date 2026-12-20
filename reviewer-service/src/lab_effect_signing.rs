@@ -368,6 +368,7 @@ pub(crate) mod tests {
             onset_max_days: None,
             method: None,
             expected_revision_id,
+            expected_no_effect_digest: None,
         };
         let first = create(
             &pool,
@@ -474,6 +475,7 @@ pub(crate) mod tests {
             onset_max_days: None,
             method: None,
             expected_revision_id: None,
+            expected_no_effect_digest: None,
         };
         let record = create(&pool, &ruling, "Lab Signing Reviewer")
             .await

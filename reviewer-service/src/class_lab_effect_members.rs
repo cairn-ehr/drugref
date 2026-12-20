@@ -182,6 +182,7 @@ impl TryFrom<ReachingRow> for ReachingClassRuling {
             co_medication: co_medication(&row.co_medication_kind, row.co_medication_uuid)?,
             co_medication_name: row.co_medication_name,
             carved_out: row.carved_out,
+            verdict: None,
         })
     }
 }

@@ -266,6 +266,7 @@ pub(crate) async fn load_class_in(
         reach_digest,
         next_reviewed_against: label_release_of(&mut *conn, &uuids, analyte).await?,
         rulings: ruling_history(&mut *conn, RulingSubject::Class(class_uuid), analyte).await?,
+        uncovered: None,
     })
 }
 
