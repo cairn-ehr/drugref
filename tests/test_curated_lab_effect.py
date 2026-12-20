@@ -389,3 +389,29 @@ def test_an_identical_class_holds_is_never_rewritten_for_a_membership_change(wor
     w.member(conn, r, w.moiety(conn, r, "drugB"), p)
     assert _rule(conn, subject_class_uuid=p) == (rid, False)
     assert len(_live(conn, p)) == 1
+
+
+def test_an_identical_class_no_with_no_snapshot_row_is_written_again(world):
+    """A class "no" with no snapshot covers nobody (db/103); recording it again repairs it."""
+    conn, r, a, p = world
+    w.member(conn, r, a, p)
+    old = conn.execute(
+        "INSERT INTO drugref.curated_lab_effect (subject_class_uuid, analyte_code, "
+        "direction, role, verdict, source, reviewed_by, reviewed_against) "
+        "VALUES (%s, 'potassium', 'high', 'causes', 'does_not_hold', 'DRUGREF', 'Dr X', "
+        "'label 2026') RETURNING curated_lab_effect_id", (p,)).fetchone()[0]
+    new, written = _rule(conn, subject_class_uuid=p, verdict="does_not_hold")
+    assert written is True and _live(conn, p) == [(old, new), (new, None)]
+    assert _reach(conn, new) == ([a], "at_ruling")
+
+
+def test_an_identical_class_no_is_written_again_when_a_member_left(world):
+    conn, r, a, p = world
+    b = w.moiety(conn, r, "drugB")
+    w.member(conn, r, a, p)
+    w.member(conn, r, b, p)
+    old, _ = _rule(conn, subject_class_uuid=p, verdict="does_not_hold")
+    conn.execute("DELETE FROM drugref.class_membership WHERE moiety_uuid = %s", (b,))
+    new, written = _rule(conn, subject_class_uuid=p, verdict="does_not_hold")
+    assert written is True and new != old
+    assert _reach(conn, new) == ([a], "at_ruling")

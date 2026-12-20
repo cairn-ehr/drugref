@@ -9397,7 +9397,7 @@ The four residual minors of step 4's final review, all in the reviewer app. Pyth
 Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingForm.svelte`, `ClassRulingForm.svelte`,
 `src/lib/labEffectOutcome.ts` (`formAnchorPresent`), `src/lib/presentation.ts`, `src/lib/labEffectOutcome.test.ts`.
 
-## A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4475
+## A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4477
 
 Part A of three (pull request 1; it does not close the issue). **Not built yet:** Part B (Rust domain and service:
 the preview by dry run, the guarded write, the routes) and Part C (the reviewer app). The plan lists their tasks.
@@ -9832,15 +9832,15 @@ already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer 
 with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **in progress**: part 1 of
 3 (`db/103` and the Python writer) built 2026-12-20 (§ "A class "does not hold" covers only its snapshot"); Parts B
 (service) and C (reviewer app) not built · **#322** that round's deferred review minors: the reviewer-app ones **done
-2026-12-10** (§ "#322
-reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default analyte **done
-2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings` `serde(default)` owner
-call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is finished** ·
-from that round: **#376** two overlapping commits on one new key both passed the single-live trigger, **done
-2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that loses
-that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") · **#314**
-three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's `npm audit` is
-clean again") · **#124** a CI check on PR descriptions for closing keywords, **done 2026-12-17** (§ "A PR description that closes an issue by accident fails CI").
+2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
+analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
+`serde(default)` owner call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is
+finished** · from that round: **#376** two overlapping commits on one new key both passed the single-live trigger,
+**done 2026-12-15** (`db/100`, § "Single-live across overlapping commits") · from its review: **#379** a CLI write that
+loses that race printed a traceback, **done 2026-12-16** (§ "A CLI write that loses a race says so in one line") ·
+**#314** three dev-only `npm audit` advisories in the reviewer app, **done 2026-12-16** (§ "The reviewer app's
+`npm audit` is clean again") · **#124** a CI check on PR descriptions for closing keywords, **done 2026-12-17** (§ "A PR
+description that closes an issue by accident fails CI").
 
 ## Verify before the first production load
 
@@ -9920,7 +9920,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4475 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4477 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

@@ -166,9 +166,12 @@ def record_lab_effect_ruling(
         "SELECT curated_lab_effect_id, " + ", ".join(_COMPARED) +
         " FROM drugref.curated_lab_effect WHERE superseded_by IS NULL AND " +
         " AND ".join(f"{c} = %s" for c in _KEY), key).fetchone()
-    if live is not None and tuple(live[1:]) == supplied and not (
-            subject_class_uuid is not None and verdict == DOES_NOT_HOLD
-            and not _reach_is_current(conn, live[0], subject_class_uuid)):
+    identical = live is not None and tuple(live[1:]) == supplied
+    # Issue 321: an identical class "no" whose snapshot is stale must still be written.
+    needs_new_snapshot = (identical and subject_class_uuid is not None
+                          and verdict == DOES_NOT_HOLD
+                          and not _reach_is_current(conn, live[0], subject_class_uuid))
+    if identical and not needs_new_snapshot:
         return live[0], False
     # live[1] is the live row's verdict: a key already taken back has no ruling left.
     if verdict == WITHDRAWN and (live is None or live[1] == WITHDRAWN):

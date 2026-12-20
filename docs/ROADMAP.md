@@ -1552,12 +1552,11 @@ verdict, class-only until `db/096`; [design](superpowers/specs/2026-11-30-drugre
 [plan](superpowers/plans/2026-11-30-drugref-lab-effect-class-rulings.md); PROJECT-NOTES § "Lab effects: class
 rulings"): a "Class rulings" screen with the members' label evidence, class `holds` rulings and withdrawals written
 with their reach snapshot and signed under `curated_lab_effect/v1`, and #311 (the drug panel lists class rulings
-reaching the drug). **Still open in step 4:** unasked special rulings such as biotin interference, and **#321** (a
-class `does_not_hold` from the GUI, with a preview naming the members it would give "no effect"; in progress, part 1
-of 3 built 2026-12-20, below). Sources: openFDA
-labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox and DILIrank later for liver tests
-(public domain). Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug effects on laboratory
-values".
+reaching the drug). **Still open in step 4:** unasked special rulings such as biotin interference, and **#321** (a class
+`does_not_hold` from the GUI, with a preview naming the members it would give "no effect"; in progress, part 1 of 3
+built 2026-12-20, below). Sources: openFDA labels (main, all four roles), MED-RT `CI_with`/PE (role-less seed), LiverTox
+and DILIrank later for liver tests (public domain). Blocked: MedDRA, so OnSIDES and SIDER as data. PROJECT-NOTES § "Drug
+effects on laboratory values".
 
 ### Debt round (#317, #319, part of #302) ✅ DONE (2026-12-01) — no migration
 CI now runs the Rust checks and non-ignored tests of `reviewer-domain` and `reviewer-service` on a pinned toolchain,
@@ -1857,7 +1856,7 @@ joins later, and every class "no" preview says where the class stands
 one home (three new views; `lab_effect_coverage` replaced, plus `all_roles_ruled_out`), which also brings the largest
 class's coverage read from 11.8 s to 0.9 s; the Python writer writes an identical class "no" again when the members
 changed. **Part B** (Rust domain and service: preview by dry run, guarded write, routes) and **Part C** (reviewer app)
-are not built. Suite 4461 → 4475. PROJECT-NOTES § "A class "does not hold" covers only its snapshot".
+are not built. Suite 4461 → 4477. PROJECT-NOTES § "A class "does not hold" covers only its snapshot".
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
