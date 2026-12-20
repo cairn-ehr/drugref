@@ -220,6 +220,7 @@ async fn live_lab_check_violation_is_a_bad_request() {
         Some(seed.question_uuid),
         "t",
         "r",
+        None,
     )
     .await
     .expect_err("check violation");
@@ -312,6 +313,7 @@ async fn live_lab_unknown_co_medication_is_a_bad_request() {
         Some(seed.question_uuid),
         "t",
         "r",
+        None,
     )
     .await
     .expect_err("foreign key violation");

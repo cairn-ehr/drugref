@@ -140,8 +140,9 @@ takes the same key first, and expects the 409 `stale_form` (#322).
 The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 `src/class_lab_effects_tests.rs` (class search and record),
 `src/class_lab_effects/default_analyte_tests.rs` (the analyte a class opens on),
-`src/class_lab_effect_write_tests.rs` (class rulings and withdrawals) and
-`src/class_lab_effect_signing_tests.rs`, plus `live_lab_effect_queue_rows`
+`src/class_lab_effect_write_tests.rs` (class rulings and withdrawals),
+`src/class_lab_effect_signing_tests.rs` and `src/no_effect_tests.rs` (the "no effect"
+dry run of issue 321, which needs `db/103`), plus `live_lab_effect_queue_rows`
 (`src/queue.rs`) and `live_lab_effect_signing_round_trip` and
 `live_lab_effect_revision_of_another_pair_is_refused` (`src/lab_effect_signing.rs`). Each
 runs alone too, for example `cargo test live_class_withdraw_then_reassert -- --ignored`.

@@ -119,6 +119,7 @@ pub async fn create_class(
         None,
         reviewed_by,
         &reviewed_against,
+        None,
     )
     .await?;
     if let Some(l) = live {

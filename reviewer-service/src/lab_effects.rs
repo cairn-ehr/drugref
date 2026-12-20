@@ -399,6 +399,7 @@ pub async fn create(
         Some(question_uuid),
         reviewed_by,
         &reviewed_against,
+        None,
     )
     .await?;
     if let Some(l) = live {

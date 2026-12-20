@@ -52,6 +52,16 @@ impl AppError {
         }
     }
 
+    /// Construct the 409 for a ruling write whose "no effect" gains are not the ones the
+    /// reviewer previewed (issue 321). The `no_effect_changed` code tells the app to run the
+    /// preview again and ask the reviewer to confirm what changed; nothing was written.
+    pub fn no_effect_changed(message: impl Into<String>) -> Self {
+        Self {
+            code: Some(ApiErrorCode::NoEffectChanged),
+            ..Self::new(StatusCode::CONFLICT, message)
+        }
+    }
+
     /// Construct a client-visible missing-resource response.
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, message)
