@@ -7,7 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /** The service's machine-readable refusal reasons (`reviewer_domain::ApiErrorCode`). */
-export type ApiErrorCode = "stale_form";
+export type ApiErrorCode = "stale_form" | "no_effect_changed";
 
 /** A failed ruling command, as the forms receive it. */
 export class CommandError extends Error {
@@ -47,6 +47,11 @@ export async function invokeChecked<T>(command: string, args: Record<string, unk
 /** The form was loaded against a record that changed meanwhile: reload, then decide again. */
 export function isStaleForm(error: unknown): boolean {
   return error instanceof CommandError && error.code === "stale_form";
+}
+
+/** The "no effect" preview the reviewer saw no longer matches what the write would do (#321): preview again. */
+export function isNoEffectChanged(error: unknown): boolean {
+  return error instanceof CommandError && error.code === "no_effect_changed";
 }
 
 /** The outcome is unknown: the ruling may already be live, so do not say "refused". */

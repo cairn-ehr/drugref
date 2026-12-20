@@ -266,8 +266,7 @@ pub struct CreateClassLabEffectRulingRequest {
     /// Revision the reviewer saw as current; required to withdraw.
     pub expected_revision_id: Option<i64>,
     /// Reach digest the reviewer saw; required for `holds` and `does_not_hold`, ignored
-    /// for `withdrawn`
-    /// (a membership change never blocks taking a ruling back).
+    /// for `withdrawn` (a membership change never blocks taking a ruling back).
     pub expected_reach_digest: Option<String>,
     /// `NoEffectPreview::digest` the reviewer saw; the write is refused with
     /// `no_effect_changed` when the preview would now differ. `None`: not sent (older
@@ -279,8 +278,8 @@ pub struct CreateClassLabEffectRulingRequest {
 impl CreateClassLabEffectRulingRequest {
     /// Check the analyte code's shape (as the class key does), the verdict and the fields
     /// it needs, then the method and onset rules shared with drug rulings. `holds` and
-    /// `does_not_hold` need the reach digest; `withdrawn` needs the revision being taken back and carries no
-    /// onset or method.
+    /// `does_not_hold` need the reach digest; `withdrawn` needs the revision being taken
+    /// back and carries no onset or method.
     pub fn validate(mut self) -> Result<Self, ValidationError> {
         if !is_analyte_code(&self.analyte_code) {
             return Err(ValidationError(

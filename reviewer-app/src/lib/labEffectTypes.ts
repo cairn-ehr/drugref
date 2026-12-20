@@ -39,6 +39,11 @@ export interface CreateLabEffectRulingRequest {
   method: string | null;
   /** Live revision on this natural key when the form was loaded, or null for a new key. */
   expectedRevisionId: number | null;
+  /**
+   * The `digest` of the `NoEffectPreview` the reviewer saw (#321); the service refuses with
+   * `no_effect_changed` when the write would now differ. Null: no preview was seen (older service).
+   */
+  expectedNoEffectDigest: string | null;
 }
 
 /** One open (not yet fully ruled) machine reading of a label's lab-effect statement. */
@@ -139,6 +144,8 @@ export interface ReachingClassRuling {
   coMedicationName: string | null;
   /** Whether the drug's own `does_not_hold` on the same key carves it out of the class ruling. */
   carvedOut: boolean;
+  /** The class ruling's finding. Null or absent: an older service did not send it, meaning `holds`. */
+  verdict?: LabEffectVerdict | null;
 }
 
 /** Everything the reviewer needs to rule on one drug and analyte. */

@@ -1,8 +1,8 @@
 # Lab effects are keyed to drugref's own analytes
 
 **Status:** Active
-**Last reviewed:** 2026-12-01 (a drug ruling can be withdrawn too, #302)
-**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/097`, `drugref ingest spl-lab`, `drugref audit lab-effects`
+**Last reviewed:** 2026-12-20 (a class "does not hold" from the reviewer app, issue 321)
+**Applies to:** `lab_analyte`, `lab_effect_term`, `curated_lab_effect`, `lab_effect`, `lab_effect_coverage`, `db/089`–`db/097`, `db/103`, `drugref ingest spl-lab`, `drugref audit lab-effects`
 **Full derivation:** the [lab-effects design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-27-drugref-lab-effects-design.md)
 
 ## Context
@@ -36,16 +36,16 @@ precautions, so a consumer's filter does not hide the fourth role.
 it would turn "makes it more dangerous" (low potassium on digoxin) into "causes", which a consumer treats
 differently.
 
-**5. A ruling replaces only the label readings it actually reviewed** (owner rulings, 2026-11-28). A curator's
-"holds" on, say, digoxin and low potassium replaces the label readings for low potassium in any role, so a
-misread role is corrected by ruling the right one. A "does not hold" or "cannot be established" replaces only
-the readings in its own role: "does not interfere with the assay" leaves "causes hypokalaemia" standing. A
-ruling also has to match the reading's co-medication ("not more dangerous with drug E" leaves the drug's own
-statement alone) and its direction: a ruling on low potassium leaves the readings for high potassium alone, and
-a reading whose direction was not read stays listed in whichever direction no ruling has answered yet. A ruling
-on a class reaches every member; a member's own "does not hold" carves it out. **A class ruling never hides a
-member's label readings**: one "does not hold" on a class must not silence every member's labels, because fewer
-rows is the direction that harms.
+**5. A ruling replaces only the label readings it actually reviewed** (owner rulings, 2026-11-28). A curator's "holds"
+on, say, digoxin and low potassium replaces the label readings for low potassium in any role, so a misread role is
+corrected by ruling the right one. A "does not hold" or "cannot be established" replaces only the readings in its own
+role: "does not interfere with the assay" leaves "causes hypokalaemia" standing. A ruling also has to match the
+reading's co-medication ("not more dangerous with drug E" leaves the drug's own statement alone) and its direction: a
+ruling on low potassium leaves the readings for high potassium alone, and a reading whose direction was not read stays
+listed in whichever direction no ruling has answered yet. A ruling on a class reaches every member (a class "does not
+hold" only the members it was previewed for, see [that record](a-class-no-covers-its-snapshot.md)); a member's own "does
+not hold" carves it out. **A class ruling never hides a member's label readings**: one "does not hold" on a class must
+not silence every member's labels, because fewer rows is the direction that harms.
 
 **6. "No statement" is never "no effect".** The coverage view gives every drug, analyte and direction one state.
 Only a curator's "does not hold" for all four roles, with no co-medication, reads as no effect, and a drug's own
@@ -63,9 +63,9 @@ only be revised to "does not hold" or "cannot be established", a clinical statem
 name the ruling it takes back, so a slip in the key cannot write one where nothing stands; it carries no onset and
 no method, and a key already withdrawn cannot be withdrawn again. Taking a drug's own ruling back leaves any class
 ruling on the same direction, role and co-medication reaching that drug, so the reviewer app names that class
-before the withdrawal is recorded. From the reviewer app a class ruling is only "holds" or `withdrawn`: a class
-"does not hold" would give every member with no statement of its own "no effect", so a "no" stays drug by drug
-until a preview naming those members exists (#321).
+before the withdrawal is recorded. A class "does not hold" is recorded from the reviewer app only behind a preview
+that names every drug it would give "no effect", and it covers only the members it was previewed for
+([A class "does not hold" covers only the members it was previewed for](a-class-no-covers-its-snapshot.md)).
 
 **8. Only prescription labels are read, and a combination product's label is attributed to no drug** (#294 step
 3, awaiting owner confirmation). OTC labels are skipped and counted: their "warnings" are consumer advice. A label
@@ -80,8 +80,8 @@ everywhere else an unread role stays `not_read`.
   245 substances mentioning low platelets in a boxed warning or warnings section. Curated salience is the later
   refinement.
 - Every class ruling, a withdrawal included, records the drugs it reached when made, so a decision audit can say
-  who it covered then. The reviewer app refuses a new or revised "holds" if the class has no members or its
-  members changed after the reviewer loaded them; a withdrawal is never refused for membership.
+  who it covered then. The reviewer app refuses a new or revised class "holds" or "does not hold" if the class has
+  no members or its members changed after the reviewer loaded them; a withdrawal is never refused for membership.
 - Two rulings can disagree across directions without either replacing the other. A direction is high, low or
   unspecified, and a member's "does not hold" carves it out of a class ruling only when both name the same
   direction. A class "holds, direction unspecified" and a member's "does not hold, high" therefore both stand, and

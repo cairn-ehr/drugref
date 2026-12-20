@@ -11,6 +11,7 @@ import type {
   LabEffectRuling,
   ReachingClassRuling,
 } from "./labEffectTypes";
+import type { NoEffectGain, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
 
 /** An open reading: "high", read as `causes`, no co-medication, open for `high` only. */
 export function reading(overrides: Partial<LabEffectReading> = {}): LabEffectReading {
@@ -99,4 +100,27 @@ export function record(overrides: Partial<LabEffectRecord> = {}): LabEffectRecor
     classRulings: [],
     ...overrides,
   };
+}
+
+/** One role ruled out by the ruling being previewed. */
+export function roleOut(role: RoleRuledOut["role"], source: RoleRuledOut["source"] = { kind: "this_ruling" }): RoleRuledOut {
+  return { role, source };
+}
+
+/** A gain on `high` that is "no effect" at once, label read, ruled out by this ruling alone on `causes`. */
+export function gain(overrides: Partial<NoEffectGain> = {}): NoEffectGain {
+  return {
+    moietyUuid: "drug-a",
+    displayName: "drug A",
+    direction: "high",
+    stateAfter: "ruled_no_effect",
+    labelRead: true,
+    roles: [roleOut("causes")],
+    ...overrides,
+  };
+}
+
+/** A counting preview with no gains, no losses and no standing. */
+export function noEffectPreview(overrides: Partial<NoEffectPreview> = {}): NoEffectPreview {
+  return { counts: true, unchanged: false, standing: null, gains: [], losses: [], digest: "digest-1", ...overrides };
 }

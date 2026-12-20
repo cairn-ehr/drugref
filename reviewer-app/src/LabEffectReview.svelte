@@ -17,7 +17,7 @@
     rulingGroups,
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
-  import { classesRulingOnKey, formAnchorPresent, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
+  import { classRulingVerdict, classesRulingOnKey, formAnchorPresent, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
   import { signatureStatusLabel, workingRecordDate, wireLabel as label, coMedicationText } from "./lib/presentation";
   import type {
     CreateLabEffectRulingRequest,
@@ -260,12 +260,13 @@
          style; the name comes from its first use. -->
     <p class="counter-sign-notice" role="status"><strong>Class rulings unavailable.</strong> This service is older than the app and does not report them, so a class ruling may already state this effect for this drug. Ask for the service to be updated.</p>
   {:else if record.classRulings.length}
-    <!-- #311: class rulings reach this drug read-only; they are ruled on (and withdrawn) on the Class rulings screen. -->
+    <!-- #311: class rulings reach this drug read-only; they are ruled on (and withdrawn) on the Class rulings screen.
+         #321: a class "does not hold" that covers the drug is listed too, so each row starts with its verdict. -->
     <div class="section-heading"><div><p class="section-label">Class rulings</p><h3>From a class ruling</h3></div><span>{record.classRulings.length}</span></div>
     <div class="decision-history">
       {#each record.classRulings as ruling (ruling.revisionId)}
         <article class="decision-revision">
-          <div><strong>holds · {label(ruling.role)} · {label(ruling.direction)}</strong><span>{ruling.carvedOut ? "Carved out" : "Reaches this drug"} · #{ruling.revisionId}</span></div>
+          <div><strong>{label(classRulingVerdict(ruling))} · {label(ruling.role)} · {label(ruling.direction)}</strong><span>{ruling.carvedOut ? "Carved out" : "Reaches this drug"} · #{ruling.revisionId}</span></div>
           <small><b>Class</b> {ruling.className} ({ruling.classSource})</small>
           <small>{coMedicationText(ruling.coMedication, ruling.coMedicationName)}</small>
           {#if ruling.carvedOut}<small>Carved out: this drug's own "does not hold" on the same direction, role and co-medication keeps the class ruling off it.</small>{/if}

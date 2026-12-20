@@ -1,6 +1,6 @@
 # drugref — a class "does not hold" from the reviewer app, and who it gives "no effect" (#321)
 
-**Date:** 2026-12-19 · **Status:** design, awaiting owner approval · **Issue:** #321 · **Builds on:**
+**Date:** 2026-12-19 · **Status:** built · **Issue:** #321 · **Builds on:**
 [class rulings design](2026-11-30-drugref-lab-effect-class-rulings-design.md) (the class screen, its record and
 write; §3 constraints and §5.3 write discipline apply unchanged unless this document says otherwise),
 [lab-effect review design](2026-11-29-drugref-lab-effect-review-design.md) (the drug form),

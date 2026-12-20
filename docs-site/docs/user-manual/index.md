@@ -108,9 +108,9 @@ offers **Rule on this again**. A withdrawal is signed like any other ruling.
   same ruling again after a rename writes a new revision, which needs its own signature.
 - The preview does not predict which readings a ruling will close. A reading the machine
   could not read never pre-fills a role.
-- Class rulings that reach the drug are listed read-only under **From a class ruling**,
-  naming the class and saying whether this drug's own "does not hold" carves it out. They
-  are made and withdrawn on the **Class rulings** screen (next section).
+- Class rulings that reach the drug are listed read-only under **From a class ruling**, each starting with its
+  verdict, naming the class and saying whether this drug's own "does not hold" carves it out. They are made and
+  withdrawn on the **Class rulings** screen (next section).
 - Rulings on interferences nobody asked about (for example biotin) are not done in the
   app yet.
 
@@ -127,23 +127,43 @@ the other class rulings reaching it. Each member is shown as having label readin
 "labels read, nothing found", or as "no label read"; neither of the last two counts
 against the class. Once a role is chosen, a summary line counts how many members support
 the drafted ruling, contradict it (their own "does not hold" on the same key, or readings
-only in the opposite direction), or neither. **Open drug panel** opens a member's own
+only in the opposite direction; for a drafted "does not hold", their own or another class's "holds", or a label
+reading on the key), or neither. **Open drug panel** opens a member's own
 lab-effect panel; it is shown for members that have a lab-effect question (a label
 reading on the analyte).
 
-- **A class ruling can only say the effect holds.** To disagree for one drug, rule
-  **does not hold** on that drug: its own ruling carves it out of the class ruling. (A
-  class "does not hold" would give every member with no statement of its own "no
-  effect", so it is not offered; issue #321 tracks adding it with a preview naming those
-  members.)
+- **A class ruling says the effect holds or does not hold for every member.** To rule differently for one drug,
+  rule on that drug: its own "does not hold" carves it out of a class "holds". A class **does not hold** covers only
+  the members listed in its preview, and only while they stay in the class: a drug that joins the class later is not
+  covered. Under each class "does not hold" the screen lists the members that joined after it ("N members joined
+  after this ruling and are not covered") with **Extend to current members**, which opens the form on the same
+  values; its preview and its record are the ordinary ones.
+- **Every ruling preview checks which drugs it would give "no effect"**, on this screen and on a drug's panel. A drug
+  reads "no effect" only when a "does not hold" with no co-medication stands for all four roles. While the review
+  service tries the ruling and takes it back, the preview says "Checking which drugs this would give 'no effect'…".
+  It then lists every drug the ruling would rule out on all four roles, in two groups: "Given "no effect" at once",
+  and "Not yet" (something still states an effect, or the effect cannot be established; the drug reads "no effect"
+  only once nothing does). Each drug shows the ruling behind each of its four roles, and **NO LABEL WAS READ FOR THIS
+  DRUG** where none was. Drugs that would stop being ruled out are listed under "These drugs are no longer ruled out
+  on all four roles". For a class "does not hold" the preview first says where the class stands: how many of the
+  four roles its rulings rule out, for high and for low. On the class form, when the list is not empty, type the
+  number of drugs listed to enable **Record class ruling**; a drug's form needs no typed number and shows the block
+  only when it has something to list. If the list changed before you record (another reviewer ruled in between),
+  nothing is recorded: the preview runs again with a red notice; check the list and record again. Against a review
+  service older than the app, the preview says the check is unavailable, and a class "does not hold" cannot be
+  recorded. **The preview does not list a drug that a ruling unmasks**: a drug whose four roles are already ruled out
+  starts to read "no effect" once the last thing that kept it from doing so goes away. That happens when a "holds" or
+  "cannot be established" is taken back or revised to "does not hold", or when the drug's last open label reading is
+  answered. A withdrawal's preview says so; in every such case, check the drug's record after recording.
 - **A class ruling never closes a member's own label readings.** Each member's queue item
   stays open: the class ruling saves the consumer a lookup, not the curator a
   drug-by-drug review.
-- **The preview lists every member the ruling reaches** and marks those carved out. It
+- **The preview lists every member the ruling reaches** and, for a "holds", marks those carved out. It
   states: "This ruling is read by consumers as soon as you submit it, for every member
   listed; signing comes after." For a class of **more than 200 members**, **Record
   class ruling** (or **Record withdrawal**) stays disabled until you type the member
-  count.
+  count. When the preview lists drugs it would give "no effect", you type that number of drugs instead, whatever
+  the class size.
 - A first class ruling on a direction, role and co-medication needs evidence: it is
   refused if no member has a label reading on the analyte. A revision or re-assertion of
   an existing ruling is not refused for that; it cites the release the earlier ruling
@@ -153,9 +173,12 @@ reading on the analyte).
 - If the app cannot confirm that a ruling was saved (the review service's reply was
   lost), it reloads the record and says so. The ruling may already be in force for every
   member: check the list of class rulings before recording it again.
-- **Withdraw** takes back a live class ruling. Every member loses the class-confirmed
-  effect; members' own rulings and label readings are unchanged, and nothing is marked
-  "no effect". A withdrawal is never refused because the class's members changed. A
+- **Withdraw** takes back a live class ruling. Withdrawing a "holds", every member loses the class-confirmed effect;
+  withdrawing a "does not hold", members lose the class-level "does not hold", and any "no effect" it completed is
+  lost (the preview lists those drugs). The withdrawal does not touch members' own rulings or label readings.
+  Withdrawing a "holds" can make a member read "no effect" when its four roles are ruled out and this ruling was all
+  that stated an effect for it; the preview does not list such members. A withdrawal is never refused because the
+  class's members changed. A
   class that has lost all its members still appears in the search ("0 members") while a
   ruling of its own stands, so you can withdraw it; the ruling would apply again if
   members returned. A withdrawn ruling offers **Re-assert**, which opens the form filled

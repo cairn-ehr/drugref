@@ -13,18 +13,23 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-20): #321 part 2 of 3** (PROJECT-NOTES § "The service previews and guards a class "does not
-hold"") on `feat/321-part-b-service`, stacked on part 1 (PR 392: CI green, **awaiting the owner's review, not merged**).
-**#315** merged (PR 391, 2026-12-20). Last SPL_LAB: run 26 (`drugref_items389`). **In a PR description a close is meant
-only alone on its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`,
-under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling
-write in the service commits through `decision_targets::commit_ruling`. Service `lib.rs` is near 500 lines: new service
-code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code, never text. A
-field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a
-new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it
-states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test
-seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total:
-**only** PROJECT-NOTES § "How to run / test".
+**Last round (2026-12-20): issue 321 built, all three parts** (PROJECT-NOTES § "Issue 321: a class "does not hold" from
+the reviewer app"; its § "Issue 321 across the round" holds the owner's calls, the screen checklists and the small
+debts). **⇒ OWNER:** review and merge, in this order, PR 392 (part 1; CI green), PR 393 (part 2; CI green) and PR 398
+(part 3), each to `main`; confirm design §7's eleven calls and the build's; decide **issues 394, 395, 396** (unsigned
+member snapshot, recommended: sign a digest; unmasking writes preview nothing; rejoiners are covered unpreviewed); walk
+both screens (never walked by eye) on a scratch copy of `drugref_items389` at `db/103`. **⇒ NEXT (agent):** #397, then
+issue 321's small debts (after the merges); all else waits on a ruling, a trigger or data. **⇒ OWNER: make #124's check
+required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is
+meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
+prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling`. Service
+`lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:
+`invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the screen says
+"unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
+in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/103`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -40,12 +45,6 @@ bounds 77.9 / 83.1 / 95.7 / 82.6); (b) confirm the builder's calls (tuned §1: n
 as the salt link, non-claims read `not_read`; step-3 §2: OTC skipped, combinations to no drug, the adverse-reactions
 rules, the precedence; **quotes §2**: windows keyed on the reading not the term, none for `not_an_effect`, none for any
 wording a label carries in `drug_interactions`).
-
-**⇒ NEXT: #321 Part C** (reviewer app; [plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md) Tasks 10–14,
-first Task 10: native commands and wire types). No merge needed first: stack its branch on `feat/321-part-b-service`;
-each part's PR targets `main`. **⇒ OWNER:** Part B's build rulings (same §). Every other open issue waits on a ruling, a
-trigger or data. **⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks
-no merge. **#385** stays open (9 more phrases; most would read wrong).
 
 **⇒ STANDING (#258):** `DRUGREF_ARCHIVE` (absolute path; unset = no archive I/O, and publish warns the release is NOT
 reconstructable). **Publish refuses on any run ingested before the archive was set**: build production from nothing with
@@ -107,11 +106,11 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #321,
-#385;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
-**Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**, **#155**,
-**#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
-parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #321 (unmerged), #385,
+#394, #395, #396, #397;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
+#223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
+**#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
+every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 
@@ -119,8 +118,9 @@ parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the thre
   accounts or GUI data). Pytest uses a per-session copy (#153): concurrent sessions are safe; the role needs CREATEDB.
 - **The lab databases** (never patch any): `drugref_items389` (SPL_LAB run 26) ← `drugref_classes385` (`db/102`, run 25)
   ← `drugref_rulings356` (run 24) ← `drugref_own358` (`db/100`, run 23) ← `drugref_alias304` (`db/099`, SPL run 22) ←
-  `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample). Not in it:
-  `drugref_no321` (`db/103`, patched once), #321's synthetic timing seed: never a template (use `drugref_items389`).
+  `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample). **Scratch, not
+  in it:** `drugref_no321`, issue 321's synthetic timing seed (300 drug rulings + 8 class "does not hold", migrated to
+  `db/103`): never a template (use `drugref_items389`).
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test

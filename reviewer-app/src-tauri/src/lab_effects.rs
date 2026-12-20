@@ -7,19 +7,23 @@ use reqwest::Method;
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectRecordQuery, ClassSearchQuery, ClassSearchResponse,
     CreateClassLabEffectRulingRequest, CreateLabEffectRulingRequest, LabEffectRecord,
-    LabEffectRecordQuery,
+    LabEffectRecordQuery, NoEffectPreview,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use uuid::Uuid;
 
 use crate::accounts::{response_json, AccountClient};
-use crate::command_error::{send_json_checked, CommandError};
+use crate::command_error::{
+    decode_response, refusal, route_is_missing, send_json_checked, CommandError,
+};
 
 const RECORD_PATH: &str = "/v1/lab-effect-record";
 const RULINGS_PATH: &str = "/v1/lab-effect-rulings";
 const CLASSES_PATH: &str = "/v1/lab-effect-classes";
 const CLASS_RECORD_PATH: &str = "/v1/lab-effect-class-record";
 const CLASS_RULINGS_PATH: &str = "/v1/lab-effect-class-rulings";
+const RULING_PREVIEW_PATH: &str = "/v1/lab-effect-rulings/preview";
+const CLASS_RULING_PREVIEW_PATH: &str = "/v1/lab-effect-class-rulings/preview";
 
 /// Send an authenticated GET with `query` as its query string and decode the JSON reply.
 async fn get_json<Q: Serialize, T: DeserializeOwned>(
@@ -96,6 +100,55 @@ pub async fn create_class_lab_effect_ruling(
         true,
     )
     .await
+}
+
+/// POST a ruling body to a preview route (#321). `Ok(None)` means the service has no such route
+/// (see [`route_is_missing`]), so the screen can still write, unguarded, against an older
+/// service; any other failure is the usual [`CommandError`].
+async fn post_preview<B: Serialize>(
+    client: &AccountClient,
+    path: &str,
+    body: &B,
+) -> Result<Option<NoEffectPreview>, CommandError> {
+    let response = client
+        .http
+        .post(client.endpoint(path)?)
+        .json(body)
+        .bearer_auth(client.token()?)
+        .send()
+        .await
+        .map_err(|error| CommandError::from(format!("cannot reach the review service: {error}")))?;
+    let status = response.status();
+    if status != reqwest::StatusCode::NOT_FOUND {
+        return decode_response(response).await.map(Some);
+    }
+    let bytes = response.bytes().await.unwrap_or_default();
+    if route_is_missing(status, &bytes) {
+        Ok(None)
+    } else {
+        Err(refusal(status, &bytes))
+    }
+}
+
+/// Preview what a drug ruling would leave ruled out on all four roles (drugref's "no effect"),
+/// without writing anything. Takes the same body as `create_lab_effect_ruling`. `None`: the
+/// service is too old to preview.
+#[tauri::command]
+pub async fn preview_lab_effect_ruling(
+    input: CreateLabEffectRulingRequest,
+    client: tauri::State<'_, AccountClient>,
+) -> Result<Option<NoEffectPreview>, CommandError> {
+    post_preview(&client, RULING_PREVIEW_PATH, &input).await
+}
+
+/// Like [`preview_lab_effect_ruling`], for a class ruling; takes the same body as
+/// `create_class_lab_effect_ruling`.
+#[tauri::command]
+pub async fn preview_class_lab_effect_ruling(
+    input: CreateClassLabEffectRulingRequest,
+    client: tauri::State<'_, AccountClient>,
+) -> Result<Option<NoEffectPreview>, CommandError> {
+    post_preview(&client, CLASS_RULING_PREVIEW_PATH, &input).await
 }
 
 #[cfg(test)]

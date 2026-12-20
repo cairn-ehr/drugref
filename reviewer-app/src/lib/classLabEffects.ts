@@ -15,9 +15,11 @@ import type {
   ClassSearchResponse,
   CreateClassLabEffectRulingRequest,
 } from "./classLabEffectTypes";
+import type { NoEffectPreview, UncoveredMember } from "./noEffectTypes";
 import {
   coMedicationKey,
   formToRequest,
+  rulingFormFromRuling,
   sameCoMedication,
   type CoMedicationChoice,
   type LabEffectRulingForm,
@@ -33,7 +35,10 @@ export const CLASS_PREVIEW_MESSAGE = "Class rulings need the live review service
 /** How one member's evidence stands against the drafted class ruling. */
 export type Stance = "supports" | "contradicts" | "neither";
 
-/** The natural key of the class ruling being drafted (what the summary is counted against). */
+/** The two verdicts a class ruling can draft (#321); `withdrawn` takes a ruling back instead. */
+export type ClassVerdict = "holds" | "does_not_hold";
+
+/** The natural key and verdict of the class ruling being drafted (what the summary is counted against). */
 export interface ClassDraft {
   /** Direction drafted. */
   direction: LabEffectDirection;
@@ -41,6 +46,8 @@ export interface ClassDraft {
   role: LabEffectRole;
   /** Co-medication condition drafted. */
   coMedication: CoMedication;
+  /** The verdict drafted. */
+  verdict: ClassVerdict;
 }
 
 /** Support counts over every member of the class. */
@@ -65,10 +72,12 @@ export function countConfirmed(memberCount: number, typed: string): boolean {
 }
 
 /**
- * Whether the member's own live `does_not_hold` sits on exactly the drafted direction, role
- * and co-medication: db/092 then keeps the class ruling off this member ("carved out").
+ * Whether a `holds` draft is kept off this member ("carved out"): the member's own live
+ * `does_not_hold` sits on exactly the drafted direction, role and co-medication (db/092). A
+ * `does_not_hold` draft carves nobody out: the member's own "no" agrees with it.
  */
 export function carvedOut(member: ClassMemberEvidence, draft: ClassDraft): boolean {
+  if (draft.verdict === "does_not_hold") return false;
   return member.ownRulings.some(
     (ruling): boolean =>
       ruling.verdict === "does_not_hold" &&
@@ -78,29 +87,70 @@ export function carvedOut(member: ClassMemberEvidence, draft: ClassDraft): boole
   );
 }
 
-/**
- * Classify one member against the draft, first match wins:
- * (1) its own `does_not_hold` on the drafted key → contradicts (it is carved out);
- * (2) a reading with the same co-medication whose direction matches the draft's, or either
- *     side is `unspecified` → supports (any role: a `holds` answers a reading in any role);
- * (3) it has readings with the same co-medication, all in the opposite direction → contradicts;
- * (4) otherwise (nothing found, no label read, or readings only under another co-medication)
- *     → neither. Absence is never counted as contradiction.
- */
-export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): Stance {
-  if (carvedOut(member, draft)) return "contradicts";
+/** Whether a member's own or another class's live ruling with this verdict sits on exactly the drafted key. */
+function hasRulingOnKey(member: ClassMemberEvidence, draft: ClassDraft, verdict: string): boolean {
+  const onKey = (r: { direction: string; role: string; coMedication: CoMedication }): boolean =>
+    r.direction === draft.direction && r.role === draft.role && sameCoMedication(r.coMedication, draft.coMedication);
+  return (
+    member.ownRulings.some((r): boolean => r.verdict === verdict && onKey(r)) ||
+    // An older service sent no verdict on a class ruling: that meant `holds`.
+    member.otherClassRulings.some((r): boolean => (r.verdict ?? "holds") === verdict && onKey(r))
+  );
+}
+
+/** The member's readings with the drafted co-medication whose direction matches the draft's (`unspecified` on either side matches). */
+function readingsOnKey(member: ClassMemberEvidence, draft: ClassDraft): { sameCo: number; agreeing: number } {
   const sameCo = member.readings.filter((reading): boolean =>
     sameCoMedication(reading.coMedication, draft.coMedication),
   );
-  const agrees = sameCo.some(
+  const agreeing = sameCo.filter(
     (reading): boolean =>
       reading.direction === draft.direction ||
       reading.direction === "unspecified" ||
       draft.direction === "unspecified",
   );
-  if (agrees) return "supports";
-  // Here every same-co-medication reading is in the opposite direction (step 2 took the rest).
-  return sameCo.length > 0 ? "contradicts" : "neither";
+  return { sameCo: sameCo.length, agreeing: agreeing.length };
+}
+
+/**
+ * Classify one member against the draft.
+ *
+ * A `does_not_hold` draft, first match wins: (1) a `holds` of the member's own or of another
+ * class on the drafted key → contradicts; (2) a `does_not_hold` there → supports (a ruling
+ * decides before any reading: the reviewer already answered what the label says); (3) a
+ * reading that matches the key (below) → contradicts, because the label states the effect the
+ * draft would rule out; (4) otherwise neither.
+ *
+ * A `holds` draft, first match wins: (1) the member's own `does_not_hold` on the drafted key,
+ * or another class's `does_not_hold` there → contradicts (the first carves it out); (2) a
+ * reading that matches the key → supports; (3) it has readings with the same co-medication,
+ * all in the opposite direction → contradicts; (4) otherwise (nothing found, no label read, or
+ * readings only under another co-medication) → neither.
+ *
+ * A reading matches the key when its co-medication equals the draft's and its direction equals
+ * the draft's, or either side is `unspecified`; its role is not compared (a `holds` answers a
+ * reading in any role). Absence is never counted as contradiction.
+ */
+export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): Stance {
+  const { sameCo, agreeing } = readingsOnKey(member, draft);
+  if (draft.verdict === "does_not_hold") {
+    if (hasRulingOnKey(member, draft, "holds")) return "contradicts";
+    if (hasRulingOnKey(member, draft, "does_not_hold")) return "supports";
+    return agreeing > 0 ? "contradicts" : "neither";
+  }
+  if (carvedOut(member, draft) || hasRulingOnKey(member, draft, "does_not_hold")) return "contradicts";
+  if (agreeing > 0) return "supports";
+  // Here every same-co-medication reading is in the opposite direction.
+  return sameCo > 0 ? "contradicts" : "neither";
+}
+
+/**
+ * The member table's "Against the draft" cell: the stance, with "(carved out)" only where a
+ * `holds` draft really is kept off the member. A "no" draft shows the stance alone.
+ */
+export function stanceText(member: ClassMemberEvidence, draft: ClassDraft): string {
+  const stance = memberStance(member, draft);
+  return carvedOut(member, draft) ? `${stance} (carved out)` : stance;
 }
 
 /** Count supports / contradicts / neither over ALL members (the table may page; this never does). */
@@ -139,25 +189,89 @@ export function classCoMedicationChoices(record: ClassLabEffectRecord): CoMedica
 }
 
 /**
- * Build a class `holds` request from the shared ruling form (reusing the drug form's onset and
- * method rules), or null while the role is unchosen or an onset is invalid. It echoes the
- * record's `reachDigest`, so the service refuses it if the membership changed meanwhile.
+ * Build a class `holds` or `does_not_hold` request from the shared ruling form (reusing the
+ * drug form's onset and method rules), or null while the role is unchosen or an onset is
+ * invalid. It echoes the record's `reachDigest`, so the service refuses it if the membership
+ * changed meanwhile. `expectedNoEffectDigest` is null here: `withDigest` sets it from the preview.
  */
-export function classHoldsRequest(
+export function classRulingRequest(
   form: LabEffectRulingForm,
   record: ClassLabEffectRecord,
+  verdict: "holds" | "does_not_hold",
   expectedRevisionId: number | null,
 ): CreateClassLabEffectRulingRequest | null {
-  const base = formToRequest({ ...form, verdict: "holds" }, record.targetKey, expectedRevisionId);
+  const base = formToRequest({ ...form, verdict }, record.targetKey, expectedRevisionId);
   if (base === null) return null;
   const { targetKey: _drugKey, ...ruling } = base;
   return {
     ...ruling,
-    verdict: "holds",
+    verdict,
     classUuid: record.classUuid,
     analyteCode: record.analyteCode,
     expectedReachDigest: record.reachDigest,
+    expectedNoEffectDigest: null,
   };
+}
+
+/** The class verdict a form drafts: `does_not_hold` when chosen, else `holds` (the class form's default). */
+export function classVerdictOf(form: LabEffectRulingForm): ClassVerdict {
+  return form.verdict === "does_not_hold" ? "does_not_hold" : "holds";
+}
+
+/**
+ * Prefill the class form from a live ruling, keeping its verdict: revising a `holds` or a
+ * `does_not_hold`, extending a `does_not_hold` to the current members (the same values; the
+ * service writes a new revision because the members changed), or re-asserting a withdrawn key
+ * (which starts as `holds`).
+ */
+export function classFormFromRuling(ruling: LabEffectRuling): LabEffectRulingForm {
+  return { ...rulingFormFromRuling(ruling), verdict: ruling.verdict === "does_not_hold" ? "does_not_hold" : "holds" };
+}
+
+/** What the screen says under one class ruling about members it does not cover; `members` may be empty. */
+export interface JoinerNotice {
+  text: string;
+  members: UncoveredMember[];
+}
+
+/**
+ * The joiner notice under a LIVE class `does_not_hold`: how many current members joined after
+ * it (so it does not cover them), or that an older service could not say. Null for any other
+ * ruling, or when every member is covered.
+ */
+export function joinerNotice(record: ClassLabEffectRecord, ruling: LabEffectRuling): JoinerNotice | null {
+  if (ruling.verdict !== "does_not_hold" || ruling.supersededBy !== null) return null;
+  if (record.uncovered == null)
+    return { text: "Whether members joined after this ruling is unavailable from this review service.", members: [] };
+  const members = uncoveredFor(record, ruling.revisionId);
+  if (members.length === 0) return null;
+  const text =
+    members.length === 1
+      ? "1 member joined after this ruling and is not covered"
+      : `${members.length} members joined after this ruling and are not covered`;
+  return { text, members };
+}
+
+/**
+ * The preview's sentence about revisions. Only the service's preview can say a write changes
+ * nothing (`unchanged`): an extension repeats the live ruling field for field and still writes a
+ * new revision, because the members changed.
+ */
+export function classRevisionLine(
+  withdrawingRevisionId: number | null,
+  expectedRevisionId: number | null,
+  preview: NoEffectPreview | null,
+): string {
+  if (withdrawingRevisionId !== null) return `This takes back revision #${withdrawingRevisionId}.`;
+  if (expectedRevisionId === null) return "This is the first class ruling on this direction, role and co-medication.";
+  if (preview?.unchanged)
+    return `The service checked: this matches revision #${expectedRevisionId} field for field, so nothing new is written.`;
+  return `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`;
+}
+
+/** The members that one live class `does_not_hold` (by revision) does not cover; empty when none or an older service. */
+export function uncoveredFor(record: ClassLabEffectRecord, revisionId: number): UncoveredMember[] {
+  return record.uncovered?.find((entry): boolean => entry.revisionId === revisionId)?.members ?? [];
 }
 
 /** Build the request that withdraws one live class ruling: same key, no onset or method. */
@@ -177,6 +291,7 @@ export function classWithdrawRequest(
     method: null,
     expectedRevisionId: ruling.revisionId,
     expectedReachDigest: null,
+    expectedNoEffectDigest: null,
   };
 }
 

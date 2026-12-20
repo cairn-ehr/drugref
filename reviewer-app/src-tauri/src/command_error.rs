@@ -6,12 +6,14 @@
 //!
 //! - `code == Some(StaleForm)`: the service refused because the record changed since the form
 //!   was loaded. The service sets this code; the GUI reloads and lets the reviewer decide again.
+//! - `code == Some(NoEffectChanged)`: the "no effect" preview the reviewer saw no longer matches
+//!   what the write would do (#321); the GUI previews again before the reviewer decides.
 //! - `unconfirmed == true`: the request or its reply was lost, a success reply could not be
 //!   read, or a 5xx came from something other than the service (a proxy). The service commits
 //!   before it replies, so the ruling MAY already be live: the GUI must say "not confirmed",
 //!   never "refused".
 
-use reqwest::Method;
+use reqwest::{Method, StatusCode};
 use reviewer_domain::ApiErrorCode;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
@@ -67,7 +69,13 @@ pub(crate) async fn decode_response<T: DeserializeOwned>(
             CommandError::unconfirmed(format!("review service returned invalid JSON: {error}"))
         });
     }
-    Err(match response.json::<RefusalBody>().await {
+    let bytes = response.bytes().await.unwrap_or_default();
+    Err(refusal(status, &bytes))
+}
+
+/// Turn a non-success reply into the error the GUI receives.
+pub(crate) fn refusal(status: StatusCode, body: &[u8]) -> CommandError {
+    match serde_json::from_slice::<RefusalBody>(body) {
         // The service's own envelope: it refused and wrote nothing.
         Ok(body) => CommandError {
             message: body.error,
@@ -82,7 +90,14 @@ pub(crate) async fn decode_response<T: DeserializeOwned>(
             "review service request failed ({status}); its outcome is unknown"
         )),
         Err(_) => CommandError::refused(format!("review service request failed ({status})")),
-    })
+    }
+}
+
+/// True when a reply says "this service has no such route": a 404 whose body is NOT the
+/// service's own error envelope (an older service, or a proxy in front of one). A 404 that
+/// carries the envelope (unknown class or analyte) is a real refusal and stays an error.
+pub(crate) fn route_is_missing(status: StatusCode, body: &[u8]) -> bool {
+    status == StatusCode::NOT_FOUND && serde_json::from_slice::<RefusalBody>(body).is_err()
 }
 
 /// [`reviewer_domain::ApiErrorBody`] with its code left undecoded, so an unknown code cannot
@@ -122,8 +137,9 @@ mod tests {
     use reviewer_domain::ApiErrorCode;
     use tauri::http;
 
-    use super::{decode_response, send_json_checked, CommandError};
+    use super::{decode_response, route_is_missing, send_json_checked, CommandError};
     use crate::accounts::AccountClient;
+    use reqwest::StatusCode;
 
     /// Decode one canned HTTP reply the way a command would.
     fn decode(status: u16, body: &str) -> Result<serde_json::Value, CommandError> {
@@ -219,5 +235,19 @@ mod tests {
             serde_json::to_value(&error).expect("encode"),
             serde_json::json!({"message": "m", "code": "stale_form", "unconfirmed": false})
         );
+    }
+
+    /// Only a 404 without the service's envelope means "no such route"; every other reply keeps
+    /// its normal error mapping.
+    #[test]
+    fn only_a_404_without_an_error_envelope_means_the_route_is_missing() {
+        let envelope = br#"{"error":"unknown class","code":null}"#;
+        assert!(route_is_missing(StatusCode::NOT_FOUND, b""));
+        assert!(route_is_missing(StatusCode::NOT_FOUND, b"Not Found"));
+        // A JSON body with no `error` field is no service refusal either.
+        assert!(route_is_missing(StatusCode::NOT_FOUND, b"{}"));
+        assert!(!route_is_missing(StatusCode::NOT_FOUND, envelope));
+        assert!(!route_is_missing(StatusCode::CONFLICT, b""));
+        assert!(!route_is_missing(StatusCode::BAD_GATEWAY, b"<html>"));
     }
 }

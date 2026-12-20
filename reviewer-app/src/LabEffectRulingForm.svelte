@@ -4,6 +4,11 @@
    * In withdraw mode (`withdrawing`) the fields are locked and only show the ruling taken back.
    * `record` is the snapshot taken when the form opened (frozen by the panel), so a reload
    * of the panel never changes which revision this form claims to supersede.
+   *
+   * Preview also asks the service which drugs the write would leave ruled out on all four roles
+   * ("no effect", #321). Record enables only once that answer is for this very request, and the
+   * write carries the answer's digest; if the service then finds the drugs changed, the form
+   * shows the fresh preview instead of recording. Every decision lives in `lib/noEffect.ts`.
    */
 
   import { REVIEWED_AGAINST_CAVEAT, reviewedAgainstText, wireLabel as label } from "./lib/presentation";
@@ -23,7 +28,10 @@
     type LabEffectRulingForm,
   } from "./lib/labEffects";
   import { classesRulingOnKey } from "./lib/labEffectOutcome";
-  import { errorText, isStaleForm, isUnconfirmed } from "./lib/commandError";
+  import { currentAnswer, drugBlockShown, drugRevisionLine, drugWithdrawCopy, previewOutOfDate, previewRuling, STALE_PREVIEW_TEXT, withDigest, type PreviewAnswer } from "./lib/noEffect";
+  import NoEffectPreview from "./NoEffectPreview.svelte";
+  // `no_effect_changed`: the drugs the write would rule out changed since the preview (#321).
+  import { errorText, isNoEffectChanged, isStaleForm, isUnconfirmed } from "./lib/commandError";
   import type { CreateLabEffectRulingRequest, LabEffectRecord, LabEffectRuling } from "./lib/labEffectTypes";
 
   let {
@@ -55,6 +63,14 @@
   let previewing = $state(false);
   let saving = $state(false);
   let errorMessage = $state("");
+  /** True while the service runs the "no effect" check. */
+  let checking = $state(false);
+  /** The last check that answered, with the request it was for; null until one answers. */
+  let answer = $state<PreviewAnswer<CreateLabEffectRulingRequest> | null>(null);
+  /** True when the service refused the write because the drugs ruled out changed; the preview was run again. */
+  let changed = $state(false);
+  /** Counts checks, so a slower earlier answer never replaces a newer one. A plain number: nothing renders it. */
+  let checkSeq = 0;
 
   let choices = $derived(coMedicationChoices(record));
   let expectedRevisionId = $derived(
@@ -85,6 +101,11 @@
         record.nextReviewedAgainst,
       ),
   );
+  /** The answer, only while it is for the request on screen. */
+  let current = $derived(currentAnswer(answer, request));
+  /** An answer is on screen but was for another request: it must not read as this request's preview. */
+  let outOfDate = $derived(previewOutOfDate(answer, request));
+  let canSubmit = $derived(!saving && !checking && reviewedAgainst !== null && current !== null);
   let coMedicationLabel = $derived(
     choices.find((choice): boolean => coMedicationKey(choice.value) === coMedicationKey(form.coMedication))
       ?.label ?? coMedicationKey(form.coMedication),
@@ -96,24 +117,56 @@
     if (choice) form.coMedication = choice.value;
   }
 
-  /** Move a complete draft into the preview step; the fields lock until "Keep editing" ("Back" for a withdrawal, whose fields stay locked). */
+  /**
+   * Move a complete draft into the preview step and ask the service; the fields lock until "Keep editing" ("Back"
+   * for a withdrawal, whose fields stay locked).
+   */
   function preview(event: SubmitEvent): void {
     event.preventDefault();
-    if (request) previewing = true;
+    changed = false;
     errorMessage = "";
+    if (request) void check(request);
   }
 
-  /** Record the previewed ruling; a stale form or a lost reply goes back to the panel to reload. */
+  /** Run the "no effect" check for `asked`; the old answer is cleared at once, before the service replies. */
+  async function check(asked: CreateLabEffectRulingRequest): Promise<void> {
+    const mine = ++checkSeq;
+    previewing = true;
+    checking = true;
+    answer = null;
+    try {
+      const result = await previewRuling(asked);
+      if (mine === checkSeq) answer = { request: asked, preview: result };
+    } catch (error) {
+      if (mine !== checkSeq) return;
+      previewing = false;
+      // A preview writes nothing, so a lost reply is only an error here; a stale form reloads.
+      if (isStaleForm(error)) onStale(errorText(error));
+      else errorMessage = errorText(error);
+    } finally {
+      if (mine === checkSeq) checking = false;
+    }
+  }
+
+  /** Record the previewed ruling with its digest; a stale form or a lost reply goes back to the panel to reload. */
   async function submit(): Promise<void> {
-    if (!request || reviewedAgainst === null) return;
+    if (!request || !canSubmit || !current) return;
+    const asked = request;
+    const sent = withDigest(asked, current.preview);
     saving = true;
     errorMessage = "";
     try {
-      const updated = await createLabEffectRuling(request);
+      const updated = await createLabEffectRuling(sent);
       previewing = false;
-      onRecorded(updated, request);
+      onRecorded(updated, sent);
     } catch (error) {
       const message = errorText(error);
+      if (isNoEffectChanged(error)) {
+        // The drugs this write would rule out changed since the preview: show the fresh list.
+        changed = true;
+        void check(asked);
+        return;
+      }
       previewing = false;
       if (isStaleForm(error)) onStale(message);
       else if (isUnconfirmed(error)) onUnconfirmed(message);
@@ -142,7 +195,7 @@
   <div class="wide decision-preview-actions">
     {#if onsetHint}<span class="lab-form-note" role="alert">{onsetHint}</span>{:else if !request}<span class="lab-form-note">Choose a role and a verdict to preview.</span>{/if}
     <button class="secondary-button" type="button" disabled={saving} onclick={onCancel}>Cancel</button>
-    <button class="secondary-button" type="submit" disabled={!request || previewing || saving}>{withdrawing ? "Preview withdrawal" : "Preview ruling"}</button>
+    <button class="secondary-button" type="submit" disabled={!request || (previewing && !outOfDate) || saving}>{withdrawing ? "Preview withdrawal" : "Preview ruling"}</button>
   </div>
 </form>
 
@@ -156,13 +209,18 @@
     <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so only an existing ruling can be revised and this one cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     <small><b>Question</b> {record.questionUuid}</small>
     {#if withdrawing}
-    <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
+    <p>{drugWithdrawCopy(withdrawing.revisionId)}</p>
     {#if statedByClasses.length}<p><strong class="lab-preview-line">The effect will still be stated for this drug: the class ruling on {statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it once this ruling is taken back.</strong></p>{/if}
     <p><strong class="lab-preview-line">Consumers stop reading the ruling as soon as you submit; the withdrawal is signed afterwards.</strong></p>
     {:else}
-    <p>{expectedRevisionId === null ? "This is the first ruling on this direction, role and co-medication." : repeatsLive ? `This matches revision #${expectedRevisionId} field for field as this panel last loaded it; if the service agrees, nothing new is written.` : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
+    <p>{drugRevisionLine(expectedRevisionId, current, repeatsLive)} The database decides which readings it answers; after you submit, the panel shows what is still open.</p>
     <p><strong class="lab-preview-line">This ruling is read by consumers as soon as you submit it; signing comes after.</strong></p>
     {/if}
-    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={saving || reviewedAgainst === null} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>
+    {#if outOfDate}
+      <p><strong class="lab-preview-line" role="alert">{STALE_PREVIEW_TEXT}</strong></p>
+    {:else if drugBlockShown(current, checking, changed)}
+      <NoEffectPreview preview={current?.preview ?? null} {checking} {changed} verdict={request.verdict} ownClassUuid={null} memberCount={null} />
+    {/if}
+    <div class="decision-preview-actions"><button class="secondary-button" type="button" disabled={saving} onclick={() => (previewing = false)}>{withdrawing ? "Back" : "Keep editing"}</button><button class="primary-button primary-button--compact" type="button" disabled={!canSubmit} onclick={() => void submit()}>{saving ? "Recording…" : withdrawing ? "Record withdrawal" : "Record ruling"}</button></div>
   </article>
 {/if}

@@ -446,10 +446,18 @@ button { color: inherit; }
 .lab-reading p { text-transform: none; }
 .lab-ruling-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dde2de; }
 .lab-form-note { margin: 0; color: #74827a; font-size: 8px; line-height: 1.5; align-self: center; }
-.decision-preview .lab-preview-line { font: 700 9px ui-sans-serif, sans-serif; text-transform: none; }
+.decision-preview .lab-preview-line { font: 9px ui-sans-serif, sans-serif; font-weight: 700; text-transform: none; }
 /* Class lab-effect rulings (#294): the member table scrolls sideways; the preview's full member list scrolls. */
 .class-member-table { overflow-x: auto; margin-bottom: 10px; }
 .class-member-table table { width: 100%; border-collapse: collapse; background: #fff; font-size: 8px; }
 .class-member-table th, .class-member-table td { padding: 6px 8px; border: 1px solid #e4e8e4; color: #53645b; text-align: left; vertical-align: top; }
 .class-member-absent { color: #8c9791; font-style: italic; }
 .class-member-names { max-height: 180px; overflow-y: auto; margin: 6px 0; padding-left: 16px; color: #53645b; font-size: 8px; }
+.class-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0; padding: 0; border: 0; color: #687870; font-size: 8px; font-weight: 700; }
+.class-verdict legend { padding: 0; margin-bottom: 4px; }
+.class-verdict label { flex-direction: row; align-items: center; gap: 5px; color: #40534a; font-size: 9px; }
+.class-verdict input { height: auto; padding: 0; }
+.no-effect-list { max-height: 260px; overflow-y: auto; margin: 6px 0; padding-left: 16px; color: #53645b; font-size: 8px; line-height: 1.45; }
+.no-effect-list li { margin-bottom: 5px; }
+.decision-preview .no-effect-unread { color: #8a4b12; font: 8px ui-sans-serif, sans-serif; font-weight: 800; }
+.decision-revision .class-joiner-notice { color: #8a4b12; font: 9px ui-sans-serif, sans-serif; font-weight: 700; text-transform: none; }

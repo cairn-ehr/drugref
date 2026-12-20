@@ -245,6 +245,30 @@ async fn live_a_masked_gain_is_reported() {
     assert!(shown.gains[0].label_read);
 }
 
+/// All four roles ruled out under the drug's own `cannot_establish`: the gain is reported,
+/// masked (`cannot_establish`), because it would read "no effect" if that ruling went away.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_a_gain_masked_by_cannot_establish_is_reported() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let roles = [
+        LabEffectRole::Causes,
+        LabEffectRole::MoreDangerous,
+        LabEffectRole::Interferes,
+    ];
+    class_nos(&pool, &seed, &roles).await;
+    // The drug's own ruling answers its `causes` reading, so nothing is `stated`; it rules
+    // nothing out, and the class's `causes` "no" still does.
+    let drug = (None, Some(seed.reading_member));
+    seed_ruling(&pool, drug, "potassium", "cannot_establish").await;
+    let input = no(&reading_key(&seed), LabEffectRole::Monitoring);
+    let shown = preview(&pool, &input, "tester").await.expect("preview");
+    assert_eq!(shown.gains.len(), 1);
+    assert_eq!(shown.gains[0].state_after, CoverageState::CannotEstablish);
+    assert!(shown.gains[0].label_read);
+}
+
 /// The idempotent repeat writes nothing, so its preview is `unchanged`, with no gains.
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]

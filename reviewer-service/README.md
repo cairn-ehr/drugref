@@ -52,9 +52,16 @@ plus any left without members while a ruling of their own stands),
 readings and rulings (leave `analyteCode` out and the service picks the analyte with
 readings from the most members, or, if no member has a reading on any analyte, the one the
 class's standing ruling is on; the record names it), and
-`POST /v1/lab-effect-class-rulings` records `holds` or `withdrawn`. A class `holds` must
-echo the record's `reachDigest`, so it is refused if the members changed since the record
-was read.
+`POST /v1/lab-effect-class-rulings` records `holds`, `does_not_hold` or `withdrawn`. A
+class `holds` or `does_not_hold` must echo the record's `reachDigest`, so it is refused if
+the members changed since the record was read.
+
+Both ruling writes have a dry run: `POST /v1/lab-effect-rulings/preview` and
+`POST /v1/lab-effect-class-rulings/preview` take the same body, perform the write in a
+transaction that is always rolled back, and answer which drugs it would rule out on all
+four roles ("no effect") or stop ruling out. A write whose gains differ from the preview's
+`expectedNoEffectDigest` (or that sends none while it has gains) answers 409
+`no_effect_changed` and writes nothing (issue 321).
 
 A ruling write refused because someone else ruled first answers 409 with the code
 `stale_form`, and the client reloads the record. That includes a ruling from the Python

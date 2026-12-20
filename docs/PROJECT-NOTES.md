@@ -7558,16 +7558,18 @@ schema ended at `db/095` with this round** (`db/097` since).
   `withdrawn`; `db/096` has since lifted that); no view changes. The Python writer `curation_lab_effect.py` skips
   its "class reaches no drug" refusal for `withdrawn`, so a class that lost every member can still be taken back.
 - **Service** (`reviewer-service`): `GET /v1/lab-effect-classes?q=` (only classes in `lab_effect_class_member`, plus,
-  since § "#322 service minors", a memberless one with a standing ruling, with member counts; `q` at least 2
-  characters, `%` `_` `\` matched literally, 50 shown); `GET /v1/lab-effect-class-record?classUuid=&analyteCode=`
-  (`analyteCode` optional since § "The class screen's default analyte"; members with their readings, own rulings and
-  other class rulings, the analyte picker with members-with-readings counts, the class's ruling history, the
-  `reach_digest`; one `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`).
-  Refusals: class reaches no drug 400 and membership digest changed 409 (both for a new or revised `holds` only:
-  a withdrawal is never refused for membership); no member has a reading on the analyte 409 (a new key only: a
-  revision or withdrawal carries the live row's citation); stale revision 409 (the drug path's text). Each write
-  inserts the `curated_lab_effect_reach` snapshot, a withdrawal included. **`create_class` validates its own
-  request** (not the route), so no caller can write a class `does_not_hold`, which the database allows.
+  since § "#322 service minors", a memberless one with a standing ruling, with member counts; `q` at least 2 characters,
+  `%` `_` `\` matched literally, 50 shown); `GET /v1/lab-effect-class-record?classUuid=&analyteCode=` (`analyteCode`
+  optional since § "The class screen's default analyte"; members with their readings, own rulings and other class
+  rulings, the analyte picker with members-with-readings counts, the class's ruling history, the `reach_digest`; one
+  `REPEATABLE READ` snapshot); `POST /v1/lab-effect-class-rulings` (`holds` or `withdrawn`). Refusals: class reaches no
+  drug 400 and membership digest changed 409 (both for a new or revised `holds` only: a withdrawal is never refused for
+  membership); no member has a reading on the analyte 409 (a new key only: a revision or withdrawal carries the live
+  row's citation); stale revision 409 (the drug path's text). Each write inserts the `curated_lab_effect_reach`
+  snapshot, a withdrawal included. **`create_class` validates its own request** (not the route), so no caller could
+  write a class `does_not_hold` before issue 321 part 2, though the database allows one. **Since issue 321 part 2** it
+  also accepts `does_not_hold` (with the membership digest, as `holds`), behind the dry-run preview and the
+  `no_effect_changed` guard (§ "Issue 321: a class "does not hold" from the reviewer app").
 - **Signing:** pending kind `class_lab_effect`, target key `LABCLASS:<class uuid>:<analyte code>`, signed under
   `curated_lab_effect/v1` like a drug ruling; the Rust payload reproduces two new Python vectors (a class `holds`
   with a class co-medication, a class `withdrawn`). **Signing is never gated on membership.**
@@ -7575,9 +7577,10 @@ schema ended at `db/095` with this round** (`db/097` since).
   source, direction, role, co-medication, `carved_out`), shown read-only under "From a class ruling".
 - **Reviewer app:** a "Class rulings" sidebar screen: search, analyte picker, per-member evidence with a supports /
   contradicts / neither summary, a two-step ruling form whose preview lists every member and marks carve-outs,
-  **Withdraw** on a live `holds`, **Re-assert** on a live `withdrawn`, **Revise to holds** and **Withdraw** on a
-  live class `does_not_hold` (written by the Python CLI). A reload that finds a changed `reach_digest` resets the
-  draft and says so.
+  **Withdraw** on a live `holds`, **Re-assert** on a live `withdrawn`, **Revise to holds** and **Withdraw** on a live
+  class `does_not_hold` (written by the Python CLI) (since issue 321: the button is **Revise** and keeps the verdict,
+  and the app writes class `does_not_hold` rulings itself, § "Issue 321: a class "does not hold" from the reviewer
+  app"). A reload that finds a changed `reach_digest` resets the draft and says so.
 
 **Rulings that matter.**
 - **`withdrawn` was class-only in this round; `db/096` extended it to drug rulings.** Every view reads a verdict by
@@ -7587,10 +7590,12 @@ schema ended at `db/095` with this round** (`db/097` since).
   same migration (§ "A drug lab-effect ruling can be withdrawn").
 - **A class ruling never closes a drug's own readings** (rule 4, owner-confirmed 2026-11-30): each member's
   worklist item stays open. It saves the consumer a lookup, not the curator a drug-by-drug review.
-- **Holds only in the GUI.** A class `does_not_hold` gives `ruled_no_effect`, drugref's only "no effect", to every
-  member it covers with no statement of its own, including members whose labels were never read: **#321**. Since
-  `db/103` (#321 part 1) it covers only the members in its reach snapshot that are still members, never a joiner (§
-  "A class "does not hold" covers only its snapshot").
+- **Holds only in the GUI, until issue 321.** A class `does_not_hold` gives `ruled_no_effect`, drugref's only "no
+  effect", to every member it covers with no statement of its own, including members whose labels were never read:
+  **#321**. Since `db/103` (#321 part 1) it covers only the members in its reach snapshot that are still members,
+  never a joiner (§ "A class "does not hold" covers only its snapshot"). Since issue 321 part 3 the GUI records a
+  class `does_not_hold` too, behind a dry-run preview that names every drug it would give "no effect" (§ "Issue 321:
+  a class "does not hold" from the reviewer app").
 - **The 200-member typed count** (`COUNT_CONFIRMATION_THRESHOLD` in `reviewer-app/src/lib/classLabEffects.ts`, its
   one home): strictly more than 200 members means typing the count to submit; it applies to withdrawals too. The
   service does not enforce it (a screen slip guard; the Python writer has none). No class is refused for size.
@@ -9397,11 +9402,38 @@ The four residual minors of step 4's final review, all in the reviewer app. Pyth
 Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingForm.svelte`, `ClassRulingForm.svelte`,
 `src/lib/labEffectOutcome.ts` (`formAnchorPresent`), `src/lib/presentation.ts`, `src/lib/labEffectOutcome.test.ts`.
 
-## A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4477
+## Issue 321: a class "does not hold" from the reviewer app (2026-12-20) — `db/103`, three stacked pull requests, suite 4461 → 4480
 
-Part A of three (pull request 1; it does not close the issue). Part B (Rust domain and service) is built: § "The
-service previews and guards a class "does not hold"". **Not built yet:** Part C (the reviewer app). The plan lists its
-tasks.
+**The whole of issue 321 is built**, in three parts on three stacked branches. Each part's pull request targets `main`
+and shows the earlier parts' commits until they merge. **Part 1** (pull request 392, `feat/321-class-does-not-hold`):
+`db/103` and the Python writer. **Part 2** (pull request 393, `feat/321-part-b-service`): the Rust domain and the
+service. **Part 3** (pull request 398, `feat/321-part-c-app`, opened after the whole-branch review): the reviewer app.
+**None is merged yet**: the owner reviews and merges them in that order. The issue ends with Part 3's pull request
+(its description carries the close). [Design](superpowers/specs/2026-12-19-drugref-class-no-effect-design.md),
+[plan](superpowers/plans/2026-12-19-drugref-class-no-effect.md). One subsection per part follows; the last one holds
+what spans the round: the lock order and why, the measured figures, the counts, the owner's calls, the manual screen
+walk and the known small debts.
+
+- **The owner's rulings (2026-12-19), and where each is met.**
+  1. *Every class "no" preview says where the class stands*: the service's `standing` (Part 2) and the screen's
+     "Where this class stands after this ruling" (Part 3), on an unchanged preview too.
+  2. *A class "no" covers only the members previewed at the ruling*, and only while they are still members:
+     `db/103`'s cover rule (Part 1). A drug that joins later is not covered; the class screen lists it under the
+     ruling with **Extend to current members** (Parts 2 and 3).
+  3. *The five drawbacks of the dry-run approach (design §4) are all addressed*: (a) a joiner given "no effect"
+     unseen: the snapshot cover, and joiners shown; (b) "no effect" emerging from the sum of class and own rulings:
+     every ruling preview, the drug form's too, is a dry run that names each role's source, and the guard and the
+     lock order stop two overlapping writes from both missing it; (c) a typed count where the reviewer does not
+     expect it: the preview names, per drug, the ruling behind each role; (d) gaps in revision numbers: a preview
+     uses a throwaway id and never touches the sequence; (e) preview right but submit refused, an uncertain cost,
+     commit-time checks skipped: a refusal re-runs the preview with a notice, the largest class's read is 0.9 s
+     against a 5 s budget, and the dry run runs the deferred checks.
+
+### A class "does not hold" covers only its snapshot (#321 part 1, 2026-12-20) — `db/103`, suite 4461 → 4477
+
+Part A of three (pull request 392; it does not close the issue). Part B (Rust domain and service) is built: § "The
+service previews and guards a class "does not hold"". Part C (the reviewer app) is built too: § "The reviewer app
+previews "no effect" before every ruling".
 
 - **Owner rulings on issue 321 (2026-12-19).** Every class "no" preview says where the class stands; all five
   consequences put to the owner must be addressed; a class "no" reaches only the members previewed at the time of the
@@ -9451,11 +9483,12 @@ tasks.
 Code map: `db/103_lab_effect_class_no_cover.sql`, `src/drugref/curation_lab_effect.py` (`record_lab_effect_ruling`,
 `_reach_is_current`, `_sorted_members_sql`).
 
-## The service previews and guards a class "does not hold" (#321 part 2, 2026-12-20) — no migration, suite unchanged
+### The service previews and guards a class "does not hold" (#321 part 2, 2026-12-20) — no migration, suite unchanged
 
-Part B of three: plan Tasks 4–9 on branch `feat/321-part-b-service`, stacked on `feat/321-class-does-not-hold` (part
-1, pull request 392: CI green, awaiting the owner's review, **not merged**). It does not close the issue. **Not built
-yet:** Part C (the reviewer app, plan Tasks 10–14).
+Part B of three (pull request 393): plan Tasks 4–9 on branch `feat/321-part-b-service`, stacked on
+`feat/321-class-does-not-hold` (part 1, pull request 392: CI green, awaiting the owner's review, **not merged**). It
+does not close the issue. Part C (the reviewer app, plan Tasks 10–13) is built: § "The reviewer app previews "no
+effect" before every ruling".
 
 - **Domain (`reviewer-domain/src/no_effect.rs`).** The preview's wire types: `NoEffectPreview` (gains, losses, the
   class standing, `digest`, `counts`, `unchanged`), `NoEffectGain` / `NoEffectLoss`, `RoleRuledOut` with its
@@ -9495,6 +9528,8 @@ yet:** Part C (the reviewer app, plan Tasks 10–14).
   - the unchanged (idempotent) path of both writes writes nothing and does not check a sent digest (nothing can be
     gained unseen when nothing is written);
   - a preview of a first class "no" still needs a member reading on the analyte (the evidence check stays, §7 call 9).
+
+  The round's full list of calls for the owner, each with its cost if wrong, is in § "Issue 321 across the round".
 - **Test helpers.** `decision_targets::commit_tests::until_waiting` is the one poll for "a writer is blocked on a
   lock". It polls from a pool of its own, never inside the lock holder's transaction: PostgreSQL reads
   `pg_stat_activity` once per transaction, so a session that connected after the first poll was never seen there
@@ -9509,8 +9544,347 @@ yet:** Part C (the reviewer app, plan Tasks 10–14).
 
 Code map: `reviewer-domain/src/no_effect.rs`; `reviewer-service/src/no_effect.rs`, `lab_effect_write.rs`,
 `lab_effect_routes.rs`, `class_lab_effect_write.rs`, `class_lab_effect_members.rs` (`reaching_rows`,
-`uncovered_by_ruling`); tests `no_effect_tests.rs`, `lab_effect_write_tests.rs`, `class_no_effect_tests.rs`,
-`no_effect_race_tests.rs`, `class_lab_effects/no_cover_tests.rs`, `class_lab_effect_signing_tests.rs`.
+`uncovered_by_ruling`); tests `no_effect_tests.rs`, `no_effect_unit_tests.rs`, `lab_effect_write_tests.rs`,
+`class_no_effect_tests.rs`, `no_effect_race_tests.rs`, `class_lab_effects/no_cover_tests.rs`,
+`class_lab_effect_signing_tests.rs`.
+
+### The reviewer app previews "no effect" before every ruling (#321 part 3, 2026-12-20) — no migration, suite 4477 → 4480
+
+Part C of three: plan Tasks 10–13 on `feat/321-part-c-app`, stacked on part 2 (pull request 393, **not merged**). Its
+pull request is opened after the whole-branch review. **No screen was walked by eye** (§ "Issue 321 across the round"
+holds the owner's two manual checklists).
+
+- **Native commands (`reviewer-app/src-tauri/src/lab_effects.rs`).** `preview_lab_effect_ruling` and
+  `preview_class_lab_effect_ruling` take `{ input }`, the write's own request body, and POST it to
+  `/v1/lab-effect-rulings/preview` or `/v1/lab-effect-class-rulings/preview`. They answer the service's
+  `NoEffectPreview`, or `null` when the service has no such route (a service older than the app).
+  `command_error.rs`: `route_is_missing(status, body)` says a 404 with no error envelope means "no such route", not
+  "no such record"; `refusal` is the shared decoder `decode_response` now uses.
+- **Wire types (`src/lib/noEffectTypes.ts`)** mirror the domain's `no_effect.rs`. `isNoEffectChanged`
+  (`src/lib/commandError.ts`) recognises the 409 `no_effect_changed` by its code, never its text.
+  `expectedNoEffectDigest` is required (`string | null`) on both ruling requests, so no builder can forget it;
+  `ReachingClassRuling.verdict` and `ClassLabEffectRecord.uncovered` are optional, for an older service.
+- **Pure helpers (`src/lib/noEffect.ts`).** `previewRuling` and `previewClassRuling` are the only impure functions: thin
+  `invokeChecked` wrappers (outside the native shell `previewRuling` answers `null`, as an older service would).
+  Everything else is pure and tested: `gainGroups` (given "no effect" at once, or masked), `standingLines`,
+  `roleSourceText`, `requiredCount`, `withDigest`, `withdrawCopy`, `previewCopy`, `countPrompt`, `recordEnabled`,
+  `currentAnswer` and `previewOutOfDate`, `drugBlockShown`, `drugRevisionLine`, `drugWithdrawCopy`, `maskReason`,
+  `distinctDrugCount`. **The typed count is the number of distinct drugs in the gains**, required whenever it is above
+  zero; with no gains the old rule stands (type the member count above 200 members). A drug gained on both directions is
+  one entry when its role lists are equal and one entry per direction otherwise. **A preview belongs to one exact
+  request**: if a reload changes the request, the block is replaced by "The record changed since this preview; preview
+  again.", Record is disabled and Preview is enabled again.
+- **Class helpers (`src/lib/classLabEffects.ts`).** `classRulingRequest` (verdict `holds` or `does_not_hold`),
+  `classVerdictOf`, `classFormFromRuling` (the pre-fill for Revise, Extend and re-assert), `uncoveredFor`,
+  `joinerNotice`, `classRevisionLine`, and verdict-aware `memberStance` / `stanceText` / `carvedOut`. For a "no"
+  draft: a member's own `holds` or another class's `holds` on the key contradicts, the member's own `does_not_hold`
+  supports, and then an open label reading on the drafted key contradicts (role-blind, the same matcher the `holds`
+  branch has always used). `carvedOut` is false for a "no" draft. In `src/lib/labEffectOutcome.ts`,
+  `classRulingVerdict` reads a missing verdict as `holds`, and `classesRulingOnKey` now names only `holds` classes
+  (before, withdrawing a drug's own ruling would have said a class "no" still states the effect).
+- **The shared block (`src/NoEffectPreview.svelte`).** Props: `preview`, `checking`, `changed`, `verdict`,
+  `ownClassUuid` (null on the drug form), `memberCount` (null on the drug form). It holds no request logic. In order it
+  shows: the changed notice, the "unavailable" notice, the standing, the co-medication line, the gains headline, "Given
+  "no effect" at once (N):", "Not yet: something still states an effect, or the effect cannot be established (N):" (each
+  N the distinct drugs in that group, `distinctDrugCount`), the losses and the cover sentence. Every name is shown, in a
+  scroll box, never "and N more". Under each name is one line naming the ruling behind each role, and **NO LABEL WAS
+  READ FOR THIS DRUG** marks a drug whose labels were never read.
+- **The class screen.** `ClassRulingForm.svelte`: a Verdict radio group (Holds / Does not hold); Preview runs the
+  dry run; Record is enabled only for the request previewed, with the typed count when there are gains; a
+  `no_effect_changed` refusal runs the preview again and shows the red notice. `ClassLabEffects.svelte`: under each
+  live class "no", "N members joined after this ruling and are not covered:", the names, and **Extend to current
+  members** (an ordinary revision with the same values, previewed like any other); "Revise to holds" is now "Revise"
+  and keeps the verdict; withdrawing a class "no" has its own copy. `ClassMemberTable.svelte`: "(carved out)" only
+  for a `holds` draft; the "Other class rulings" column starts with each ruling's verdict.
+- **The drug form.** `LabEffectRulingForm.svelte` runs the same dry run. The block shows only while checking,
+  against an older service, after a refusal, or when the preview has a gain or a loss. There is no typed count (one
+  drug; §7 call 3). "Nothing new is written" is said only when the service answers `unchanged`.
+  `LabEffectReview.svelte`: each "From a class ruling" row starts with its verdict.
+- **Against an older service** (no preview route) both forms say the check is unavailable. A `holds` and every drug
+  ruling record as before; a class `does_not_hold` cannot be recorded, and the class screen says the joiners are
+  unavailable.
+- **Counts.** vitest 97 → 219 (217, then 219 after the final review's fix wave); `src-tauri` 19 → 20
+  (`route_is_missing`). Python 4477 → 4480: three must-read selectors joined `MUST_READ_SELECTORS` in
+  `tests/test_reviewer_app_css.py` (`.decision-preview .no-effect-unread`, `.decision-revision .class-joiner-notice`,
+  `.decision-preview .lab-preview-line`), one parametrised case each.
+
+Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `reviewer-app/src/lib/noEffectTypes.ts`,
+`noEffect.ts`, `classLabEffects.ts`, `labEffectOutcome.ts`, `commandError.ts`;
+`reviewer-app/src/NoEffectPreview.svelte`, `ClassRulingForm.svelte`, `ClassLabEffects.svelte`,
+`ClassMemberTable.svelte`, `LabEffectRulingForm.svelte`, `LabEffectReview.svelte`; tests `src/lib/noEffect.test.ts`,
+`noEffectForms.test.ts`, `classLabEffects.test.ts`, `labEffectOutcome.test.ts`, `commandError.test.ts`.
+
+### Issue 321 across the round — the lock order, the figures, the owner's calls, the screen walk, the small debts
+
+- **The dry run, in one place.** A preview runs the real write (every check, the insert, the supersession and, for a
+  class, the reach row) in a transaction and always rolls it back. The new row takes a throwaway id, random in
+  [2^62, 2^63) (`no_effect::throwaway_id`, inserted with `OVERRIDING SYSTEM VALUE`), so a preview consumes no
+  sequence value and leaves no row, no reach row and no lock. The coverage of the drugs concerned (the one drug, or
+  the class's current members) is read before and after (`ruled_out_pairs`, on `lab_effect_coverage`'s
+  `all_roles_ruled_out`). **Gains** became ruled out on all four roles, **losses** stopped being so. The views are
+  `db/103`'s (Part 1); no rule about "no effect" is written in Rust or TypeScript.
+- **The guard.** Both write requests carry `expectedNoEffectDigest` (the md5 of the previewed gains, sorted in
+  SQL). A write with any gain and a missing or different digest is refused with **409 `no_effect_changed`** and
+  writes nothing; the app then runs the preview again. The guard is strict: a digest that is sent must match, and
+  only "no gains and no digest" passes without one. Losses are never guarded (the safe direction).
+- **The lock order, and why it is load-bearing.** Write mode: the target lock and every check, the insert, then
+  `run_deferred_checks` (`SET CONSTRAINTS ALL IMMEDIATE`, which fires `db/100`'s deferred single-live trigger and so
+  takes its table-wide `pg_advisory_xact_lock`, held to the end of the transaction) → `no_effect::change` (the
+  second coverage read) → `no_effect::guard` → commit (`commit_ruling`). Preview mode: `change` →
+  `run_deferred_checks` → rollback. **Why:** the target lock is per drug or per class, so a class "no" and a
+  member's own "no" (or two classes sharing a member) do not exclude each other. Under READ COMMITTED each could read
+  coverage without the other's uncommitted row, find no gain, and commit: four roles ruled out and no preview ever
+  listed the drug. Taking the table-wide lock *before* the second read makes the later writer wait for the earlier
+  commit, see its row, find a gain its digest does not cover, and be refused. A preview takes the lock *last*, so
+  it holds it for milliseconds and still fails where the write would. The cost: lab-effect commits queue behind one
+  coverage read of the drugs concerned. `no_effect_race_tests.rs` pins the order for both writes (each test fails
+  when the deferred checks are moved after the coverage read).
+- **Measured, on `drugref_no321`** (a synthetic seed: 300 drug rulings and 8 class `does_not_hold`; Part 1 has the
+  details). `lab_effect_coverage` for one analyte and one class's members: before `db/103`, **11.8 s** for the
+  3,626-member class and 0.94 s for the 84-member one; after `db/103`, **0.90 s and 0.91 s** (the budget for a whole
+  class preview is 5 s). One drug: 33 ms in Task 2's measurement; the service's own query (`= ANY` with a one-element
+  array) took about 210 ms until the final review's fix (below), and takes about 17 ms since. **The record reload under
+  the lock** (both writes read the refreshed record before commit, so after `db/100`'s table-wide lock is taken;
+  measured in the fix wave, read-only, debug build, warm): the class record of the 3,626-member class about 1.8 s (2.5 s
+  cold), of the 84-member class about 0.5 s; a drug record about 20 ms. The old and new views give identical rows on
+  51,058 coverage rows. The records' new reads: the drug panel's `reaching_rows` 16 ms, the class record's
+  `reaching_rows` over 3,626 members 205 ms, `uncovered_by_ruling` 185 ms. **The class-rulings design's 4.8 s did not
+  reproduce** (0.6 s on `drugref_quote294`, whose view text is byte-identical and whose statistics were analysed): most
+  likely a cold cache, a loaded machine or a different query form.
+- **Counts at the round's end.** Python 4461 → 4480 (the one home is § "How to run / test"). Rust: `reviewer-domain` 55,
+  `reviewer-service` 40 database-free and 95 live, `reviewer-app/src-tauri` 20. vitest 219. These include the final
+  review's fix wave (38 → 40 database-free, 94 → 95 live, vitest 217 → 219).
+- **The final whole-feature review** (range 41f074e..3951623): 0 Critical, 3 Important, 5 Minor, "ready to merge: with
+  fixes"; one fix wave fixed what follows.
+  - *Important 1, fixed: the drug path's coverage read scanned the whole registry.* `no_effect.rs` filtered
+    `lab_effect_coverage` with `moiety_uuid = ANY($1)`; with an array the planner cannot push the drug into the view's
+    per-drug aggregate and builds the coverage of every drug (seq scans of `class_membership`, 41,174 rows, and the
+    class DAG; a 96,792-row hash aggregate). A drug write makes that read under `db/100`'s table-wide lock. Now
+    `drug_predicate` spells `= $1` for one drug and `= ANY($1)` otherwise, and `bind_drugs` binds to match, so the query
+    text keeps one home. EXPLAIN (ANALYZE, BUFFERS) on `drugref_no321`, one drug, potassium, warm, custom and generic
+    plans alike: `ruled_out_pairs` 211 ms → 17 ms, `change`'s coverage read 212 ms → 19 ms. The role-source read
+    (`lab_effect_role_ruled_out`) was 16 ms either way; it uses the same predicate.
+  - *Important 2, wording fixed; the question is issue 395 for the owner.* A write that unmasks a drug (takes back the
+    "holds" or "cannot be established", or answers the last label reading, that kept a drug whose four roles are already
+    ruled out from reading "no effect") previews nothing for it: the dry run watches the four roles (§7 call 10). Two
+    sentences claimed the opposite. The drug form's withdrawal now reads (`drugWithdrawCopy`) "…what it reads then
+    follows the other rulings and label readings on it. If other rulings still rule out all four roles, nothing states
+    an effect and no "cannot be established" ruling of its own stands, it will read "no effect": this preview does not
+    list that case, so check the drug's record after recording."; the class withdrawal (`withdrawCopy`) "…is lost (the
+    list follows). The withdrawal does not touch members' own rulings or label readings.", and for a `holds` it adds
+    that a member for which this ruling was all that stated an effect will read "no effect" unlisted; `maskReason` says
+    a masked drug reads "no effect" "only once nothing states one" (or "only once no such ruling of its own stands").
+    The scoped re-review of the fix wave then found a third sentence false on the same path: with no gains a counting
+    "no" said 'This ruling rules out all four roles for no drug, so it gives no drug "no effect".', but revising a class
+    `holds` to `does_not_hold` can unmask a member. It now reads "No drug becomes ruled out on all four roles by this
+    ruling." (the spec's §5.4 still quotes the old sentence). The re-review also had the two withdrawal sentences name
+    the drug's own "cannot be established", which keeps a drug from reading "no effect" on any role.
+  - *Important 3, no change; issue 396 for the owner.* A member that leaves a class, has its other roles ruled out
+    elsewhere while away, and rejoins is covered again (design §7 call 1) and reads "no effect" with no preview naming
+    it. `db/103` does what the spec says and is not changed.
+  - *Minors fixed:* the preview's per-group numbers count distinct drugs (`distinctDrugCount`; they counted rows, one
+    per direction, so they could exceed the typed count); a gain must carry all four distinct roles
+    (`has_all_four_roles`; a preview, not under the lock, could see a rival commit leave one to three); a live test of a
+    gain masked by the drug's own `cannot_establish` (`live_a_gain_masked_by_cannot_establish_is_reported`);
+    `UncoveredMember`'s doc comment said the opposite; `RoleSource::OwnRuling`'s wire shape is asserted;
+    `route_is_missing`'s test has the `{}` body case; three doc comments reflowed. *Measured only:* the record reload
+    under the lock (above).
+- **⇒ OWNER: the builder's calls to check.** Each is one sentence, then what it costs if it is wrong.
+  - *Design §7, the eleven calls:*
+    1. Cover is the snapshot intersected with the current members: a leaver loses the cover and gets it back on
+       rejoining (it was previewed). If wrong: a rejoining drug reads "no effect" without a fresh preview, which is
+       **issue 396**, open for the owner.
+    2. Every ruling preview is a dry run, not only a class "no". If wrong: none clinically; a few seconds per
+       preview of a large class.
+    3. No typed count on the drug form; the block and the digest guard it. If wrong: one prompt to add.
+    4. The class form's typed count is the number of drugs ruled out on all four roles, not the member count. If
+       wrong: one helper (`requiredCount`).
+    5. A refused write may skip a revision number; only previews are gap-free. If wrong: the refusal path needs a
+       sequence-free id too.
+    6. The reach snapshot is not under the ruling's signature, though it now decides who is given "no effect":
+       **issue 394**, open for the owner (three options with their consequences; the recommendation is to sign a
+       digest of the member list for every class ruling). If wrong: an edited snapshot changes who reads "no
+       effect" and no signature check notices.
+    7. The Python writer has no preview and no guard, only the shared rules; no command calls it. If wrong: a
+       future command that calls it gives "no effect" unpreviewed (its docstring says it must add both).
+    8. Losses are listed but never block a write. If wrong: a reviewer can take "no effect" away without typing a
+       count (the safe direction).
+    9. The evidence check stays: a first class "no" needs a member whose label mentions the analyte. If wrong: the
+       plainest "no" (no label mentions it at all) still cannot be recorded from the app.
+    10. Previews and the guard work on "all four roles ruled out", masked drugs included, so a drug whose label still
+        states an effect is listed and counted. If wrong: longer lists and higher typed counts. The other side of this
+        call, a write that unmasks a drug and so previews nothing for it, is **issue 395**, open for the owner.
+    11. Lab-effect commits queue behind one coverage read and the record's reload. If wrong: about 0.9 s plus 1.8 s of
+        extra wait for a writer behind a write on the largest class.
+  - *Calls made during the build (the ledger's rulings):*
+    - A gain lists one role entry per ruling, so a role ruled out by two rulings appears twice. If wrong: a few
+      extra lines per drug in the preview.
+    - The guard is strict: a digest that is sent must match, even when there are no gains. If wrong: a stale
+      digest on a write with no gains is refused when it could pass.
+    - An unchanged class preview still shows where the class stands (ruling 1 has no exception). If wrong: one
+      extra read on a no-op preview.
+    - The unchanged (idempotent) path of both writes writes nothing and checks no sent digest. If wrong: one guard
+      call per write to add.
+    - A live class "no" with no snapshot row counts as "members changed", so re-recording it writes a new revision
+      with a snapshot. If wrong: such a row (none exists) could not be repaired by re-recording.
+    - An existing test that inserted a class "no" without a reach row gains one (the spec's fail-closed rule wins).
+      If wrong: none; test fixtures only.
+    - For a "no" draft, an open label reading on the drafted key makes the member "contradicts". If wrong: one
+      branch of `memberStance` to revert, and a member whose label disagrees shows as "neither".
+    - That reading matcher ignores the role, as the `holds` branch always has, so a reading in another role also
+      contradicts. If wrong: a role-aware matcher changes both verdicts' branches.
+    - A drug given "no effect" at once reads "labels read", not the sketch's "labels read, nothing found" (its
+      readings may have been answered by rulings). If wrong: one string.
+    - The masked group's heading is "Not yet: something still states an effect, or the effect cannot be
+      established"; the sketch's was untrue for a drug masked by its own "cannot be established". If wrong: one
+      string.
+    - The drug form reuses the shared block's wording ("This ruling rules out all four roles for 1 drug." and the
+      list) instead of the spec's one-sentence form; the analyte is on the card's Analyte line. If wrong: two
+      drug-form strings.
+    - `classesRulingOnKey` names only `holds` classes (a fix outside Task 13's brief; all three callers mean
+      "classes that state the effect"). If wrong: one filter to remove.
+    - The final review's Important 2 is fixed by wording only (the sentences no longer say a drug will not read "no
+      effect"; they name the case in which it will); listing and guarding unmasked drugs changes §7 call 10 and is issue
+      395 for the owner. If wrong: an unmasked "no effect" stays unannounced until the owner rules.
+    - The final review's Important 3 changes nothing in `db/103` (it does what the spec says); issue 396 holds the
+      options. If wrong: the rare leave-and-rejoin sequence can give "no effect" unseen until the owner rules.
+    - The screens were not walked by eye; the logic sits in tested pure helpers, and the owner walks them (below).
+      If wrong: a layout or wiring fault is found at review.
+  - *Process calls (no clinical effect):* the round worked in place on the feature branch in the owner's checkout, with
+    no new worktree (cost if wrong: the owner's checkout is busy while tasks run); Task 1 committed nothing, so it had
+    no task reviewer (cost if wrong: a bad measurement is caught only at Task 2 step 6); the four Task 2 minors were
+    carried into Task 3's dispatch rather than left for the final review (cost if wrong: Task 3's diff is wider than its
+    brief); there was no separate whole-part review before pull request 392 (cost if wrong: a cross-task defect in part
+    1 is found after the pull request opens); Task 3's review minors went to its implementer with fix round 1 (cost if
+    wrong: the fix diff is wider); Task 14 was split into the documents, then the whole-feature review and its one fix
+    wave, then the full gates and part 3's pull request (cost if wrong: only order); the final review's fixes to part 1
+    and part 2 code land on the part 3 branch, since the parts are stacked and no force-push is allowed (cost if wrong:
+    pull requests 392 and 393 merged alone carry the slow drug-path read until part 3 merges); the parts are stacked
+    rather than waiting for each merge (cost if wrong: a rebase after a review of an earlier part); no rebase onto
+    `main` after PR 391 merged, because it is already an ancestor and a rebase needs a force-push (cost if wrong: none,
+    the pull request's diff is the same); between commits 31890e0 and f8da9b5 one live test
+    (`live_class_does_not_hold_is_refused`) was knowingly red until the guarded class write replaced it (cost if wrong:
+    those commits cannot be checked out alone with a green live set); "a preview leaves nothing behind" on a withdrawal
+    and on an extension, which the plan had left out, was tested in Task 8's new file rather than in a fix round on Task
+    7 (cost if wrong: none, the same tests); the flaky `commit_once_awaited` test helper, older than this work, was
+    fixed in Task 9 (cost if wrong: a small extra diff in a test helper); every Part 3 task ran the Python gates that
+    scan the app and service source, after `tests/test_lab_effect_reader_contract.py` was found failing from Task 6 to
+    Task 9 (cost if wrong: a few minutes per task).
+- **The screens were NOT walked by eye.** A Tauri window cannot be driven from an agent session, so every decision
+  sits in a tested pure helper and the `.svelte` files only branch on what those return. Nobody has seen the layout
+  of the Verdict radio row, the scroll boxes or the block on the drug card. **The owner's manual checklists** (both
+  need a scratch database at `db/103`, the service and the app, signed in as a reviewer):
+  - *The class form and screen.* Open Class rulings and pick a class of about 5 to 90 members on an analyte where
+    some members have readings; write down its member count M.
+    1. **First class "no".** Direction high, Role causes, co-medication None, Verdict **Does not hold**. The summary
+       above the form reads "… high: x of M members support; y contradict; z neither" (members with a "high"
+       reading count as contradict). The table's "Against the draft" column shows plain supports / contradicts /
+       neither, with no "(carved out)". Press Preview ruling: "Checking which drugs this would give 'no effect'…",
+       then "Where this class stands after this ruling" with "High: 1 of 4 roles ruled out (causes). Remaining: more
+       dangerous, monitoring, interferes." and "Low: 0 of 4 roles ruled out.". With no gains: "No drug becomes
+       ruled out on all four roles by this ruling.", then "Covers the M members listed below…" and the member list. No
+       typed-count box (M ≤ 200); Record class ruling is enabled. Record it: "Class ruling recorded for M members…"; the
+       new ruling is current, with no joiner notice under it.
+    2. **Second and third.** Repeat for more dangerous and for monitoring: the standing grows to 2, then 3, of 4.
+    3. **Preview the fourth (interferes).** "High: 4 of 4 roles ruled out (causes, more dangerous, monitoring,
+       interferes)."; "This ruling rules out all four roles for N drugs."; then "Given "no effect" at once (k):" and/or
+       "Not yet: something still states an effect, or the effect cannot be established (j):", where k and j count
+       distinct drugs (never more than N). Each drug shows its name, "high" and either "labels read" or the amber, bold
+       **NO LABEL WAS READ FOR THIS DRUG**; masked drugs also show the reason, 'a label reading or a "holds" ruling
+       states an effect; it reads "no effect" only once nothing states one' or 'its own ruling says the effect cannot be
+       established; it reads "no effect" only once no such ruling of its own stands'. Under each name a line such as
+       "causes: this class #41 · more dangerous: this class #42 · monitoring: this class #43 · interferes: this ruling".
+       The list scrolls and never ends in "and N more". A box reads 'This ruling leaves N drugs ruled out on all four
+       roles (listed above). Type N to enable "Record class ruling".'; Record stays disabled until exactly N is typed (M
+       does not work unless M = N).
+    4. **Record the fourth.** In a member's drug panel that drug reads "no effect" on high, unless it was in the
+       "Not yet" group.
+    5. **The `no_effect_changed` path.** Preview a ruling that changes the gains (for example a "no" on low for all
+       four roles, one role at a time until the fourth preview shows gains). Before Record, use another window (or
+       the CLI) to record a "no" on one member's own drug panel that changes which drugs are ruled out on all four
+       roles for low. Type N and press Record: nothing is recorded; "Checking…" again, then the red notice "The
+       drugs this ruling would rule out on all four roles changed since your last preview. Check the list again.",
+       then the fresh list; the typed box is empty.
+    6. **Add a member by hand** (a class-membership row in the database for a drug not in the class; reload the
+       class). Under each of the four live "does not hold" rulings: an amber "1 member joined after this ruling and
+       is not covered:", its name and **Extend to current members**.
+    7. **Extend.** Press Extend to current members on one: the form opens with the same direction, role,
+       co-medication and onset, verdict Does not hold. Preview it: "This will supersede revision #… on the same
+       direction, role and co-medication." (not "nothing new is written"); the member list and the cover sentence
+       count M+1; if extending makes four roles for the joiner it appears in the gains with a typed count. Record
+       it: the joiner notice goes from under that ruling and stays under the other three.
+    8. **Withdraw a class "no".** The preview says 'Members lose this class-level "does not hold"; any "no effect" it
+       completed is lost (the list follows). The withdrawal does not touch members' own rulings or label readings.',
+       then "These drugs are no longer ruled out on all four roles:" lists the drugs that were "no effect". Withdrawing
+       a class **holds** adds 'A member whose four roles are ruled out, for which this ruling was all that stated an
+       effect and which has no "cannot be established" ruling of its own, will read "no effect" afterwards; this preview
+       does not list such members, so check the members after recording.'.
+    9. **Holds draft.** A member with its own "does not hold" on the key shows "contradicts (carved out)" in the
+       table and "— carved out" in the preview's member list; the "Other class rulings" column starts with the
+       verdict ("does not hold · …").
+    10. **Co-medication "no".** The preview says 'This "no" is for a co-medication, so it never counts toward "no
+        effect".' and shows no standing lines.
+    11. **Older service** (one without the preview routes). Preview a holds: the bold line says the check is
+        unavailable and Record works as before (member count typed above 200). Preview a does not hold: the notice
+        adds 'A class "does not hold" cannot be recorded until the service is updated.' and Record stays disabled.
+        Under a live CLI-written class "no": "Whether members joined after this ruling is unavailable from this
+        review service."
+  - *The drug form.*
+    1. **Three class "no" roles, then the drug's own fourth.** Record class "does not hold" rulings on high for
+       causes, more dangerous and monitoring on a small class (class steps 1 and 2). In one member's drug panel,
+       "From a class ruling" lists three rows starting "Does not hold · …" (a holds row starts "Holds · …"). Rule on
+       that drug: high, interferes, no co-medication, does not hold; press Preview ruling: "Checking…", then "This
+       ruling rules out all four roles for 1 drug.", "Given "no effect" at once (1):", the drug's name, "high",
+       "labels read" (or **NO LABEL WAS READ FOR THIS DRUG**) and "causes: <Class> #… · more dangerous: <Class> #… ·
+       monitoring: <Class> #… · interferes: this ruling". If a reading or a holds still states an effect on high,
+       the drug sits under "Not yet: something still states an effect, or the effect cannot be established (1):"
+       with its reason. No typed box; Record ruling is enabled. Record it.
+    2. **A drug ruling that changes no "no effect"** (for example a holds on another role): no "no effect" block;
+       the preview looks as it did before this round.
+    3. **A ruling that changes nothing.** Revise a live ruling, change no field, preview: "The service checked:
+       this matches revision #N field for field, so nothing new is written."; recording it says "No change:
+       identical to revision #N.". Change one field (the onset) and preview again: "This will supersede revision
+       #N…", never "nothing new is written".
+    4. **Losses.** Withdraw the drug's own "no" from step 1, or revise it to holds, and preview: "These drugs are no
+       longer ruled out on all four roles:", then the drug and high. A withdrawal's preview says "This takes back
+       revision #N. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it
+       reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles,
+       nothing states an effect and no "cannot be established" ruling of its own stands, it will read "no effect": this
+       preview does not list that case, so check the drug's record after recording. Label readings the ruling had
+       answered go back on the worklist."
+    5. **The `no_effect_changed` path.** Preview a drug "no" that completes four roles (step 1, on low). Before
+       Record, withdraw one of the class "no" rulings it relies on from another window or the CLI. Press Record:
+       nothing is recorded; "Checking…", the red notice, then the fresh preview (the block may show nothing more).
+    6. **Older service.** Preview any drug ruling: 'The check of which drugs this would give "no effect" is
+       unavailable: this review service is older than the app.'; Record ruling works as before (a "does not hold"
+       too). A revision repeating the live ruling field for field shows the old sentence "…as this panel last
+       loaded it; if the service agrees, nothing new is written."; "From a class ruling" rows start with "Holds".
+    7. **Out-of-date preview (class form).** Open a class preview; in another window record a ruling on the same
+       class key, or change the class's membership, so the class screen reloads. The block is replaced by "The
+       record changed since this preview; preview again.", Record is disabled and Preview ruling enabled; pressing
+       it shows a fresh preview.
+    8. **One-member class.** A class "no" preview on a one-member class reads "Covers the 1 member listed below as
+       it is now. …".
+- **Known small debts** (deferred review minors, none clinical, left by the final review's triage for a later debt
+  round):
+  - *Domain and service:* `pub use no_effect::*` is the only glob re-export in `reviewer-domain/src/lib.rs`;
+    `role_sources` reads both directions for every gained drug; `label_read` repeats
+    `lab_effect_coverage.label_count > 0`; `no_effect_tests.rs` does not test `change`'s loss branch or a masked gain
+    itself (the drug and class write tests do); the nine-line `change(...)` call is repeated in the two mode arms of
+    `lab_effect_write::run`, and the write/preview tail order is repeated in `class_lab_effect_write.rs` and
+    `lab_effect_write.rs` (the race tests bite on either); a wrong digest is tested at unit level only, not live; the
+    unchanged-preview test sends a digest its comment says is never read; `no_effect_race_tests.rs` repeats the lock-key
+    string `drugref.single_live.curated_lab_effect`; the `uncovered_rows_group_per_ruling` unit test was written after
+    `group_uncovered`; no Rust test of a withdrawn or snapshot-less class "no" on the two records (the view decides, and
+    Python tests it).
+  - *App:* `post_preview`'s `Ok(None)` mapping has no test beyond the pure `route_is_missing`; `labEffects.ts` (499
+    lines) puts two properties on one line in two places to stay under the cap; `noEffect.ts` has very long lines (one
+    of 221 characters); `ClassMemberTable.svelte`'s verdict default and `ClassLabEffects.svelte`'s "Extend shown"
+    decision sit in markup; `aria-live` on the whole preview article may read a very long list, and `role="alert"`
+    inside it may announce twice; the forms' state machine (the sequence guard, the `no_effect_changed` re-run, clearing
+    the typed count) has no test; the typed-count box sits after the member list rather than with the gains;
+    `drugRevisionLine` / `classRevisionLine` say "This will supersede revision #N" before the service has answered; the
+    `previewRuling` null test does not show the native branch is taken.
 
 ## The standing open-issue ledger
 
@@ -9891,10 +10265,22 @@ builds the desktop app's Rust crate"), and what #319 left out is **#326**, **don
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers **done 2026-12-10**
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI,
-with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **in progress**: part 1 of
-3 (`db/103` and the Python writer) built 2026-12-20 (§ "A class "does not hold" covers only its snapshot"); part 2 of
-3 (the service) built 2026-12-20 (§ "The service previews and guards a class "does not hold""); Part C (reviewer app)
-not built · **#322** that round's deferred review minors: the reviewer-app ones **done
+with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **built 2026-12-20, not
+merged** (§ "Issue 321: a class "does not hold" from the reviewer app"): part 1 (`db/103` and the Python writer,
+pull request 392), part 2 (the service, pull request 393) and part 3 (the reviewer app, its pull request after the
+whole-branch review), stacked, each awaiting the owner's review and merge in that order; the issue ends when part 3
+merges. From it: **[#394](https://github.com/cairn-ehr/drugref/issues/394)** a class lab-effect ruling's member
+snapshot is not under the signature, and now decides who gets "no effect" (design §7 call 6), **open, ⇒ OWNER**: three
+options with their consequences in the issue; the recommendation is to sign a digest of the member list for every
+class ruling · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
+(takes back the "holds" or "cannot be established", or answers the last label reading, that masked a drug whose four
+roles are ruled out) previews nothing for it, **open, ⇒ OWNER** (the screens' wording was fixed by the final review's
+fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
+covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
+changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
+holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **open**
+(buildable: load the record after commit, with a test that a failed load is not reported as a failed write) ·
+**#322** that round's deferred review minors: the reviewer-app ones **done
 2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
 analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
 `serde(default)` owner call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is
@@ -9983,7 +10369,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4477 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4480 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -10697,7 +11083,7 @@ pin, also run the tests and `shellcheck scripts/*.sh scripts/tests/*.sh` by hand
 - Public docs site: `docs-site/` (MkDocs Material) → `docs.drugref.org`, deployed by `.github/workflows/docs.yml`; `uv run
   --group docs mkdocs build --strict -f docs-site/mkdocs.yml` is its test. Its **Design decisions** section holds *living*
   records and is **where a standing correction to an artefact that cannot be edited — an immutable spec, or a MERGED
-  migration's prose — goes**. **Fourteen** live there (re-count with `ls docs-site/docs/decisions/*.md` and
-  SUBTRACT `index.md`, which is the section's landing page and not a record — 15 files, 14 records; the count
-  read "eleven" for two rounds because that subtraction was never written down here); a reversed decision is
-  removed, not tombstoned.
+  migration's prose — goes**. **Twenty-two** live there (re-count with `ls docs-site/docs/decisions/*.md` and
+  SUBTRACT `index.md`, which is the section's landing page and not a record — 23 files, 22 records; the count read
+  "eleven" for two rounds because that subtraction was never written down here, and "fourteen" for many rounds after
+  it because no round that added a record re-counted); a reversed decision is removed, not tombstoned.
