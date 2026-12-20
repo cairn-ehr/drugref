@@ -17,7 +17,7 @@
     rulingGroups,
     type LabEffectRulingForm as RulingForm,
   } from "./lib/labEffects";
-  import { classesRulingOnKey, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
+  import { classesRulingOnKey, formAnchorPresent, readingKey, rulingOutcome, type ClosedReading, type RulingOutcome } from "./lib/labEffectOutcome";
   import { signatureStatusLabel, workingRecordDate, wireLabel as label, coMedicationText } from "./lib/presentation";
   import type {
     CreateLabEffectRulingRequest,
@@ -67,7 +67,7 @@
     errorMessage = "";
     try {
       const loaded = await loadLabEffectRecord(item.targetKey);
-      if (mounted) record = loaded;
+      if (mounted) show(loaded);
       return true;
     } catch (error) {
       if (mounted) errorMessage = errorText(error);
@@ -75,6 +75,18 @@
     } finally {
       if (mounted) loading = false;
     }
+  }
+
+  /**
+   * Show a freshly loaded record. If a form is open and the reading or ruling it sits under is
+   * gone from the new record, close it and say so: otherwise it is hidden with its draft kept (#315).
+   */
+  function show(loaded: LabEffectRecord): void {
+    record = loaded;
+    if (form === null || formAnchorPresent(loaded, formReading)) return;
+    closeForm();
+    warning =
+      "The ruling form was closed and nothing was saved: after the reload, the reading or ruling it was opened on is no longer current (another ruling may have answered or replaced it). Check the readings and rulings below before ruling again.";
   }
 
   /** Open the one ruling form under a reading, prefilled from it, on a frozen copy of the record. */
@@ -146,7 +158,7 @@
 
   /** Replace the record after a verified signature; a reply of another kind cannot be shown, so reload. */
   function signed(updated: SignedRevisionRecord): void {
-    if ("openReadings" in updated) record = updated;
+    if ("openReadings" in updated) show(updated);
     else void refresh();
   }
 </script>
@@ -173,16 +185,18 @@
     {#if outcome.unchangedRevisionId !== null}
       <p>No change: identical to revision #{outcome.unchangedRevisionId}. Nothing was written.</p>
     {:else if outcome.withdrawn}
-      <p>Withdrawal recorded: this drug has no ruling of its own on that direction, role and co-medication.{outcome.reopened.length === 0 ? " It reopened no reading." : " These readings are open again:"}</p>
+      <p>Withdrawal recorded: this drug has no ruling of its own on that direction, role and co-medication.{outcome.reopened.length === 0 ? " No reading has reopened." : " Readings open again since this panel last loaded:"}</p>
       {#if outcome.reopened.length}{@render reopenedList(outcome.reopened)}{/if}
       {#if outcome.statedByClasses.length}<p><strong>The effect is still stated for this drug: the class ruling on {outcome.statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it (see "From a class ruling" below).</strong></p>{/if}
     {:else}
-      <p>Ruling recorded.{outcome.closed.length === 0 ? " It closed no reading the panel listed." : " This ruling closed:"}</p>
+      <p>Ruling recorded.{outcome.closed.length === 0 ? " No reading the panel listed has closed." : " Readings closed since this panel last loaded:"}</p>
       {#if outcome.closed.length}
         <ul>{#each outcome.closed as closed (readingKey(closed.reading))}<li>{label(closed.reading.direction)} · {label(closed.reading.roleRead)} · {coMedicationText(closed.reading.coMedication, closed.reading.coMedicationName)}{#if closed.partly} (for {closed.closedDirections.join(" and ")} only){/if}</li>{/each}</ul>
       {/if}
-      {#if outcome.reopened.length}<p>It no longer answers these readings, which are open again:</p>{@render reopenedList(outcome.reopened)}{/if}
+      {#if outcome.reopened.length}<p>Readings open again since this panel last loaded:</p>{@render reopenedList(outcome.reopened)}{/if}
     {/if}
+    <!-- #315: the lists are a before/after comparison of two database reads, so they must not credit this ruling alone. -->
+    {#if outcome.closed.length || outcome.reopened.length}<p>These lists compare the panel as it was last loaded with the database now, so they can include the effect of a colleague's ruling recorded in between.</p>{/if}
     <p>{outcome.stillOpen ? "This pair is still open: the readings below are what the database lists as unanswered." : "No open readings remain for this pair; it has left the review queue."}</p>
   </div>
 {/if}

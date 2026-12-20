@@ -6,7 +6,7 @@
    * for a large class, asks for the member count to be typed before Submit enables.
    */
 
-  import { reviewedAgainstText, wireLabel as label } from "./lib/presentation";
+  import { REVIEWED_AGAINST_CAVEAT, reviewedAgainstText, wireLabel as label } from "./lib/presentation";
   import {
     LAB_EFFECT_DIRECTIONS,
     LAB_EFFECT_ROLES,
@@ -155,7 +155,7 @@
     {#if !withdrawing}
       <small><b>Onset</b> {onsetLabel(request.onsetMinDays, request.onsetMaxDays)}</small>
       {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
-      <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so a first class ruling on this direction, role and co-medication cannot be recorded`}</small>
+      <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so a first class ruling on this direction, role and co-medication cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     {/if}
     <p>{withdrawing ? `This takes back revision #${withdrawing.revisionId}.` : expectedRevisionId === null ? "This is the first class ruling on this direction, role and co-medication." : `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`}</p>
     <p><strong class="lab-preview-line">{withdrawing ? WITHDRAW_COPY : HOLDS_COPY}</strong></p>

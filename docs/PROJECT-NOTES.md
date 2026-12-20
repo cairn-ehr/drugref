@@ -7542,7 +7542,8 @@ that carries must-read text joins `MUST_READ_SELECTORS` in `tests/test_reviewer_
 grey instead of amber inside open-reading cards was **#371**, **fixed 2026-12-10**: the rule is now
 `.lab-quote .lab-quote-warning`, two classes, which outranks `.decision-revision small`); **#314** three
 dev-only `npm audit` advisories (production: 0; **fixed 2026-12-16**, § "The reviewer app's `npm audit` is clean
-again"); **#315** the ruling form's residual wording and input edge cases.
+again"); **#315** the ruling form's residual wording and input edge cases (**done 2026-12-19**, § "The ruling
+form's wording and a hidden draft").
 
 ## Lab effects: class rulings (#294 step 4, #311, 2026-12-01) — `db/095`, tested on `drugref_test` copies only, suite 4068 → 4074
 
@@ -9364,6 +9365,36 @@ Code map: `ingest/spl_lab_comed.py` (`_heading_end(class_names=)`, `_words`), `t
 (`test_389_*`). Diff harness (not committed; 30 lines): load both databases' occurrences keyed as above, compare
 `(role_read, direction_read, co_medication_moiety_uuid, co_medication_class_uuid)`.
 
+## The ruling form's wording and a hidden draft (#315, 2026-12-19) — no migration, no Python or Rust change
+
+The four residual minors of step 4's final review, all in the reviewer app. Python suite and Rust counts unchanged;
+**vitest 93 → 97**.
+
+- **The preview no longer promises "nothing new is written".** The drug form compares its draft with the record as the
+  panel loaded it, but the service decides: it also compares `question_uuid` (which the app cannot see) and names the
+  release afresh. The copy is now "This matches revision #N field for field as this panel last loaded it; if the
+  service agrees, nothing new is written." The after-submit "No change" line is still the authoritative one.
+- **"Reviewed against" carries a caveat in both ruling previews** (drug and class): `REVIEWED_AGAINST_CAVEAT`
+  (`src/lib/presentation.ts`, its one home) says the release is the one the panel last loaded and that the service
+  cites the release current at submit.
+- **The outcome lists no longer credit the ruling alone.** "This ruling closed:" was a before/after comparison of two
+  database reads, so it could list a reading a colleague closed in between. The headings now read "Readings closed
+  since this panel last loaded:" / "Readings open again since this panel last loaded:" (the withdrawal's too), and one
+  sentence under the lists says a colleague's ruling recorded in between can be in them.
+- **A form whose reading or ruling is gone after a reload is closed with a notice.** Signing another ruling, or
+  "Reload record", replaces the record while a form may be open; if the form's reading left `openReadings` (or its
+  ruling was superseded) the form was hidden with its draft still in memory. `formAnchorPresent`
+  (`src/lib/labEffectOutcome.ts`) is asked on every such load (`show` in `LabEffectReview.svelte`); the form closes
+  and the panel says nothing was saved. A form whose anchor is still there keeps its frozen record, as before.
+- **Item 3 (an onset above i32) was already done** (§ "Reviewer-app TypeScript tests").
+- **The copy is the builder's, following the issue's own suggestions**; the owner may reword it freely (no test pins
+  the wording).
+- **Not done:** the class screen's "Reviewed against" has the caveat, but that screen has no outcome lists and resets
+  its draft on a changed `reach_digest`, so items 2 and 4 do not apply to it.
+
+Code map: `reviewer-app/src/LabEffectReview.svelte` (`show`), `LabEffectRulingForm.svelte`, `ClassRulingForm.svelte`,
+`src/lib/labEffectOutcome.ts` (`formAnchorPresent`), `src/lib/presentation.ts`, `src/lib/labEffectOutcome.test.ts`.
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -9730,7 +9761,8 @@ a class name: exempt from the cap) **done 2026-12-18** on the owner's ruling, §
 as a list item" ·
 **#358** **closed 2026-12-18 on the owner's ruling: the rule stays** (any membership makes a class the label's own; 23
 of 5,460 own-class skips come from MeSH, measured on run 23) · **#311–#315** step 4's final-review follow-ups (#310
-fixed by PR #316, owner ruling; **#311 done by PR #323**, closed 2026-12-18) (§ "Lab effects: reviewer review and
+fixed by PR #316, owner ruling; **#311 done by PR #323**, closed 2026-12-18; **#315 done 2026-12-19**, § "The ruling
+form's wording and a hidden draft") (§ "Lab effects: reviewer review and
 signing") · **#302** closed
 2026-12-01: the last of its six minors, taking a mis-keyed DRUG ruling back, is `db/096` (§ "A drug lab-effect ruling
 can be withdrawn") · **#329** (pin that every reader of live moiety rulings names its verdicts) **done 2026-12-02** (§
@@ -10109,7 +10141,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (93 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (97 tests).
 npm run check
 npm test
 npm run build

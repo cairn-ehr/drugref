@@ -130,6 +130,13 @@ export function coMedicationText(coMedication: CoMedication, name: string | null
 }
 
 /**
+ * Shown after a ruling preview's "Reviewed against" release. The form reads the release from the
+ * record as loaded, but the service names it afresh when it writes: after a new ingest the two
+ * differ, so the preview must not present its copy as what will be stored (#315).
+ */
+export const REVIEWED_AGAINST_CAVEAT = "(as this panel last loaded it; the service cites the release current when you submit)";
+
+/**
  * The ruling preview's "Reviewed against" line. With no label reading left the service cites
  * the live ruling's release, so only a revision can be recorded: null means a FIRST ruling on
  * this key, which the service refuses (409), so the preview must not offer to record it.
