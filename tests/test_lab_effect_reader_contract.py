@@ -90,6 +90,13 @@ READERS = {
     "db/092_lab_effect_views.sql": 3,
     # Rule 1 again, now with `verdict <> 'withdrawn'`: the fix for the hazard above.
     "db/096_lab_effect_drug_withdrawn.sql": 1,
+    # The snapshot cover (#321). The third view, `lab_effect_role_ruled_out`, reads
+    # the first two, not the table.
+    # 1. `lab_effect_class_no_cover`: live class rows, `does_not_hold` only.
+    # 2. `lab_effect_role_ruled_out_by_ruling`: live rows, `does_not_hold` with no
+    #    co-medication only.
+    # 3. `lab_effect_coverage` (replaced): its `cannot_establish` arm, that verdict only.
+    "db/103_lab_effect_class_no_cover.sql": 3,
     # 1. `snapshot_reach`: one row by id, to copy its class's members.
     # 2. `record_lab_effect_ruling`: the live row on the ruling's key, ANY verdict on
     #    purpose. It reads the verdict and refuses to withdraw a withdrawn key.

@@ -206,3 +206,117 @@ def test_a_withdrawn_drug_ruling_counts_for_no_state(world):
     _rule(conn, subject_moiety_uuid=a, role="monitoring", verdict="withdrawn")
     assert _state(conn, a) == "not_examined"
     assert "monitoring" not in _ruled_out(conn, a)
+
+
+# --- db/103 (#321): a class "no" covers only the members it snapshotted ------------
+# Owner ruling 2026-12-19: a class does_not_hold rules a role out for a drug only if
+# the drug was in the ruling's reach snapshot (curated_lab_effect_reach.members) AND
+# is still a member now. A drug that joins later was never previewed, so it is not
+# covered; one that leaves loses the cover (and regains it on rejoining).
+
+def _all_ruled_out(conn, moiety, direction="high"):
+    return conn.execute(
+        "SELECT all_roles_ruled_out FROM drugref.lab_effect_coverage "
+        "WHERE moiety_uuid = %s AND analyte_code = 'potassium' AND direction = %s",
+        (moiety, direction)).fetchone()[0]
+
+
+def _class_world(world):
+    """drugA in ClassP, with all four roles ruled out for the class."""
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule_out(conn, subject_class_uuid=p)
+    return conn, r, a, p
+
+
+def test_a_drug_that_joins_after_a_class_no_is_not_covered(world):
+    conn, r, a, p = _class_world(world)
+    b = w.moiety(conn, r, "drugB")
+    w.member(conn, r, b, p)                      # joins after the snapshot
+    assert _state(conn, a) == "ruled_no_effect"
+    assert _state(conn, b) == "not_examined" and _ruled_out(conn, b) == []
+
+
+def test_a_drug_that_leaves_loses_the_cover_and_regains_it_on_rejoining(world):
+    conn, r, a, p = _class_world(world)
+    conn.execute("DELETE FROM drugref.class_membership WHERE moiety_uuid = %s", (a,))
+    assert _state(conn, a) != "ruled_no_effect" and _ruled_out(conn, a) == []
+    w.member(conn, r, a, p)
+    assert _state(conn, a) == "ruled_no_effect"
+
+
+def test_a_new_revision_snapshots_again_and_covers_the_joiner(world):
+    conn, r, _a, p = _class_world(world)
+    b = w.moiety(conn, r, "drugB")
+    w.member(conn, r, b, p)
+    # A changed field makes each a new revision, which snapshots today's members.
+    _rule_out(conn, subject_class_uuid=p, reviewed_against="label 2")
+    assert _state(conn, b) == "ruled_no_effect"
+
+
+def test_a_class_no_without_a_snapshot_row_covers_nobody(world):
+    """Fail closed: every class ruling writes a snapshot, so a missing one is no cover."""
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    for role in ROLES:
+        conn.execute(
+            "INSERT INTO drugref.curated_lab_effect (subject_class_uuid, analyte_code, "
+            "direction, role, verdict, source, reviewed_by, reviewed_against) "
+            "VALUES (%s, 'potassium', 'high', %s, 'does_not_hold', 'DRUGREF', 'Dr X', "
+            "'label')", (p, role))
+    assert _state(conn, a) != "ruled_no_effect" and _ruled_out(conn, a) == []
+
+
+def test_own_two_and_class_two_make_four(world):
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule_out(conn, roles=ROLES[:2], subject_moiety_uuid=a)
+    _rule_out(conn, roles=ROLES[2:], subject_class_uuid=p)
+    assert _state(conn, a) == "ruled_no_effect"
+    assert _all_ruled_out(conn, a) is True
+
+
+def test_all_roles_ruled_out_is_true_beneath_a_label_statement(world):
+    """A masked drug: it would read "no effect" as soon as the label reading went."""
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _labelled(conn, a, "hyperkalemia")
+    _rule_out(conn, subject_class_uuid=p)
+    assert _state(conn, a) == "stated"
+    assert _all_ruled_out(conn, a) is True
+    assert _all_ruled_out(conn, a, direction="low") is False
+
+
+def test_the_drug_grain_view_names_the_ruling_behind_each_role(world):
+    conn, r, a = world
+    p = w.klass(conn, r, "ClassP")
+    w.member(conn, r, a, p)
+    _rule_out(conn, roles=ROLES[:2], subject_moiety_uuid=a)
+    _rule_out(conn, roles=ROLES[2:], subject_class_uuid=p)
+    rows = conn.execute(
+        "SELECT o.role, o.via_class_uuid, c.subject_kind, c.subject_uuid "
+        "FROM drugref.lab_effect_role_ruled_out o "
+        "JOIN drugref.curated_lab_effect c USING (curated_lab_effect_id) "
+        "WHERE o.moiety_uuid = %s AND o.analyte_code = 'potassium' "
+        "AND o.query_direction = 'high' ORDER BY o.role", (a,)).fetchall()
+    assert sorted(rows) == sorted([
+        ("causes", None, "moiety", a), ("more_dangerous", None, "moiety", a),
+        ("monitoring", p, "class", p), ("interferes", p, "class", p)])
+
+
+def test_the_cover_view_marks_a_joiner_uncovered(world):
+    conn, r, a, p = _class_world(world)
+    b = w.moiety(conn, r, "drugB")
+    w.member(conn, r, b, p)
+    rows = conn.execute(
+        "SELECT curated_lab_effect_id, moiety_uuid, covered "
+        "FROM drugref.lab_effect_class_no_cover WHERE class_uuid = %s "
+        "AND analyte_code = 'potassium'", (p,)).fetchall()
+    rulings = {row[0] for row in rows}
+    assert len(rulings) == 4
+    assert sorted(rows) == sorted(
+        [(i, a, True) for i in rulings] + [(i, b, False) for i in rulings])
