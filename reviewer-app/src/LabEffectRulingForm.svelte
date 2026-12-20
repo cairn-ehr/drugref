@@ -28,7 +28,7 @@
     type LabEffectRulingForm,
   } from "./lib/labEffects";
   import { classesRulingOnKey } from "./lib/labEffectOutcome";
-  import { currentAnswer, drugBlockShown, drugRevisionLine, previewOutOfDate, previewRuling, STALE_PREVIEW_TEXT, withDigest, type PreviewAnswer } from "./lib/noEffect";
+  import { currentAnswer, drugBlockShown, drugRevisionLine, drugWithdrawCopy, previewOutOfDate, previewRuling, STALE_PREVIEW_TEXT, withDigest, type PreviewAnswer } from "./lib/noEffect";
   import NoEffectPreview from "./NoEffectPreview.svelte";
   // `no_effect_changed`: the drugs the write would rule out changed since the preview (#321).
   import { errorText, isNoEffectChanged, isStaleForm, isUnconfirmed } from "./lib/commandError";
@@ -209,7 +209,7 @@
     <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so only an existing ruling can be revised and this one cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     <small><b>Question</b> {record.questionUuid}</small>
     {#if withdrawing}
-    <p>This takes back revision #{withdrawing.revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication: that is not "no effect" and not "cannot be established". Label readings the ruling had answered go back on the worklist.</p>
+    <p>{drugWithdrawCopy(withdrawing.revisionId)}</p>
     {#if statedByClasses.length}<p><strong class="lab-preview-line">The effect will still be stated for this drug: the class ruling on {statedByClasses.join(", ")} holds on the same direction, role and co-medication and reaches it once this ruling is taken back.</strong></p>{/if}
     <p><strong class="lab-preview-line">Consumers stop reading the ruling as soon as you submit; the withdrawal is signed afterwards.</strong></p>
     {:else}

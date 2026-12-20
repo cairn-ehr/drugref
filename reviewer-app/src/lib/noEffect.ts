@@ -170,8 +170,18 @@ export function previewIsFor(previewedRequest: object | null, request: object): 
 /** The copy for withdrawing a class ruling: its own wording when the live ruling is a `does_not_hold`. */
 export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
   return liveVerdict === "does_not_hold"
-    ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows); members\' own rulings and label readings are unchanged.'
-    : "Members lose this class ruling. Their own rulings and label readings are unchanged.";
+    ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). The withdrawal does not touch members\' own rulings or label readings.'
+    : // Taking back a "holds" can unmask a member's "no effect"; the dry run lists only role changes.
+      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out and for which this ruling was all that stated an effect will read "no effect" afterwards; this preview does not list such members, so check the members after recording.';
+}
+
+/**
+ * The drug form's withdrawal paragraph. Taking back the drug's own ruling can unmask a
+ * "no effect" (other rulings already rule out all four roles); the dry run lists only role
+ * changes, so the sentence says so instead of claiming what the drug will read.
+ */
+export function drugWithdrawCopy(revisionId: number): string {
+  return `This takes back revision #${revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles and nothing states an effect, it will read "no effect": this preview does not list that case, so check the drug's record after recording. Label readings the ruling had answered go back on the worklist.`;
 }
 
 /** The request to send: the previewed request plus the preview's digest (null with no preview). */
@@ -196,13 +206,18 @@ export const NEVER_READ_MARK = "NO LABEL WAS READ FOR THIS DRUG";
 export function maskReason(drug: GainedDrug): string | null {
   if (!drug.masked) return null;
   if (drug.stateAfter === "cannot_establish")
-    return 'its own ruling says the effect cannot be established; it would read "no effect" if that ruling were taken back';
-  return 'a label reading or a "holds" ruling states an effect; it would read "no effect" if that went away';
+    return 'its own ruling says the effect cannot be established; it reads "no effect" only once no such ruling of its own stands';
+  return 'a label reading or a "holds" ruling states an effect; it reads "no effect" only once nothing states one';
 }
 
 /** The number of distinct drugs among the gains (a drug on two directions counts once). */
 function gainedDrugCount(preview: NoEffectPreview): number {
   return new Set(preview.gains.map((gain): string => gain.moietyUuid)).size;
+}
+
+/** The number of distinct drugs in one group of `gainGroups` (a drug may have a row per direction). */
+export function distinctDrugCount(group: GainedDrug[]): number {
+  return new Set(group.map((drug): string => drug.moietyUuid)).size;
 }
 
 /** "1 drug" / "3 drugs". */

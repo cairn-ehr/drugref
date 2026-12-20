@@ -19,6 +19,7 @@
     CHECKING_TEXT,
     NEVER_READ_MARK,
     NO_EFFECT_CHANGED_TEXT,
+    distinctDrugCount,
     gainGroups,
     maskReason,
     previewCopy,
@@ -78,11 +79,11 @@
   {#if copy.coMedication}<p>{copy.coMedication}</p>{/if}
   {#if copy.gains}<p><strong class="lab-preview-line">{copy.gains}</strong></p>{/if}
   {#if groups.atOnce.length}
-    <p>Given "no effect" at once ({groups.atOnce.length}):</p>
+    <p>Given "no effect" at once ({distinctDrugCount(groups.atOnce)}):</p>
     {@render drugList(groups.atOnce)}
   {/if}
   {#if groups.masked.length}
-    <p>Not yet: something still states an effect, or the effect cannot be established ({groups.masked.length}):</p>
+    <p>Not yet: something still states an effect, or the effect cannot be established ({distinctDrugCount(groups.masked)}):</p>
     {@render drugList(groups.masked)}
   {/if}
   {#if copy.losses && preview}

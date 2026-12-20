@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { COUNT_CONFIRMATION_THRESHOLD } from "./classLabEffects";
 import {
   countPrompt,
+  distinctDrugCount,
   gainGroups,
   maskReason,
   previewCopy,
@@ -234,15 +235,33 @@ describe("withDigest", () => {
   });
 });
 
+describe("distinctDrugCount", () => {
+  it("counts a drug once in a group where it has two rows, and once in each group it is in", () => {
+    const twoRows = gainGroups(
+      noEffectPreview({ gains: [gain({ direction: "high" }), gain({ direction: "low", roles: [roleOut("monitoring")] })] }),
+    );
+    expect(twoRows.atOnce).toHaveLength(2);
+    expect(distinctDrugCount(twoRows.atOnce)).toBe(1);
+    const bothGroups = gainGroups(
+      noEffectPreview({ gains: [gain({ direction: "high" }), gain({ direction: "low", stateAfter: "stated" })] }),
+    );
+    expect([distinctDrugCount(bothGroups.atOnce), distinctDrugCount(bothGroups.masked)]).toEqual([1, 1]);
+    // Neither group's number exceeds the count the reviewer types.
+    expect(requiredCount(noEffectPreview({ gains: [gain({ direction: "high" }), gain({ direction: "low", stateAfter: "stated" })] }), 87)).toBe(1);
+  });
+});
+
 describe("withdrawCopy", () => {
   it("has its own wording for a class does_not_hold", () => {
     expect(withdrawCopy("does_not_hold")).toBe(
-      'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows); members\' own rulings and label readings are unchanged.',
+      'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). The withdrawal does not touch members\' own rulings or label readings.',
     );
   });
 
   it("has the plain wording for any other verdict", () => {
-    expect(withdrawCopy("holds")).toBe("Members lose this class ruling. Their own rulings and label readings are unchanged.");
+    expect(withdrawCopy("holds")).toBe(
+      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out and for which this ruling was all that stated an effect will read "no effect" afterwards; this preview does not list such members, so check the members after recording.',
+    );
   });
 });
 
@@ -254,8 +273,8 @@ describe("maskReason", () => {
   });
 
   it.each([
-    ["stated", 'a label reading or a "holds" ruling states an effect; it would read "no effect" if that went away'],
-    ["cannot_establish", 'its own ruling says the effect cannot be established; it would read "no effect" if that ruling were taken back'],
+    ["stated", 'a label reading or a "holds" ruling states an effect; it reads "no effect" only once nothing states one'],
+    ["cannot_establish", 'its own ruling says the effect cannot be established; it reads "no effect" only once no such ruling of its own stands'],
   ] as const)("says what masks a %s drug", (stateAfter, expected) => {
     expect(maskReason(drug(stateAfter).masked[0])).toBe(expected);
   });

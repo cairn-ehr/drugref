@@ -23,7 +23,11 @@ use reviewer_domain::{
     ClassStanding, CoverageState, LabEffectDirection, LabEffectRole, NoEffectGain, NoEffectLoss,
     NoEffectPreview, RoleRuledOut, RoleSource,
 };
-use sqlx::PgConnection;
+use sqlx::{
+    postgres::{PgArguments, PgConnection},
+    query::QueryAs,
+    Postgres,
+};
 use uuid::Uuid;
 
 use crate::{lab_effects::direction, AppError};
@@ -57,6 +61,38 @@ pub(crate) fn throwaway_id() -> i64 {
     ((low & ((1 << 62) - 1)) | (1 << 62)) as i64
 }
 
+/// The SQL that keeps rows of `column` for the drugs bound as `$1` by [`bind_drugs`]:
+/// `column = $1` for one drug, `column = ANY($1)` for any other number.
+///
+/// Why two spellings: with `=` the planner pushes the one drug into
+/// `lab_effect_coverage`'s per-drug aggregate; with `= ANY` it cannot, and builds the
+/// coverage of the whole registry first (EXPLAIN ANALYZE on the synthetic `drugref_no321`:
+/// about 17 ms against 210 ms per read). A drug write makes that read under `db/100`'s
+/// table-wide lock, so every lab-effect commit would queue behind it.
+fn drug_predicate(column: &str, drugs: &[Uuid]) -> String {
+    match drugs {
+        [_] => format!("{column} = $1"),
+        _ => format!("{column} = ANY($1)"),
+    }
+}
+
+/// Bind `drugs` as `$1` the way [`drug_predicate`] spelled it: one uuid, or the array.
+fn bind_drugs<'q, O>(
+    query: QueryAs<'q, Postgres, O, PgArguments>,
+    drugs: &'q [Uuid],
+) -> QueryAs<'q, Postgres, O, PgArguments> {
+    match drugs {
+        [one] => query.bind(*one),
+        many => query.bind(many),
+    }
+}
+
+/// Whether a gain's role rows name all four roles (a role two rulings rule out is listed
+/// twice, so the rows are counted by distinct role).
+fn has_all_four_roles(roles: &[RoleRuledOut]) -> bool {
+    roles.iter().map(|r| r.role).collect::<BTreeSet<_>>().len() == 4
+}
+
 /// The (drug, direction) pairs of `moieties` whose `all_roles_ruled_out` is true on the
 /// analyte, read from `lab_effect_coverage` (masked drugs, whose state is `stated` or
 /// `cannot_establish`, included: design spec 7, call 10). One query for all the drugs.
@@ -65,14 +101,15 @@ pub(crate) async fn ruled_out_pairs(
     moieties: &[Uuid],
     analyte_code: &str,
 ) -> Result<BTreeSet<Pair>, AppError> {
-    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+    let sql = format!(
         "SELECT moiety_uuid, direction FROM drugref.lab_effect_coverage \
-         WHERE moiety_uuid = ANY($1) AND analyte_code = $2 AND all_roles_ruled_out",
-    )
-    .bind(moieties)
-    .bind(analyte_code)
-    .fetch_all(connection)
-    .await?;
+         WHERE {} AND analyte_code = $2 AND all_roles_ruled_out",
+        drug_predicate("moiety_uuid", moieties)
+    );
+    let rows: Vec<(Uuid, String)> = bind_drugs(sqlx::query_as(&sql), moieties)
+        .bind(analyte_code)
+        .fetch_all(connection)
+        .await?;
     rows.into_iter()
         .map(|(moiety, text)| Ok((moiety, direction(&text)?)))
         .collect()
@@ -123,18 +160,20 @@ pub(crate) async fn change(
     counts: bool,
 ) -> Result<NoEffectPreview, AppError> {
     // 1. The state after the write, per drug and direction.
-    let rows: Vec<(Uuid, String, String, bool, String, bool)> = sqlx::query_as(
+    let sql = format!(
         "SELECT c.moiety_uuid, c.direction, c.state, c.all_roles_ruled_out, m.display_name, \
                 EXISTS (SELECT 1 FROM drugref.spl_lab_label_subject s \
                         WHERE s.moiety_uuid = c.moiety_uuid) AS label_read \
          FROM drugref.lab_effect_coverage c \
          JOIN drugref.substance_moiety m ON m.moiety_uuid = c.moiety_uuid \
-         WHERE c.moiety_uuid = ANY($1) AND c.analyte_code = $2",
-    )
-    .bind(moieties)
-    .bind(analyte_code)
-    .fetch_all(&mut *connection)
-    .await?;
+         WHERE {} AND c.analyte_code = $2",
+        drug_predicate("c.moiety_uuid", moieties)
+    );
+    let rows: Vec<(Uuid, String, String, bool, String, bool)> =
+        bind_drugs(sqlx::query_as(&sql), moieties)
+            .bind(analyte_code)
+            .fetch_all(&mut *connection)
+            .await?;
     let mut gains = Vec::new();
     let mut losses = Vec::new();
     for (moiety_uuid, direction_text, state, all_roles, display_name, label_read) in rows {
@@ -175,14 +214,16 @@ pub(crate) async fn change(
     // 2. The ruling behind each role of each gained drug.
     let mut sources = role_sources(connection, &gains, analyte_code, new_id).await?;
     for gain in &mut gains {
-        // A gain has at least four role rows, but this is a separate statement from the
-        // coverage read above and, under READ COMMITTED, sees a newer snapshot: a rival
-        // commit in between could leave none. A gain naming no ruling must not be shown.
+        // A gain has all four roles ruled out, but this is a separate statement from the
+        // coverage read above and, under READ COMMITTED, sees a newer snapshot: in a
+        // preview (not under db/100's lock) a rival commit in between could leave zero to
+        // three. A gain must never be shown with fewer than four roles.
         gain.roles = sources
             .remove(&(gain.moiety_uuid, gain.direction))
+            .filter(|roles| has_all_four_roles(roles))
             .ok_or_else(|| {
                 AppError::internal(format!(
-                    "{} gained \"no effect\" with no role ruled out; preview it again",
+                    "{} gained \"no effect\" without all four roles ruled out; preview it again",
                     gain.display_name
                 ))
             })?;
@@ -269,23 +310,30 @@ async fn role_sources(
     if gains.is_empty() {
         return Ok(by_pair);
     }
-    let drugs: Vec<Uuid> = gains.iter().map(|g| g.moiety_uuid).collect();
-    let rows: Vec<SourceRow> = sqlx::query_as(
+    // A drug gaining on both directions is listed twice; bind it once.
+    let drugs: Vec<Uuid> = gains
+        .iter()
+        .map(|g| g.moiety_uuid)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let sql = format!(
         "SELECT o.moiety_uuid, o.query_direction, o.role, o.curated_lab_effect_id, \
                 o.via_class_uuid, sc.class_name \
          FROM drugref.lab_effect_role_ruled_out o \
          LEFT JOIN drugref.substance_class sc ON sc.class_uuid = o.via_class_uuid \
-         WHERE o.moiety_uuid = ANY($1) AND o.analyte_code = $2 \
+         WHERE {} AND o.analyte_code = $2 \
          ORDER BY array_position( \
                     ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'], o.role), \
                   o.curated_lab_effect_id <> $3, o.via_class_uuid IS NOT NULL, \
                   o.curated_lab_effect_id",
-    )
-    .bind(drugs)
-    .bind(analyte_code)
-    .bind(new_id)
-    .fetch_all(connection)
-    .await?;
+        drug_predicate("o.moiety_uuid", &drugs)
+    );
+    let rows: Vec<SourceRow> = bind_drugs(sqlx::query_as(&sql), &drugs)
+        .bind(analyte_code)
+        .bind(new_id)
+        .fetch_all(connection)
+        .await?;
     for (moiety, direction_text, role_text, revision_id, via_class, class_name) in rows {
         let source = match via_class {
             _ if revision_id == new_id => RoleSource::ThisRuling,
@@ -347,3 +395,7 @@ pub(crate) async fn standing(
 #[cfg(test)]
 #[path = "no_effect_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "no_effect_unit_tests.rs"]
+mod unit_tests;

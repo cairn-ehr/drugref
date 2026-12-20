@@ -120,7 +120,8 @@ pub struct NoEffectPreview {
     pub digest: String,
 }
 
-/// A class member a `does_not_hold` would cover.
+/// A current class member a live `does_not_hold` does not cover (it joined after the
+/// ruling's reach snapshot).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UncoveredMember {
@@ -160,6 +161,11 @@ mod tests {
         assert_eq!(
             serde_json::to_value(RoleSource::ThisRuling).unwrap(),
             json!({"kind": "this_ruling"})
+        );
+        // The TypeScript mirror (noEffectTypes.ts) reads `{ kind: "own_ruling"; revisionId }`.
+        assert_eq!(
+            serde_json::to_value(RoleSource::OwnRuling { revision_id: 17 }).unwrap(),
+            json!({"kind": "own_ruling", "revisionId": 17})
         );
         assert_eq!(serde_json::from_value::<RoleSource>(wire).unwrap(), source);
     }

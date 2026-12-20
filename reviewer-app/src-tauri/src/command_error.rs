@@ -244,6 +244,8 @@ mod tests {
         let envelope = br#"{"error":"unknown class","code":null}"#;
         assert!(route_is_missing(StatusCode::NOT_FOUND, b""));
         assert!(route_is_missing(StatusCode::NOT_FOUND, b"Not Found"));
+        // A JSON body with no `error` field is no service refusal either.
+        assert!(route_is_missing(StatusCode::NOT_FOUND, b"{}"));
         assert!(!route_is_missing(StatusCode::NOT_FOUND, envelope));
         assert!(!route_is_missing(StatusCode::CONFLICT, b""));
         assert!(!route_is_missing(StatusCode::BAD_GATEWAY, b"<html>"));
