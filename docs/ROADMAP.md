@@ -1876,8 +1876,9 @@ in order (part 3's opens after the whole-branch review); the owner's calls liste
 the round"; the manual walk of the two screens (not walked by eye; checklists in the same section); and **issue 394**
 (the member snapshot is not under the ruling's signature, though it now decides who reads "no effect"; owner decision),
 **issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
-review; owner decision) and **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
-owner decision).
+review; owner decision), **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
+owner decision) and **issue 397** (both writes reload the record while holding the table-wide lock, about 1.8 s for the
+largest class; buildable, no ruling needed).
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

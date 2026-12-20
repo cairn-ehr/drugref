@@ -172,7 +172,10 @@ export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
   return liveVerdict === "does_not_hold"
     ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). The withdrawal does not touch members\' own rulings or label readings.'
     : // Taking back a "holds" can unmask a member's "no effect"; the dry run lists only role changes.
-      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out and for which this ruling was all that stated an effect will read "no effect" afterwards; this preview does not list such members, so check the members after recording.';
+      "Members lose this class ruling. The withdrawal does not touch members' own rulings or label readings. " +
+      "A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has " +
+      'no "cannot be established" ruling of its own, will read "no effect" afterwards; ' +
+      "this preview does not list such members, so check the members after recording.";
 }
 
 /**
@@ -181,7 +184,14 @@ export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
  * changes, so the sentence says so instead of claiming what the drug will read.
  */
 export function drugWithdrawCopy(revisionId: number): string {
-  return `This takes back revision #${revisionId}. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles and nothing states an effect, it will read "no effect": this preview does not list that case, so check the drug's record after recording. Label readings the ruling had answered go back on the worklist.`;
+  return (
+    `This takes back revision #${revisionId}. Afterwards this drug has no ruling of its own on this direction, ` +
+    "role and co-medication; what it reads then follows the other rulings and label readings on it. " +
+    "If other rulings still rule out all four roles, nothing states an effect and no " +
+    '"cannot be established" ruling of its own stands, it will read "no effect": ' +
+    "this preview does not list that case, so check the drug's record after recording. " +
+    "Label readings the ruling had answered go back on the worklist."
+  );
 }
 
 /** The request to send: the previewed request plus the preview's digest (null with no preview). */
@@ -257,7 +267,7 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
     count > 0
       ? `This ruling rules out all four roles for ${drugs(count)}.`
       : no && preview.counts && !preview.unchanged
-        ? 'This ruling rules out all four roles for no drug, so it gives no drug "no effect".'
+        ? "No drug becomes ruled out on all four roles by this ruling."
         : null;
   return {
     unavailable: null,

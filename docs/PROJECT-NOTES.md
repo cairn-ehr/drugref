@@ -9668,12 +9668,17 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     "holds" or "cannot be established", or answers the last label reading, that kept a drug whose four roles are already
     ruled out from reading "no effect") previews nothing for it: the dry run watches the four roles (§7 call 10). Two
     sentences claimed the opposite. The drug form's withdrawal now reads (`drugWithdrawCopy`) "…what it reads then
-    follows the other rulings and label readings on it. If other rulings still rule out all four roles and nothing
-    states an effect, it will read "no effect": this preview does not list that case, so check the drug's record after
-    recording."; the class withdrawal (`withdrawCopy`) "…is lost (the list follows). The withdrawal does not touch
-    members' own rulings or label readings.", and for a `holds` it adds that a member for which this ruling was all that
-    stated an effect will read "no effect" unlisted; `maskReason` says a masked drug reads "no effect" "only once
-    nothing states one" (or "only once no such ruling of its own stands").
+    follows the other rulings and label readings on it. If other rulings still rule out all four roles, nothing states
+    an effect and no "cannot be established" ruling of its own stands, it will read "no effect": this preview does not
+    list that case, so check the drug's record after recording."; the class withdrawal (`withdrawCopy`) "…is lost (the
+    list follows). The withdrawal does not touch members' own rulings or label readings.", and for a `holds` it adds
+    that a member for which this ruling was all that stated an effect will read "no effect" unlisted; `maskReason` says
+    a masked drug reads "no effect" "only once nothing states one" (or "only once no such ruling of its own stands").
+    The scoped re-review of the fix wave then found a third sentence false on the same path: with no gains a counting
+    "no" said 'This ruling rules out all four roles for no drug, so it gives no drug "no effect".', but revising a class
+    `holds` to `does_not_hold` can unmask a member. It now reads "No drug becomes ruled out on all four roles by this
+    ruling." (the spec's §5.4 still quotes the old sentence). The re-review also had the two withdrawal sentences name
+    the drug's own "cannot be established", which keeps a drug from reading "no effect" on any role.
   - *Important 3, no change; issue 396 for the owner.* A member that leaves a class, has its other roles ruled out
     elsewhere while away, and rejoins is covered again (design §7 call 1) and reads "no effect" with no preview naming
     it. `db/103` does what the spec says and is not changed.
@@ -9738,9 +9743,9 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
       drug-form strings.
     - `classesRulingOnKey` names only `holds` classes (a fix outside Task 13's brief; all three callers mean
       "classes that state the effect"). If wrong: one filter to remove.
-    - The final review's Important 2 is fixed by wording only (the two sentences no longer claim what a drug reads
-      afterwards); listing and guarding unmasked drugs changes §7 call 10 and is issue 395 for the owner. If wrong: an
-      unmasked "no effect" stays unannounced until the owner rules.
+    - The final review's Important 2 is fixed by wording only (the sentences no longer say a drug will not read "no
+      effect"; they name the case in which it will); listing and guarding unmasked drugs changes §7 call 10 and is issue
+      395 for the owner. If wrong: an unmasked "no effect" stays unannounced until the owner rules.
     - The final review's Important 3 changes nothing in `db/103` (it does what the spec says); issue 396 holds the
       options. If wrong: the rare leave-and-rejoin sequence can give "no effect" unseen until the owner rules.
     - The screens were not walked by eye; the logic sits in tested pure helpers, and the owner walks them (below).
@@ -9756,10 +9761,15 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     and part 2 code land on the part 3 branch, since the parts are stacked and no force-push is allowed (cost if wrong:
     pull requests 392 and 393 merged alone carry the slow drug-path read until part 3 merges); the parts are stacked
     rather than waiting for each merge (cost if wrong: a rebase after a review of an earlier part); no rebase onto
-    `main` after PR 391 merged (it is already an ancestor); between commits 31890e0 and f8da9b5 one live test
-    (`live_class_does_not_hold_is_refused`) was knowingly red until the guarded class write replaced it; every Part 3
-    task ran the Python gates that scan the app and service source, after `tests/test_lab_effect_reader_contract.py` was
-    found failing from Task 6 to Task 9.
+    `main` after PR 391 merged, because it is already an ancestor and a rebase needs a force-push (cost if wrong: none,
+    the pull request's diff is the same); between commits 31890e0 and f8da9b5 one live test
+    (`live_class_does_not_hold_is_refused`) was knowingly red until the guarded class write replaced it (cost if wrong:
+    those commits cannot be checked out alone with a green live set); "a preview leaves nothing behind" on a withdrawal
+    and on an extension, which the plan had left out, was tested in Task 8's new file rather than in a fix round on Task
+    7 (cost if wrong: none, the same tests); the flaky `commit_once_awaited` test helper, older than this work, was
+    fixed in Task 9 (cost if wrong: a small extra diff in a test helper); every Part 3 task ran the Python gates that
+    scan the app and service source, after `tests/test_lab_effect_reader_contract.py` was found failing from Task 6 to
+    Task 9 (cost if wrong: a few minutes per task).
 - **The screens were NOT walked by eye.** A Tauri window cannot be driven from an agent session, so every decision
   sits in a tested pure helper and the `.svelte` files only branch on what those return. Nobody has seen the layout
   of the Verdict radio row, the scroll boxes or the block on the drug card. **The owner's manual checklists** (both
@@ -9771,10 +9781,10 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
        reading count as contradict). The table's "Against the draft" column shows plain supports / contradicts /
        neither, with no "(carved out)". Press Preview ruling: "Checking which drugs this would give 'no effect'…",
        then "Where this class stands after this ruling" with "High: 1 of 4 roles ruled out (causes). Remaining: more
-       dangerous, monitoring, interferes." and "Low: 0 of 4 roles ruled out.". With no gains: 'This ruling rules out
-       all four roles for no drug, so it gives no drug "no effect".', then "Covers the M members listed below…" and
-       the member list. No typed-count box (M ≤ 200); Record class ruling is enabled. Record it: "Class ruling
-       recorded for M members…"; the new ruling is current, with no joiner notice under it.
+       dangerous, monitoring, interferes." and "Low: 0 of 4 roles ruled out.". With no gains: "No drug becomes
+       ruled out on all four roles by this ruling.", then "Covers the M members listed below…" and the member list. No
+       typed-count box (M ≤ 200); Record class ruling is enabled. Record it: "Class ruling recorded for M members…"; the
+       new ruling is current, with no joiner notice under it.
     2. **Second and third.** Repeat for more dangerous and for monitoring: the standing grows to 2, then 3, of 4.
     3. **Preview the fourth (interferes).** "High: 4 of 4 roles ruled out (causes, more dangerous, monitoring,
        interferes)."; "This ruling rules out all four roles for N drugs."; then "Given "no effect" at once (k):" and/or
@@ -9806,9 +9816,9 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     8. **Withdraw a class "no".** The preview says 'Members lose this class-level "does not hold"; any "no effect" it
        completed is lost (the list follows). The withdrawal does not touch members' own rulings or label readings.',
        then "These drugs are no longer ruled out on all four roles:" lists the drugs that were "no effect". Withdrawing
-       a class **holds** adds 'A member whose four roles are ruled out and for which this ruling was all that stated an
-       effect will read "no effect" afterwards; this preview does not list such members, so check the members after
-       recording.'.
+       a class **holds** adds 'A member whose four roles are ruled out, for which this ruling was all that stated an
+       effect and which has no "cannot be established" ruling of its own, will read "no effect" afterwards; this preview
+       does not list such members, so check the members after recording.'.
     9. **Holds draft.** A member with its own "does not hold" on the key shows "contradicts (carved out)" in the
        table and "— carved out" in the preview's member list; the "Other class rulings" column starts with the
        verdict ("does not hold · …").
@@ -9838,9 +9848,10 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     4. **Losses.** Withdraw the drug's own "no" from step 1, or revise it to holds, and preview: "These drugs are no
        longer ruled out on all four roles:", then the drug and high. A withdrawal's preview says "This takes back
        revision #N. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it
-       reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles and
-       nothing states an effect, it will read "no effect": this preview does not list that case, so check the drug's
-       record after recording. Label readings the ruling had answered go back on the worklist."
+       reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles,
+       nothing states an effect and no "cannot be established" ruling of its own stands, it will read "no effect": this
+       preview does not list that case, so check the drug's record after recording. Label readings the ruling had
+       answered go back on the worklist."
     5. **The `no_effect_changed` path.** Preview a drug "no" that completes four roles (step 1, on low). Before
        Record, withdraw one of the class "no" rulings it relies on from another window or the CLI. Press Record:
        nothing is recorded; "Checking…", the red notice, then the fresh preview (the block may show nothing more).
@@ -9866,7 +9877,7 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     string `drugref.single_live.curated_lab_effect`; the `uncovered_rows_group_per_ruling` unit test was written after
     `group_uncovered`; no Rust test of a withdrawn or snapshot-less class "no" on the two records (the view decides, and
     Python tests it).
-  - *App:* `post_preview`'s `Ok(None)` mapping has no test beyond the pure `route_is_missing`, ; `labEffects.ts` (499
+  - *App:* `post_preview`'s `Ok(None)` mapping has no test beyond the pure `route_is_missing`; `labEffects.ts` (499
     lines) puts two properties on one line in two places to stay under the cap; `noEffect.ts` has very long lines (one
     of 221 characters); `ClassMemberTable.svelte`'s verdict default and `ClassLabEffects.svelte`'s "Extend shown"
     decision sit in markup; `aria-live` on the whole preview article may read a very long list, and `role="alert"`
@@ -10266,7 +10277,10 @@ class ruling · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a wr
 roles are ruled out) previews nothing for it, **open, ⇒ OWNER** (the screens' wording was fixed by the final review's
 fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
 covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
-changed) · **#322** that round's deferred review minors: the reviewer-app ones **done
+changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
+holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **open**
+(buildable: load the record after commit, with a test that a failed load is not reported as a failed write) ·
+**#322** that round's deferred review minors: the reviewer-app ones **done
 2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
 analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
 `serde(default)` owner call, **done 2026-12-17** (§ "A drug panel says when class rulings are unavailable"): **#322 is

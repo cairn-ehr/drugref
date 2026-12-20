@@ -151,9 +151,10 @@ reading on the analyte).
   only when it has something to list. If the list changed before you record (another reviewer ruled in between),
   nothing is recorded: the preview runs again with a red notice; check the list and record again. Against a review
   service older than the app, the preview says the check is unavailable, and a class "does not hold" cannot be
-  recorded. **The preview does not list a drug that a withdrawal unmasks**: a drug whose four roles are already ruled
-  out, once the "holds" or "cannot be established" that kept it from reading "no effect" is taken back. The
-  withdrawal's preview says so; check the drug's record after recording.
+  recorded. **The preview does not list a drug that a ruling unmasks**: a drug whose four roles are already ruled out
+  starts to read "no effect" once the last thing that kept it from doing so goes away. That happens when a "holds" or
+  "cannot be established" is taken back or revised to "does not hold", or when the drug's last open label reading is
+  answered. A withdrawal's preview says so; in every such case, check the drug's record after recording.
 - **A class ruling never closes a member's own label readings.** Each member's queue item
   stays open: the class ruling saves the consumer a lookup, not the curator a
   drug-by-drug review.

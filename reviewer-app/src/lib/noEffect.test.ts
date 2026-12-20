@@ -260,7 +260,7 @@ describe("withdrawCopy", () => {
 
   it("has the plain wording for any other verdict", () => {
     expect(withdrawCopy("holds")).toBe(
-      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out and for which this ruling was all that stated an effect will read "no effect" afterwards; this preview does not list such members, so check the members after recording.',
+      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has no "cannot be established" ruling of its own, will read "no effect" afterwards; this preview does not list such members, so check the members after recording.',
     );
   });
 });
@@ -306,9 +306,9 @@ describe("previewCopy", () => {
     );
   });
 
-  it("says a counting no gives no drug no effect, and says nothing for another verdict", () => {
+  it("says a counting no with no gains rules no drug out on all four roles, and says nothing for another verdict", () => {
     expect(previewCopy(noEffectPreview(), "does_not_hold", 87).gains).toBe(
-      'This ruling rules out all four roles for no drug, so it gives no drug "no effect".',
+      "No drug becomes ruled out on all four roles by this ruling.",
     );
     expect(previewCopy(noEffectPreview({ counts: false }), "holds", 87).gains).toBeNull();
     expect(previewCopy(noEffectPreview({ unchanged: true }), "does_not_hold", 87).gains).toBeNull();
