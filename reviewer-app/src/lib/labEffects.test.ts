@@ -112,6 +112,7 @@ describe("formToRequest", () => {
       onsetMaxDays: 5,
       method: null,
       expectedRevisionId: 4,
+      expectedNoEffectDigest: null,
     });
   });
 
@@ -167,6 +168,7 @@ describe("withdrawRequest", () => {
       onsetMaxDays: null,
       method: null,
       expectedRevisionId: 6,
+      expectedNoEffectDigest: null,
     });
   });
 });

@@ -177,7 +177,7 @@ export function formToRequest(
     onsetMinDays: onsetDays(form.onsetMinDays),
     onsetMaxDays: onsetDays(form.onsetMaxDays),
     method: method || null,
-    expectedRevisionId,
+    expectedRevisionId, expectedNoEffectDigest: null,
   };
 }
 
@@ -198,7 +198,7 @@ export function withdrawRequest(
     onsetMinDays: null,
     onsetMaxDays: null,
     method: null,
-    expectedRevisionId: ruling.revisionId,
+    expectedRevisionId: ruling.revisionId, expectedNoEffectDigest: null,
   };
 }
 

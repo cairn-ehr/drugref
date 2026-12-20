@@ -22,6 +22,7 @@ function request(overrides: Partial<CreateLabEffectRulingRequest> = {}): CreateL
     onsetMaxDays: null,
     method: null,
     expectedRevisionId: null,
+    expectedNoEffectDigest: null,
     ...overrides,
   };
 }

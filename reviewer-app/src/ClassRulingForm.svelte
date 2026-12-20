@@ -20,7 +20,7 @@
     COUNT_CONFIRMATION_THRESHOLD,
     carvedOut,
     classCoMedicationChoices,
-    classHoldsRequest,
+    classRulingRequest,
     classWithdrawRequest,
     countConfirmed,
     createClassRuling,
@@ -74,7 +74,7 @@
       : liveRevisionFor(record, { direction: form.direction, role: form.role, coMedication: form.coMedication }),
   );
   let request = $derived(
-    withdrawing ? classWithdrawRequest(withdrawing, record) : classHoldsRequest(form, record, expectedRevisionId),
+    withdrawing ? classWithdrawRequest(withdrawing, record) : classRulingRequest(form, record, "holds", expectedRevisionId),
   );
   let onsetHint = $derived(withdrawing ? null : onsetProblem(form));
   /** The release the ruling will cite; null when it is a first ruling and no member has a reading, which the service refuses. */

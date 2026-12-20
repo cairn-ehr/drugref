@@ -15,6 +15,7 @@ import type {
   ClassSearchResponse,
   CreateClassLabEffectRulingRequest,
 } from "./classLabEffectTypes";
+import type { UncoveredMember } from "./noEffectTypes";
 import {
   coMedicationKey,
   formToRequest,
@@ -41,6 +42,8 @@ export interface ClassDraft {
   role: LabEffectRole;
   /** Co-medication condition drafted. */
   coMedication: CoMedication;
+  /** The verdict drafted; absent means `holds` (the screens that predate `does_not_hold` drafts). */
+  verdict?: "holds" | "does_not_hold";
 }
 
 /** Support counts over every member of the class. */
@@ -78,17 +81,37 @@ export function carvedOut(member: ClassMemberEvidence, draft: ClassDraft): boole
   );
 }
 
+/** Whether a member's own or another class's live ruling with this verdict sits on exactly the drafted key. */
+function hasRulingOnKey(member: ClassMemberEvidence, draft: ClassDraft, verdict: string): boolean {
+  const onKey = (r: { direction: string; role: string; coMedication: CoMedication }): boolean =>
+    r.direction === draft.direction && r.role === draft.role && sameCoMedication(r.coMedication, draft.coMedication);
+  return (
+    member.ownRulings.some((r): boolean => r.verdict === verdict && onKey(r)) ||
+    // An older service sent no verdict on a class ruling: that meant `holds`.
+    member.otherClassRulings.some((r): boolean => (r.verdict ?? "holds") === verdict && onKey(r))
+  );
+}
+
 /**
- * Classify one member against the draft, first match wins:
- * (1) its own `does_not_hold` on the drafted key → contradicts (it is carved out);
- * (2) a reading with the same co-medication whose direction matches the draft's, or either
- *     side is `unspecified` → supports (any role: a `holds` answers a reading in any role);
- * (3) it has readings with the same co-medication, all in the opposite direction → contradicts;
- * (4) otherwise (nothing found, no label read, or readings only under another co-medication)
- *     → neither. Absence is never counted as contradiction.
+ * Classify one member against the draft, first match wins.
+ * A `does_not_hold` draft is judged by rulings alone (a label reading states an effect, which
+ * is what the ruling is about, so it says nothing for or against): a `holds` of the member's
+ * own or of another class on the drafted key → contradicts; a `does_not_hold` there → supports;
+ * otherwise neither.
+ * A `holds` draft: (1) the member's own `does_not_hold` on the drafted key, or another class's
+ * `does_not_hold` there → contradicts (the first carves it out); (2) a reading with the same
+ * co-medication whose direction matches the draft's, or either side is `unspecified` →
+ * supports (any role: a `holds` answers a reading in any role); (3) it has readings with the
+ * same co-medication, all in the opposite direction → contradicts; (4) otherwise (nothing
+ * found, no label read, or readings only under another co-medication) → neither. Absence is
+ * never counted as contradiction.
  */
 export function memberStance(member: ClassMemberEvidence, draft: ClassDraft): Stance {
-  if (carvedOut(member, draft)) return "contradicts";
+  if (draft.verdict === "does_not_hold") {
+    if (hasRulingOnKey(member, draft, "holds")) return "contradicts";
+    return hasRulingOnKey(member, draft, "does_not_hold") ? "supports" : "neither";
+  }
+  if (carvedOut(member, draft) || hasRulingOnKey(member, draft, "does_not_hold")) return "contradicts";
   const sameCo = member.readings.filter((reading): boolean =>
     sameCoMedication(reading.coMedication, draft.coMedication),
   );
@@ -139,25 +162,33 @@ export function classCoMedicationChoices(record: ClassLabEffectRecord): CoMedica
 }
 
 /**
- * Build a class `holds` request from the shared ruling form (reusing the drug form's onset and
- * method rules), or null while the role is unchosen or an onset is invalid. It echoes the
- * record's `reachDigest`, so the service refuses it if the membership changed meanwhile.
+ * Build a class `holds` or `does_not_hold` request from the shared ruling form (reusing the
+ * drug form's onset and method rules), or null while the role is unchosen or an onset is
+ * invalid. It echoes the record's `reachDigest`, so the service refuses it if the membership
+ * changed meanwhile. `expectedNoEffectDigest` is null here: `withDigest` sets it from the preview.
  */
-export function classHoldsRequest(
+export function classRulingRequest(
   form: LabEffectRulingForm,
   record: ClassLabEffectRecord,
+  verdict: "holds" | "does_not_hold",
   expectedRevisionId: number | null,
 ): CreateClassLabEffectRulingRequest | null {
-  const base = formToRequest({ ...form, verdict: "holds" }, record.targetKey, expectedRevisionId);
+  const base = formToRequest({ ...form, verdict }, record.targetKey, expectedRevisionId);
   if (base === null) return null;
   const { targetKey: _drugKey, ...ruling } = base;
   return {
     ...ruling,
-    verdict: "holds",
+    verdict,
     classUuid: record.classUuid,
     analyteCode: record.analyteCode,
     expectedReachDigest: record.reachDigest,
+    expectedNoEffectDigest: null,
   };
+}
+
+/** The members that one live class `does_not_hold` (by revision) does not cover; empty when none or an older service. */
+export function uncoveredFor(record: ClassLabEffectRecord, revisionId: number): UncoveredMember[] {
+  return record.uncovered?.find((entry): boolean => entry.revisionId === revisionId)?.members ?? [];
 }
 
 /** Build the request that withdraws one live class ruling: same key, no onset or method. */
@@ -177,6 +208,7 @@ export function classWithdrawRequest(
     method: null,
     expectedRevisionId: ruling.revisionId,
     expectedReachDigest: null,
+    expectedNoEffectDigest: null,
   };
 }
 

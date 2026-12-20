@@ -137,8 +137,8 @@ export interface CreateClassLabEffectRulingRequest {
   role: LabEffectRole;
   /** Co-medication condition ruled on. */
   coMedication: CoMedication;
-  /** `holds` or `withdrawn`: the only verdicts the service accepts for a class (#321). */
-  verdict: "holds" | "withdrawn";
+  /** The verdicts the service accepts for a class (#321): `holds`, `does_not_hold` or `withdrawn`. */
+  verdict: "holds" | "does_not_hold" | "withdrawn";
   /** Earliest onset, in days. */
   onsetMinDays: number | null;
   /** Latest onset, in days. */
@@ -151,7 +151,7 @@ export interface CreateClassLabEffectRulingRequest {
   expectedReachDigest: string | null;
   /**
    * The `digest` of the `NoEffectPreview` the reviewer saw (#321); the service refuses with
-   * `no_effect_changed` when the write would now differ. Absent or null: not sent (no preview).
+   * `no_effect_changed` when the write would now differ. Null: no preview was seen (older service).
    */
-  expectedNoEffectDigest?: string | null;
+  expectedNoEffectDigest: string | null;
 }

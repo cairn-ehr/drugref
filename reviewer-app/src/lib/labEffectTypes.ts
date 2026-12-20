@@ -41,9 +41,9 @@ export interface CreateLabEffectRulingRequest {
   expectedRevisionId: number | null;
   /**
    * The `digest` of the `NoEffectPreview` the reviewer saw (#321); the service refuses with
-   * `no_effect_changed` when the write would now differ. Absent or null: not sent (no preview).
+   * `no_effect_changed` when the write would now differ. Null: no preview was seen (older service).
    */
-  expectedNoEffectDigest?: string | null;
+  expectedNoEffectDigest: string | null;
 }
 
 /** One open (not yet fully ruled) machine reading of a label's lab-effect statement. */

@@ -9,12 +9,15 @@ import {
   COUNT_CONFIRMATION_THRESHOLD,
   classCoMedicationChoices,
   classKeyParts,
+  classRulingRequest,
   countConfirmed,
+  memberStance,
   needsCountConfirmation,
+  uncoveredFor,
 } from "./classLabEffects";
 import type { ClassLabEffectRecord, ClassMemberEvidence } from "./classLabEffectTypes";
 import type { CoMedication } from "./labEffectTypes";
-import { ruling } from "./labEffectTestData";
+import { classRuling, ruling } from "./labEffectTestData";
 
 /** A class record with no members and no rulings; tests add what they are about. */
 function classRecord(overrides: Partial<ClassLabEffectRecord> = {}): ClassLabEffectRecord {
@@ -91,5 +94,60 @@ describe("classCoMedicationChoices", () => {
 describe("classKeyParts", () => {
   it("splits a LABCLASS key into class and analyte", () => {
     expect(classKeyParts("LABCLASS:class-1:potassium")).toEqual({ classUuid: "class-1", analyteCode: "potassium" });
+  });
+});
+
+describe("memberStance by the drafted verdict", () => {
+  const key = { direction: "high", role: "causes", coMedication: { kind: "none" } } as const;
+  const own = (verdict: "holds" | "does_not_hold") => ({ ...key, verdict });
+  const member = (overrides: Partial<ClassMemberEvidence>): ClassMemberEvidence => ({
+    ...memberReading({ kind: "none" }),
+    readings: [],
+    ...overrides,
+  });
+
+  it.each([
+    ["its own holds", { ownRulings: [own("holds")] }, "contradicts"],
+    ["another class's holds", { otherClassRulings: [classRuling({ ...key, verdict: "holds" })] }, "contradicts"],
+    ["its own does_not_hold", { ownRulings: [own("does_not_hold")] }, "supports"],
+    ["another class's does_not_hold", { otherClassRulings: [classRuling({ ...key, verdict: "does_not_hold" })] }, "supports"],
+    ["a holds on another role", { ownRulings: [{ ...own("holds"), role: "monitoring" as const }] }, "neither"],
+    ["nothing", {}, "neither"],
+  ])("a does_not_hold draft: %s is %s", (_what, overrides, expected) => {
+    expect(memberStance(member(overrides), { ...key, verdict: "does_not_hold" })).toBe(expected);
+  });
+
+  it("a holds draft is contradicted by another class's does_not_hold on its key", () => {
+    const other = member({ otherClassRulings: [classRuling({ ...key, verdict: "does_not_hold" })] });
+    expect(memberStance(other, { ...key, verdict: "holds" })).toBe("contradicts");
+  });
+
+  it("a draft with no verdict is a holds draft, as before", () => {
+    expect(memberStance(memberReading({ kind: "none" }), key)).toBe("supports");
+  });
+});
+
+describe("classRulingRequest", () => {
+  const form = { direction: "high", role: "causes", coMedication: { kind: "none" }, verdict: null, onsetMinDays: null, onsetMaxDays: null, method: "" } as const;
+
+  it.each(["holds", "does_not_hold"] as const)("builds a %s request with a null digest", (verdict) => {
+    const request = classRulingRequest(form, classRecord(), verdict, null);
+    expect(request).toMatchObject({ verdict, classUuid: "class-1", expectedReachDigest: "digest-1", expectedNoEffectDigest: null });
+  });
+
+  it("is null while the role is unchosen", () => {
+    expect(classRulingRequest({ ...form, role: null }, classRecord(), "holds", null)).toBeNull();
+  });
+});
+
+describe("uncoveredFor", () => {
+  const members = [{ moietyUuid: "m", displayName: "M" }];
+
+  it("finds the members one ruling does not cover", () => {
+    expect(uncoveredFor(classRecord({ uncovered: [{ revisionId: 5, members }] }), 5)).toEqual(members);
+  });
+
+  it.each([[undefined], [null], [[]]])("is empty when the record carries %j", (uncovered) => {
+    expect(uncoveredFor(classRecord({ uncovered }), 5)).toEqual([]);
   });
 });
