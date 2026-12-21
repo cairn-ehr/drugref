@@ -305,6 +305,9 @@ pub enum ApiErrorCode {
     StaleForm,
     /// The "no effect" preview the reviewer saw no longer matches (409): look again.
     NoEffectChanged,
+    /// The ruling WAS recorded, but the refreshed record could not be read back (500,
+    /// #397): reload to see it; never report the write as failed.
+    RecordedNotReloaded,
 }
 
 /// Human-readable validation failure produced before storage is accessed.

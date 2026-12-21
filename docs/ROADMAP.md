@@ -1849,7 +1849,7 @@ outcome lists no longer credit the ruling alone for readings a colleague may hav
 ruling is gone after a reload is closed with a notice instead of being hidden with its draft. vitest 93 → 97.
 PROJECT-NOTES § "The ruling form's wording and a hidden draft".
 
-### A class "does not hold" covers only its snapshot (#321 parts 1 to 3) BUILT, NOT MERGED (2026-12-20) — `db/103`
+### A class "does not hold" covers only its snapshot (#321 parts 1 to 3) ✅ MERGED (2026-12-20) — `db/103`
 Owner rulings 2026-12-19: a class "no" reaches only the members previewed at the time of the ruling, never a drug that
 joins later, and every class "no" preview says where the class stands
 ([design](superpowers/specs/2026-12-19-drugref-class-no-effect-design.md),
@@ -1871,14 +1871,14 @@ the class stands; the class form records a `does_not_hold` behind a typed count 
 previews again with a notice; the class screen lists a class "no"'s joiners with **Extend to current members**.
 Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 219 (two of
 them from the final review's fix wave); Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a
-class "does not hold" from the reviewer app". **What remains:** the owner's review and merge of the three pull requests,
-in order (392, 393, then part 3's pull request 398); the owner's calls listed in PROJECT-NOTES § "Issue 321 across
+class "does not hold" from the reviewer app". **All three pull requests merged 2026-12-20** (392, 393, 398; issue 321
+closed). **What remains:** the owner's calls listed in PROJECT-NOTES § "Issue 321 across
 the round"; the manual walk of the two screens (not walked by eye; checklists in the same section); and **issue 394**
 (the member snapshot is not under the ruling's signature, though it now decides who reads "no effect"; owner decision),
 **issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
 review; owner decision), **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
-owner decision) and **issue 397** (both writes reload the record while holding the table-wide lock, about 1.8 s for the
-largest class; buildable, no ruling needed).
+owner decision). **Issue 397 done 2026-12-20** (both writes read the record back after commit, off the table-wide
+lock; PROJECT-NOTES § "Lab-effect writes read the record back after commit").
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

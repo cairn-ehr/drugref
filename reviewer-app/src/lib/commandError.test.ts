@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { CommandError, errorText, isNoEffectChanged } from "./commandError";
+import { CommandError, errorText, isNoEffectChanged, isRecordedNotReloaded } from "./commandError";
 
 describe("errorText", () => {
   it.each([
@@ -22,5 +22,14 @@ describe("isNoEffectChanged", () => {
     expect(isNoEffectChanged(new CommandError("m", { code: "stale_form" }))).toBe(false);
     expect(isNoEffectChanged(new CommandError("m"))).toBe(false);
     expect(isNoEffectChanged(new Error("no_effect_changed"))).toBe(false);
+  });
+});
+
+describe("isRecordedNotReloaded", () => {
+  it("is true only for a CommandError carrying the recorded_not_reloaded code", () => {
+    expect(isRecordedNotReloaded(new CommandError("m", { code: "recorded_not_reloaded" }))).toBe(true);
+    expect(isRecordedNotReloaded(new CommandError("m", { code: "stale_form" }))).toBe(false);
+    expect(isRecordedNotReloaded(new CommandError("m", { unconfirmed: true }))).toBe(false);
+    expect(isRecordedNotReloaded(new Error("recorded_not_reloaded"))).toBe(false);
   });
 });

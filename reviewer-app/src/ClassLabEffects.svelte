@@ -206,9 +206,11 @@
 
   /**
    * The write's reply was lost, so nobody knows whether it was recorded; if it was, it is already
-   * live for every member. Reload so the rulings list shows what the service holds.
+   * live for every member. With `recorded` (#397) it was, but could not be read back. Reload so the
+   * rulings list shows what the service holds.
    */
-  function unconfirmed(message: string): void {
+  function unconfirmed(message: string, recorded = false): void {
+    if (recorded) return reloadSaying("The class ruling was recorded, but the review service could not read the record back.");
     reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of class rulings, it is already in force.`);
   }
 

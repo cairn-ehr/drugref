@@ -151,8 +151,17 @@
     reloadSaying(`Nothing was saved: another ruling was recorded on this direction, role and co-medication after the form was loaded (${message}).`);
   }
 
-  /** The write's reply was lost, so nobody knows whether it was recorded: reload to show what the service holds. */
-  function unconfirmed(message: string): void {
+  /**
+   * The write's reply was lost, so nobody knows whether it was recorded (or, with `recorded`, it was
+   * but could not be read back, #397): reload to show what the service holds.
+   */
+  function unconfirmed(message: string, recorded = false): void {
+    if (recorded) {
+      reloadSaying("The ruling was recorded, but the review service could not read the record back.");
+      // It is live, so the queue (and a class screen above) must learn of it as on a success.
+      onRecorded(item.targetKey);
+      return;
+    }
     reloadSaying(`The review service's reply was lost (${message}), so the ruling may or may not have been recorded. If it is in the list of rulings, it is in force.`);
   }
 

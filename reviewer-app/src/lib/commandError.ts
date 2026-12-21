@@ -6,12 +6,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-/** The service's machine-readable refusal reasons (`reviewer_domain::ApiErrorCode`). */
-export type ApiErrorCode = "stale_form" | "no_effect_changed";
+/** The service's machine-readable failure reasons (`reviewer_domain::ApiErrorCode`); `recorded_not_reloaded` means it DID commit. */
+export type ApiErrorCode = "stale_form" | "no_effect_changed" | "recorded_not_reloaded";
 
 /** A failed ruling command, as the forms receive it. */
 export class CommandError extends Error {
-  /** The service's refusal reason, when it gave one. */
+  /** The service's failure reason, when it gave one. */
   readonly code: ApiErrorCode | null;
   /** True when the write may already have committed (request or reply lost, unreadable, or a proxy 5xx). */
   readonly unconfirmed: boolean;
@@ -52,6 +52,11 @@ export function isStaleForm(error: unknown): boolean {
 /** The "no effect" preview the reviewer saw no longer matches what the write would do (#321): preview again. */
 export function isNoEffectChanged(error: unknown): boolean {
   return error instanceof CommandError && error.code === "no_effect_changed";
+}
+
+/** The ruling WAS recorded, but the service could not read the record back (#397): reload, never say "refused". */
+export function isRecordedNotReloaded(error: unknown): boolean {
+  return error instanceof CommandError && error.code === "recorded_not_reloaded";
 }
 
 /** The outcome is unknown: the ruling may already be live, so do not say "refused". */

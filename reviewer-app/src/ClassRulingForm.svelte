@@ -47,7 +47,7 @@
   // come as the service's `code` and the shell's `unconfirmed` flag on CommandError, not as
   // wording to match (#320).
   // The service also refuses a write whose "no effect" preview went stale (`no_effect_changed`, #321).
-  import { errorText, isNoEffectChanged, isStaleForm, isUnconfirmed } from "./lib/commandError";
+  import { errorText, isNoEffectChanged, isRecordedNotReloaded, isStaleForm, isUnconfirmed } from "./lib/commandError";
 
   /** Copy fixed by the design spec (§5.3), shown verbatim in the preview of a `holds` or a `does_not_hold`. */
   const HOLDS_COPY = "This ruling is read by consumers as soon as you submit it, for every member listed; signing comes after.";
@@ -73,8 +73,11 @@
     saving?: boolean;
     onRecorded: (record: ClassLabEffectRecord, request: CreateClassLabEffectRulingRequest) => void;
     onStale: (message: string) => void;
-    /** The write's outcome is unknown (its reply was lost): the screen reloads to show the truth. */
-    onUnconfirmed: (message: string) => void;
+    /**
+     * The write's outcome is unknown (its reply was lost): the screen reloads to show the truth.
+     * `recorded`: it is known to be live, but the service could not read the record back (#397).
+     */
+    onUnconfirmed: (message: string, recorded?: boolean) => void;
     onCancel: () => void;
   } = $props();
   let previewing = $state(false);
@@ -174,6 +177,7 @@
       }
       previewing = false;
       if (isStaleForm(error)) onStale(message);
+      else if (isRecordedNotReloaded(error)) onUnconfirmed(message, true);
       else if (isUnconfirmed(error)) onUnconfirmed(message);
       else errorMessage = message;
     } finally {

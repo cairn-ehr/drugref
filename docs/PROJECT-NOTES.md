@@ -9715,7 +9715,8 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
         states an effect is listed and counted. If wrong: longer lists and higher typed counts. The other side of this
         call, a write that unmasks a drug and so previews nothing for it, is **issue 395**, open for the owner.
     11. Lab-effect commits queue behind one coverage read and the record's reload. If wrong: about 0.9 s plus 1.8 s of
-        extra wait for a writer behind a write on the largest class.
+        extra wait for a writer behind a write on the largest class. **Since issue 397 (2026-12-20) the reload runs
+        after commit**, so only the coverage read (about 0.9 s on the largest class) is under the lock.
   - *Calls made during the build (the ledger's rulings):*
     - A gain lists one role entry per ruling, so a role ruled out by two rulings appears twice. If wrong: a few
       extra lines per drug in the preview.
@@ -9885,6 +9886,37 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     the typed count) has no test; the typed-count box sits after the member list rather than with the gains;
     `drugRevisionLine` / `classRevisionLine` say "This will supersede revision #N" before the service has answered; the
     `previewRuling` null test does not show the native branch is taken.
+
+## Lab-effect writes read the record back after commit (#397, 2026-12-20) — no migration, suite unchanged
+
+Issue 321's final review measured that both lab-effect writes read the refreshed record **before** commit, so while
+`db/100`'s table-wide advisory lock was held (taken by `run_deferred_checks`, held to the end of the transaction):
+about 1.8 s for the 3,626-member class's record, on top of the 0.9 s coverage read, during which every other
+reviewer's lab-effect write waited. The issue's option 1 is built.
+
+- **The order now.** Write mode in `lab_effect_write::run` and `class_lab_effect_write::run`: deferred checks →
+  `no_effect::change` → `guard` → `commit_ruling` → the record, read on a fresh read-only snapshot from the pool
+  (`lab_effects::load`, `class_lab_effects::load_class`). Under the lock: the coverage read and the guard only. The
+  preview's order and the idempotent path (which takes no table-wide lock) are unchanged. The interaction-ruling write
+  (`decisions.rs`) still reads its record before commit: it takes no table-wide lock, so it was out of scope.
+- **A failed read after a successful commit says "recorded".** `AppError::recorded_not_reloaded(cause)` logs the cause
+  and answers 500 with the new `ApiErrorCode::RecordedNotReloaded` (`recorded_not_reloaded`) and the text "the ruling
+  was recorded, but the updated record could not be read; reload the record to see it". The app: the native shell
+  passes the code through (`refusal`, not `unconfirmed`, because the service knows it committed);
+  `isRecordedNotReloaded` (`src/lib/commandError.ts`); both ruling forms call `onUnconfirmed(message, true)`, and the
+  two panels then reload with "The ruling was recorded, but the review service could not read the record back." (the
+  class screen says "The class ruling …"). The drug panel also calls `onRecorded` then, as on a success, so the queue
+  and a class screen above it learn the ruling is live (final review). The log line carries the committed `ruling_id`;
+  a database cause's detail is in the `internal` line logged just before it. An older app drops the unknown code and
+  shows the service's text, which still says the ruling was recorded. `reviewer-service/README.md` documents the 500.
+- **Tests.** `error.rs` `a_failed_reload_after_commit_says_recorded` (status, code, the "was recorded" text, the cause
+  not shown); the domain's spelling test; `command_error.rs` `a_recorded_but_not_reloaded_reply_keeps_its_code`;
+  vitest `isRecordedNotReloaded`. No test forces a real read failure after a real commit (there is no seam to fail
+  the pool between the two); the wiring is the one `map_err` at each call site. The live set is unchanged and green.
+- **Not re-measured.** The lock window is now the coverage read by construction (0.9 s on the 3,626-member class,
+  § "Issue 321 across the round"); no timed write was run on `drugref_no321`.
+- **Counts.** `reviewer-service` 40 → 41 database-free, 95 live; `reviewer-domain` 55 (one assertion added to an
+  existing test); `src-tauri` 20 → 21; vitest 219 → 220. Python unchanged.
 
 ## The standing open-issue ledger
 
@@ -10265,11 +10297,10 @@ builds the desktop app's Rust crate"), and what #319 left out is **#326**, **don
 already fixed by PR #316 · **#318** no TypeScript test runner for the reviewer app's pure helpers **done 2026-12-10**
 (§ "Reviewer-app TypeScript tests") · **#320** (a 409 matched by message text) and **#312** (two `gap_kind` copies)
 **done 2026-12-09** (§ "Debt round 4") · from the class-rulings round: **#321** a class `does_not_hold` from the GUI,
-with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **built 2026-12-20, not
-merged** (§ "Issue 321: a class "does not hold" from the reviewer app"): part 1 (`db/103` and the Python writer,
-pull request 392), part 2 (the service, pull request 393) and part 3 (the reviewer app, its pull request after the
-whole-branch review), stacked, each awaiting the owner's review and merge in that order; the issue ends when part 3
-merges. From it: **[#394](https://github.com/cairn-ehr/drugref/issues/394)** a class lab-effect ruling's member
+with a preview naming the members it would give "no effect" (§ "Lab effects: class rulings"), **done 2026-12-20**
+(§ "Issue 321: a class "does not hold" from the reviewer app"): part 1 (`db/103` and the Python writer, pull request
+392), part 2 (the service, pull request 393) and part 3 (the reviewer app, pull request 398), all merged, the issue
+closed. From it: **[#394](https://github.com/cairn-ehr/drugref/issues/394)** a class lab-effect ruling's member
 snapshot is not under the signature, and now decides who gets "no effect" (design §7 call 6), **open, ⇒ OWNER**: three
 options with their consequences in the issue; the recommendation is to sign a digest of the member list for every
 class ruling · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
@@ -10278,8 +10309,8 @@ roles are ruled out) previews nothing for it, **open, ⇒ OWNER** (the screens' 
 fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
 covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
 changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
-holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **open**
-(buildable: load the record after commit, with a test that a failed load is not reported as a failed write) ·
+holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
+2026-12-20** (§ "Lab-effect writes read the record back after commit") ·
 **#322** that round's deferred review minors: the reviewer-app ones **done
 2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
 analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
@@ -10648,7 +10679,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (97 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (220 tests).
 npm run check
 npm test
 npm run build
