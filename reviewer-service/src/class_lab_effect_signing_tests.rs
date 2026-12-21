@@ -481,3 +481,6 @@ async fn live_lab_effect_revision_of_another_pair_is_refused() {
         "only the current lab-effect ruling may be signed"
     );
 }
+
+#[path = "class_lab_effect_tamper_tests.rs"]
+mod tamper_tests;

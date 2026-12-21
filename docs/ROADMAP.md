@@ -1891,7 +1891,7 @@ pull request each, stacked on pull request 401. **Issue 394 (built):** `db/104` 
 moves the kind to `curated_lab_effect/v2`, the repository's first payload version bump. Every class ruling, "holds"
 and "does not hold" alike, signs the digest; an altered snapshot now fails the ruling's signature and release
 verification; v1 signatures and releases still verify. The reviewer service issues challenges under v2 and checks a
-signature under whichever version it was recorded with. Suite 4480 → 4490. Left for the owner: **issue 402** (a class
+signature under whichever version it was recorded with. Suite 4480 → 4491. Left for the owner: **issue 402** (a class
 ruling signed before `db/104` is not offered for signing again). **Issue 395** (the preview lists unmasked drugs,
 under the digest guard) and **issue 396** (list every "no effect" an ingest creates, and hold publishing until a
 reviewer has seen it) follow.

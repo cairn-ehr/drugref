@@ -9866,10 +9866,11 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     8. **One-member class.** A class "no" preview on a one-member class reads "Covers the 1 member listed below as
        it is now. …".
 - **Known small debts.** Most were paid on 2026-12-21 (§ "Issue 321's small debts"). **What is left is issue 400, all
-  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and `role="alert"` inside it
-  may announce twice (needs a screen reader to judge); the forms' state machine (the sequence guard, the
-  `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test harness); the
-  typed-count box sits after the member list rather than with the gains (a layout call for the owner's screen walk).
+  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and
+  `role="alert"` inside it may announce twice (needs a screen reader to judge); the forms' state machine (the sequence
+  guard, the `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test
+  harness); the typed-count box sits after the member list rather than with the gains (a layout call for the owner's
+  screen walk).
 
 ## Lab-effect writes read the record back after commit (#397, 2026-12-20) — no migration, suite unchanged
 
@@ -9981,7 +9982,7 @@ touches; a branch from `main` would conflict with it in the three state document
   re-ingest case). That route was found by reading the code and has not been run: **check it with a failing test
   first.** Option 2 is not chosen: in-database membership history was set aside under issue 258.
 
-### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4490
+### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4491
 
 **The defect.** A lab-effect signature covered the ruling row only (`curated_lab_effect/v1`). Since `db/103` the member
 snapshot in `curated_lab_effect_reach` decides who a class "does not hold" covers, so the list that decides which
@@ -10038,7 +10039,7 @@ release still verified.
   (a v2 class signature stops verifying when the digest changes or goes; a v1 one does not) and one new live test (a
   class ruling signed under v1 still reads signed and is not pending; removing v1 from `LAB_EFFECT` makes it fail);
   the live class signing helper now checks the challenge's digest against one computed from the snapshot row.
-- **Counts.** Python 4480 → 4490. `reviewer-service` 41 → 42 database-free, live 99 → 100 (**the live tests need
+- **Counts.** Python 4480 → 4491. `reviewer-service` 41 → 42 database-free, live 99 → 101 (**the live tests need
   `db/104`**); `reviewer-domain` 55; `src-tauri` 22; vitest 223 → 224.
 - **Not checked.** No screen was walked. The live tests ran on a scratch copy (`drugref_sign394`, dropped); no lab
   database carries `db/104`.
@@ -10590,7 +10591,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4490 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4491 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

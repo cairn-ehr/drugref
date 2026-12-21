@@ -157,8 +157,24 @@ def test_a_v1_signature_still_verifies_and_does_not_cover_the_snapshot(world):
     assert _verdicts(conn, rid) == [signing.VALID]
 
 
+def test_a_deleted_snapshot_fails_a_v2_signature(world):
+    """Deleting the reach row turns the signed digest into NULL ("covers nobody"): a
+    different payload, so the signature fails rather than passing over a lost list."""
+    conn, _a, _b, p, kp = world
+    rid = _rule(conn, subject_class_uuid=p)
+    _sign(conn, kp, rid)
+    conn.execute("ALTER TABLE drugref.curated_lab_effect_reach "
+                 "DISABLE TRIGGER curated_lab_effect_reach_insert_only")
+    conn.execute("DELETE FROM drugref.curated_lab_effect_reach "
+                 "WHERE curated_lab_effect_id = %s", (rid,))
+    assert _digest(conn, rid) is None
+    assert _verdicts(conn, rid) == [signing.BAD_SIGNATURE]
+
+
 def test_a_release_published_under_v1_still_verifies(world):
-    """A manifest whose lab-effect entries were recorded under v1 is compared so."""
+    """A manifest whose lab-effect entries were recorded under v1 is compared so. The
+    entries are checked to carry v1: were publish to ignore the context, the release
+    would still verify under v2 and this test would prove nothing about v1."""
     conn, _a, _b, p, kp = world
     _rule(conn, subject_class_uuid=p)
     conn.execute("UPDATE drugref.signature_target_kind SET payload_context = %s "
@@ -168,6 +184,11 @@ def test_a_release_published_under_v1_still_verifies(world):
                      key_fingerprint=signing.fingerprint(kp.public_key))
     conn.execute("UPDATE drugref.signature_target_kind SET payload_context = %s "
                  "WHERE target_kind = 'curated_lab_effect'", (V2,))
+    contexts = {row[0] for row in conn.execute(
+        "SELECT e.payload_context FROM drugref.release_manifest_entry e "
+        "JOIN drugref.release_manifest m USING (manifest_id) "
+        "WHERE m.release_tag = 'v-old' AND e.target_kind = 'curated_lab_effect'")}
+    assert contexts == {V1}
     assert release_verification.verify_release(conn, "v-old").is_intact
 
 

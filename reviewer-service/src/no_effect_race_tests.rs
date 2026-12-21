@@ -9,8 +9,9 @@
 //!    without a preview having named it (spec 5.3). Both writes, the drug's
 //!    (`lab_effect_write.rs`) and the class's (`class_lab_effect_write.rs`), must run the
 //!    deferred checks (which take `db/100`'s table-wide lock) BEFORE their second
-//!    coverage read. Each order is written once per write, so there is one race test per
-//!    write going second: each fails if THAT write reads coverage before the lock.
+//!    coverage read. That order has one home, `no_effect::settle`, which both writes
+//!    call; there is one race test per write going second, so each pins that its write
+//!    still goes through `settle` and does not read coverage before the lock.
 //!
 //! A child of `class_no_effect_tests.rs`, so it uses that file's private helpers (`no`,
 //! `rule_out`, `live_on`) without widening them. That file was at its 500-line cap, so its
