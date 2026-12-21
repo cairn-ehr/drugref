@@ -165,6 +165,42 @@ def test_a_no_effect_a_ruling_made_is_not_an_ingests_finding(world):
     _publish(conn, kp)                           # nothing holds it back
 
 
+def test_a_run_with_no_before_record_lists_every_no_effect(world):
+    """Fail closed: a run opened before db/105 (no "before" rows) has nothing to compare
+    against, so every pair reading "no effect" when it finishes is its finding, even one
+    a ruling made. Contrast the test above, where the before record exempts it."""
+    conn, _r, a, _kp = world
+    _own_no_effect(conn, a)
+    # ALTER TABLE refuses while deferred trigger events are queued: fire them first.
+    conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    conn.execute("ALTER TABLE drugref.ingest_run "
+                 "DISABLE TRIGGER ingest_run_no_effect_before")
+    run = w.run(conn)
+    conn.execute("ALTER TABLE drugref.ingest_run "
+                 "ENABLE TRIGGER ingest_run_no_effect_before")
+    assert conn.execute("SELECT count(*) FROM drugref.ingest_no_effect_before "
+                        "WHERE ingest_run_id = %s", (run,)).fetchone() == (0,)
+    _finish(conn, run)
+    assert [(f.moiety_uuid, f.ingest_run_id) for f in _unseen(conn)] == [(a, run)]
+
+
+def test_the_findings_are_read_at_commit_not_at_finish_run(world):
+    """The findings trigger is deferred: a change the run makes after `finish_run`, in
+    the same transaction, still counts. An immediate trigger would read the drug still
+    masked and list nothing."""
+    conn, r, a, _kp = world
+    h = w.klass(conn, r, "ClassH")
+    w.member(conn, r, a, h)
+    _own_no_effect(conn, a)
+    _rule(conn, subject_class_uuid=h, direction="unspecified", verdict="holds")
+    leave = w.run(conn)
+    provenance.finish_run(conn, leave)           # stamped first ...
+    conn.execute("DELETE FROM drugref.class_membership WHERE moiety_uuid = %s", (a,))
+    conn.execute("SET CONSTRAINTS drugref.ingest_run_no_effect_findings IMMEDIATE")
+    conn.execute("SET CONSTRAINTS drugref.ingest_run_no_effect_findings DEFERRED")
+    assert [(f.moiety_uuid, f.ingest_run_id) for f in _unseen(conn)] == [(a, leave)]
+
+
 def test_a_ruling_written_while_a_run_is_open_is_listed(world):
     """Not in that run's "before" record, so it is listed: a second look, not a miss."""
     conn, _r, a, _kp = world
@@ -241,9 +277,12 @@ def test_the_digest_names_the_set_not_its_order(world):
     assert ingest_no_effect.digest([]) != ingest_no_effect.digest(found[:1])
 
 
-@pytest.mark.parametrize("table", [
-    "ingest_no_effect_before", "ingest_no_effect_finding", "ingest_no_effect_seen"])
-def test_the_three_tables_are_insert_only(world, table):
+@pytest.mark.parametrize("table, column", [
+    ("ingest_no_effect_before", "direction"), ("ingest_no_effect_finding", "direction"),
+    ("ingest_no_effect_seen", "seen_by")])
+@pytest.mark.parametrize("rewrite", ["DELETE FROM drugref.{table}",
+                                     "UPDATE drugref.{table} SET {column} = {column}"])
+def test_the_three_tables_are_insert_only(world, table, column, rewrite):
     conn, r, a, _kp = world
     _an_ingest_unmasks(conn, r, a)
     _finish(conn, w.run(conn))                   # a "before" row now exists
@@ -253,4 +292,4 @@ def test_the_three_tables_are_insert_only(world, table):
     assert conn.execute(f"SELECT count(*) FROM drugref.{table}").fetchone()[0] >= 1
     with pytest.raises(psycopg.errors.RaiseException, match="insert-only"):
         with conn.transaction():
-            conn.execute(f"DELETE FROM drugref.{table}")
+            conn.execute(rewrite.format(table=table, column=column))

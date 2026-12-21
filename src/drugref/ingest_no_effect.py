@@ -84,14 +84,18 @@ def refuse_if_unseen(conn: psycopg.Connection) -> None:
 
 def acknowledge(conn: psycopg.Connection, *, seen_by: str,
                 expected_digest: str) -> list[Finding]:
-    """Record that `seen_by` has seen every unseen finding; return them.
+    """Record that `seen_by` has seen every unseen finding; return those recorded.
 
     `expected_digest` is `digest()` of the list the reviewer was shown. If the list
     has changed since (another ingest finished, a ruling masked a drug), raises
     `ListChanged` and writes nothing: nobody may vouch for a list they did not see.
     Only the findings read here are recorded, so one that appears after the read is
-    still unseen. Two reviewers who saw the same list may both call this: the first
-    one's name is kept (`ON CONFLICT DO NOTHING`).
+    still unseen.
+
+    Two reviewers shown the same list: once the first has committed the list is
+    empty, so the second gets `ListChanged` (it now has 0 entries). Only if both read
+    it before either commits do both get here; then the first one's name is kept
+    (`ON CONFLICT DO NOTHING`) and the second is returned only what it recorded.
     """
     if not seen_by.strip():
         raise ValueError("seen_by must name the reviewer")
@@ -100,8 +104,12 @@ def acknowledge(conn: psycopg.Connection, *, seen_by: str,
         raise ListChanged(
             f"the list changed: it now has {len(found)} entries (digest "
             f"{digest(found)}), not the list with digest {expected_digest}")
+    recorded = []
     for finding in found:
-        conn.execute(
+        inserted = conn.execute(
             f"INSERT INTO {SEEN_TABLE} (finding_id, seen_by) VALUES (%s, %s) "
-            "ON CONFLICT DO NOTHING", (finding.finding_id, seen_by))
-    return found
+            "ON CONFLICT DO NOTHING RETURNING finding_id",
+            (finding.finding_id, seen_by)).fetchone()
+        if inserted is not None:
+            recorded.append(finding)
+    return recorded

@@ -9979,7 +9979,7 @@ touches; a branch from `main` would conflict with it in the three state document
   newly reads "no effect", and hold publishing until a reviewer has seen the list. Wider than "all four roles newly
   ruled out", because an ingest can also unmask a drug whose four roles were already ruled out: the label tables are
   cleared and rebuilt, and a class "holds" follows current members (design spec section 1 mentions the re-ingest case).
-  That route was found by reading the code and has not been run: **check it with a failing test first.** Option 2 is not
+  That route was found by reading the code; it was then run as a failing test first (below). Option 2 is not
   chosen: in-database membership history was set aside under issue 258. Built: § "Every "no effect" an ingest creates is
   listed, and publishing waits" below.
 
@@ -10108,7 +10108,7 @@ Code map: `reviewer-service/src/no_effect.rs` (`Before`, `read_before`, `change`
 "does not hold" covers only the members it was previewed for" (decision 6) and the user manual.
 
 
-### Every "no effect" an ingest creates is listed, and publishing waits (#396, 2026-12-22) — `db/105`, suite 4491 → 4517
+### Every "no effect" an ingest creates is listed, and publishing waits (#396, 2026-12-22) — `db/105`, suite 4491 → 4524
 
 Owner ruling: option 3, made wider. A ruling write previews every drug it would leave reading "no effect" (issues 321
 and 395). An ingest writes no ruling and shows nobody anything, yet it can make a drug read "no effect". Pull request
@@ -10163,7 +10163,14 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
 - **Test-first, honestly.** The three route tests were red first (above). The other tests were written after the code; a
   mutation run then failed six of them (no "before" comparison; no "still reads no effect" join; the digest check off;
   exit code always 0).
-- **Counts.** Python 4491 → 4517. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
+- **Final review (2026-12-22).** Added: a run with no "before" record (opened before `db/105`) lists every "no
+  effect", the fail-closed case; the findings are read at commit, not at `finish_run`; `cli.main` itself prints the
+  post-ingest note; the list groups two runs oldest first; the insert-only tables refuse UPDATE as well as DELETE.
+  `acknowledge` now returns only the findings it recorded, so two reviewers racing on one list do not both read
+  "recorded N". Two overlapping runs can both report one pair: if run B's finding is seen and run A finishes later, A
+  reports the pair again as its own. That is "look twice" and is left as built. **Issue 408**: the "before" table only
+  grows (one row per "no effect" pair per run opened) and nothing reads a finished run's rows.
+- **Counts.** Python 4491 → 4524. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
   at `db/105`: 109).
 - **Not checked.** `ingest_no_effect_unseen` was not timed on a full registry with findings in it (no lab database
   carries `db/105`; it is bounded by the one-second whole-database read). No real ingest was run end to end with the new
@@ -10571,7 +10578,8 @@ option 3, widened to every "no effect" an ingest creates; `db/105`; § "Every "n
 listed, and publishing waits"; `db/103` not changed); from it
 **[#405](https://github.com/cairn-ehr/drugref/issues/405)** the record that a reviewer saw an ingest's findings is
 not in the release archive, **open, ⇒ OWNER**, and **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
-list is on the command line only and "seen" is not signed, **open, ⇒ OWNER** · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
+list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from its final review
+**[#408](https://github.com/cairn-ehr/drugref/issues/408)** the "before" table only grows, **open** · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
 holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
 2026-12-20** (§ "Lab-effect writes read the record back after commit") · issue 321's deferred review minors: **done
 2026-12-21** (§ "Issue 321's small debts") but for three app items that need the screen, which are
@@ -10665,7 +10673,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4517 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4524 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

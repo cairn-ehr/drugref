@@ -4,12 +4,14 @@ The rule and its three routes are tested in tests/test_ingest_no_effect.py; this
 tests only what the operator sees and what each exit code is.
 """
 import argparse
+import contextlib
 
 import pytest
 
-from drugref import cli, cli_no_effect, cli_signing_release, ingest_no_effect, signing
+from drugref import (cli, cli_fda_cyp, cli_no_effect, cli_signing_release,
+                     ingest_no_effect, signing)
 from tests import class_profile_world as w
-from tests.test_ingest_no_effect import _an_ingest_unmasks, _finish
+from tests.test_ingest_no_effect import _an_ingest_unmasks, _finish, _rule
 
 
 @pytest.fixture
@@ -105,3 +107,30 @@ def test_the_note_is_silent_otherwise(found, conn, capsys):
     conn.execute(f"DROP VIEW {ingest_no_effect.UNSEEN_VIEW}")
     assert cli_no_effect.noted_after_ingest("ingest", conn, 3) == 3   # no db/105
     assert capsys.readouterr().out == ""
+
+
+def test_cli_main_prints_the_note_after_an_ingest(found, monkeypatch, capsys):
+    """`cli.main` itself calls the note: the ingest's handler (stubbed) returns 0 and
+    the note follows on stdout, the exit code unchanged."""
+    conn, _run, _a = found
+    monkeypatch.setattr(cli.db, "connect", lambda dsn: contextlib.nullcontext(conn))
+    monkeypatch.delenv("DRUGREF_ARCHIVE", raising=False)
+    monkeypatch.setattr(cli_fda_cyp, "handle_fda_cyp", lambda conn, args: 0)
+    assert cli.main(["--dsn", "x", "ingest", "fda-cyp", "--page", "unused.html"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith('** 1 (drug, analyte, direction) read "no effect"')
+    assert "drugref audit no-effect" in out
+
+
+def test_the_list_groups_findings_under_their_run_oldest_first(found, capsys):
+    conn, first, a = found
+    b = w.moiety(conn, first, "drugB")
+    second = w.run(conn)
+    for role in ("causes", "more_dangerous", "monitoring", "interferes"):
+        _rule(conn, subject_moiety_uuid=b, role=role)
+    _finish(conn, second)
+    lines = cli_no_effect.format_unseen(ingest_no_effect.unseen(conn))
+    heads = [i for i, line in enumerate(lines) if line.startswith("  ingest run ")]
+    assert [lines[i].split()[2] for i in heads] == [str(first), str(second)]
+    assert lines[heads[0] + 1].startswith(f"    drugA ({a})")
+    assert lines[heads[1] + 1].startswith(f"    drugB ({b})")
