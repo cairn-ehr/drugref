@@ -110,6 +110,17 @@ CURATED_LAB_EFFECT_V1 = (
     "reviewed_by", "reviewed_against", "reviewed_at",
     *ATTESTATION_FIELDS)
 
+# db/104 (#394), lab-effect rulings with the member list under the signature. v1's
+# fields, then `reach_members_sha256`: the SHA-256 of a CLASS ruling's member snapshot
+# (`curated_lab_effect_reach`), which since db/103 decides which drugs a class "does
+# not hold" gives "no effect". NULL for a drug ruling. It is a column of the VIEW
+# `curated_lab_effect_payload` (the kind's signing target since db/104), computed from
+# the snapshot on every read, so an altered snapshot fails the signature. v1 stays
+# listed and is never minted again: a signature is rebuilt under its own stored context.
+CURATED_LAB_EFFECT_V2 = (
+    *CURATED_LAB_EFFECT_V1[:-len(ATTESTATION_FIELDS)], "reach_members_sha256",
+    *ATTESTATION_FIELDS)
+
 # db/088 (#284), departure acknowledgements. The columns of the
 # `graded_pair_departure_ack_payload` VIEW, not of the ack table: the table names its
 # episode by `observation_id`, a database-local id a release replay renumbers, so the
@@ -129,6 +140,7 @@ FIELD_LISTS = {
     "curated_class_interaction/v1": CURATED_CLASS_INTERACTION_V1,
     "curated_property_ruling/v1": CURATED_PROPERTY_RULING_V1,
     "curated_lab_effect/v1": CURATED_LAB_EFFECT_V1,
+    "curated_lab_effect/v2": CURATED_LAB_EFFECT_V2,
     "graded_pair_departure_ack/v1": GRADED_PAIR_DEPARTURE_ACK_V1,
     "release_manifest/v1": RELEASE_MANIFEST_V1,
 }
@@ -187,12 +199,17 @@ CURATED_LAB_EFFECT_V1_KEY = (
     "subject_kind", "subject_uuid", "analyte_code", "direction", "role",
     "co_medication_kind", "co_medication_uuid")
 
+# db/104. The same seven columns: v2 adds a signed field, not a key column. Its own
+# name all the same, because each context's key is frozen independently.
+CURATED_LAB_EFFECT_V2_KEY = CURATED_LAB_EFFECT_V1_KEY
+
 NATURAL_KEY_COLUMNS = {
     "curated_interaction/v1": CURATED_INTERACTION_V1_KEY,
     "curated_condition/v1": CURATED_CONDITION_V1_KEY,
     "curated_class_interaction/v1": CURATED_CLASS_INTERACTION_V1_KEY,
     "curated_property_ruling/v1": CURATED_PROPERTY_RULING_V1_KEY,
     "curated_lab_effect/v1": CURATED_LAB_EFFECT_V1_KEY,
+    "curated_lab_effect/v2": CURATED_LAB_EFFECT_V2_KEY,
 }
 
 

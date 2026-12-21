@@ -41,7 +41,9 @@ pub use departures::{
     AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver, GradedPairDeparture,
     RuleGrain,
 };
-pub use lab_effect_signing::{SignedRevisionRecord, CURATED_LAB_EFFECT_V1_FIELDS};
+pub use lab_effect_signing::{
+    SignedRevisionRecord, CURATED_LAB_EFFECT_V1_FIELDS, CURATED_LAB_EFFECT_V2_FIELDS,
+};
 pub use lab_effects::{
     CoMedication, CreateLabEffectRulingRequest, LabEffectDirection, LabEffectEvidence,
     LabEffectReading, LabEffectRecord, LabEffectRecordQuery, LabEffectRole, LabEffectRuling,

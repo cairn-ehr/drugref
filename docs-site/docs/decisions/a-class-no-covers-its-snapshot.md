@@ -1,8 +1,8 @@
 # A class "does not hold" covers only the members it was previewed for
 
 **Status:** Active
-**Last reviewed:** 2026-12-20 (issue 321)
-**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `db/103`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
+**Last reviewed:** 2026-12-22 (issue 394: the member list is signed)
+**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `db/103`, `db/104`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
 **Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
 
 ## Context
@@ -53,6 +53,15 @@ the database's table-wide lock for lab-effect rulings before it reads the drugs 
 the earlier one's row and is refused. So the set of drugs a write rules out on all four roles is always a set some
 preview showed.
 
+**5. A class ruling's signature covers its member list** (owner ruling, 2026-12-22; `db/104`). The snapshot decides
+who a class "does not hold" covers, so it is signed: every class ruling, "holds" and "does not hold" alike, signs a
+digest of the members in its snapshot, as one more field (`reach_members_sha256`) of a new payload version,
+`curated_lab_effect/v2`. The digest is SHA-256 over the member identifiers, sorted and joined by commas, and is
+computed from the snapshot each time a signature or a release is checked. A snapshot given another member list, or
+deleted, then fails the ruling's signature and fails release verification, where before both still passed. One rule
+for the whole table was chosen over signing the list only for "does not hold": one rule is simpler for every
+verifier to get right. A drug ruling has no member list and signs "none".
+
 ## Consequences
 
 - Lab-effect ruling commits queue behind the write's last reads, which run under the table-wide lock: one coverage
@@ -67,8 +76,11 @@ preview showed.
 - An app older than the service sends no digest and is refused only when its write would give some drug "no
   effect"; a service older than the app has no preview route, and the app then cannot record a class "does not
   hold" at all.
-- The member snapshot is exported with the curated data but is not under the ruling's signature, although it
-  decides who reads "no effect". Whether to sign it is an open owner decision (issue 394).
+- A class ruling signed before `db/104` keeps its version-one signature and still reads signed, but that signature
+  does not cover the member list. The list of such a ruling is proven only once a reviewer signs the ruling again;
+  the reviewer app does not yet list these rulings for signing again (issue 402).
+- A release published before `db/104` is still checked as it was published, without the member lists. A release
+  published after it covers every class ruling's member list, signed or not.
 - A write that unmasks a drug previews nothing for that drug: one that takes back the "holds" or "cannot be
   established", or answers the last label reading, that kept a drug whose four roles are already ruled out from
   reading "no effect". The dry run lists changes to the four roles only; a withdrawal's preview says so. Whether
@@ -87,6 +99,9 @@ preview showed.
   this decision reads
 - [A curated correction needs a deferred check](correcting-a-curated-assertion.md) -- the single-live check whose
   table-wide lock orders overlapping writes
-- Code: `db/103_lab_effect_class_no_cover.sql`, `reviewer-service/src/no_effect.rs`,
+- [Signing the curated overlay](signing-the-curated-overlay.md) -- payload versions, and why an older signature
+  is always checked under the version it was made with
+- Code: `db/103_lab_effect_class_no_cover.sql`, `db/104_lab_effect_reach_signed.sql`,
+  `reviewer-service/src/lab_effect_signing.rs`, `reviewer-service/src/no_effect.rs`,
   `reviewer-service/src/lab_effect_write.rs`, `reviewer-service/src/class_lab_effect_write.rs`,
   `reviewer-app/src/NoEffectPreview.svelte`, `reviewer-app/src/lib/noEffect.ts`

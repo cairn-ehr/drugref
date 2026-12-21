@@ -64,9 +64,11 @@ _READS = (
     # list of table NAMES, as in db/090). The gap may hold a line break, a Rust `\`
     # continuation or a Python string boundary. `(?!\w)` keeps
     # `curated_lab_effect_reach` (the reach snapshot, a different table) out.
+    # `curated_lab_effect_payload` (db/104) IS a read: the same rows, plus the digest
+    # of each one's member snapshot.
     re.compile(
         r"""(?:(?:FROM|JOIN)[\s\\"']+(?:ONLY\s+)?(?:drugref\.)?|,[\s\\"']+drugref\.)"""
-        r"""curated_lab_effect(?!\w)""", re.IGNORECASE),
+        r"""curated_lab_effect(?:_payload)?(?!\w)""", re.IGNORECASE),
     # A call of the Rust helper `live_ruling`, which returns the live row of ANY
     # verdict. `(?<!fn )` leaves its definition out: that one is counted as a `FROM`.
     re.compile(r"(?<!fn )live_ruling\("),
@@ -97,6 +99,10 @@ READERS = {
     #    co-medication only.
     # 3. `lab_effect_coverage` (replaced): its `cannot_establish` arm, that verdict only.
     "db/103_lab_effect_class_no_cover.sql": 3,
+    # `curated_lab_effect_payload`, the signing target (#394): every row on purpose,
+    # live or superseded, any verdict. It decides nothing clinical: it is the ruling
+    # row plus the digest of its member snapshot, read one row by id to sign or verify.
+    "db/104_lab_effect_reach_signed.sql": 1,
     # 1. `snapshot_reach`: one row by id, to copy its class's members.
     # 2. `record_lab_effect_ruling`: the live row on the ruling's key, ANY verdict on
     #    purpose. It reads the verdict and refuses to withdraw a withdrawn key.
@@ -175,6 +181,8 @@ def test_the_pin_sees_each_spelling_of_a_read_and_not_the_reach_table():
     assert _reads('FROM \\\n         drugref.curated_lab_effect c') == 1  # Rust `\`
     assert _reads('"SELECT 1 FROM " "drugref.curated_lab_effect"') == 1   # Python
     assert _reads("SELECT 1 FROM ONLY drugref.curated_lab_effect") == 1
+    assert _reads("FROM drugref.curated_lab_effect_payload c") == 1       # db/104's view
+    assert _reads("FROM drugref.curated_lab_effect_reach r") == 0
     # A comma join, on one line and across a Rust line break.
     assert _reads("FROM drugref.lab_analyte la, drugref.curated_lab_effect x") == 1
     assert _reads('FROM drugref.lab_analyte la, \\\n  drugref.curated_lab_effect x') == 1

@@ -1,9 +1,9 @@
 # Signing the curated overlay
 
 **Status:** Active
-**Last reviewed:** 2026-12-04 (the reviewer service verifies what it shows, #299)
+**Last reviewed:** 2026-12-22 (the first second payload version, issue 394)
 **Applies to:** slice 5c.4 and reviewer signing/key trust — `db/030`, `db/047`, `db/048`, `db/088`,
-`db/098`, `signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
+`db/098`, `db/104`, `signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
 `release_verification.py`, `release_signature.py`, the
 `drugref keys | sign | verify | publish` commands, and the reviewer app/service
 **Full derivation:** the [slice-5c.4 signing design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-08-09-drugref-slice-5c4-signing-design.md)
@@ -218,6 +218,13 @@ records which releases were loaded at publication, it does not verify that a con
   The same reasoning makes verification read `payload_context` and `algorithm` **back from the recorded
   row** rather than re-deriving them: verification reconstructs the past, it does not re-describe the
   present.
+- **The first second version exists: `curated_lab_effect/v2`** (`db/104`, issue 394). It adds one field, the
+  digest of a class ruling's member list (see
+  [A class "does not hold" covers only the members it was previewed for](a-class-no-covers-its-snapshot.md)).
+  The migration was the one this design planned for: the kind's catalog row now names the new version, the
+  version-one field list stays, version-one signatures and releases are checked under version one, and the
+  reviewer service checks a signature under whichever of the two it was recorded with. A version changes what a
+  signature covers from then on; it never extends an older signature to cover more.
 
 ## Related
 

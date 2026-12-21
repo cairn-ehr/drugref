@@ -1,12 +1,17 @@
-//! Signing lab-effect rulings under `curated_lab_effect/v1` (#294 step 4).
+//! Signing lab-effect rulings under `curated_lab_effect/v2` (#294 step 4, issue 394).
 //!
-//! Everything specific to a lab-effect ruling: the payload row read from
-//! `drugref.curated_lab_effect`, its frozen 22-field rendering (for `signing.rs` and
-//! `signing::verification`) and the `signing::pending` arm. It must match the Python
-//! encoder byte for byte (`tests/fixtures/signing_vectors.json`) or `drugref verify` fails.
+//! Everything specific to a lab-effect ruling: the payload row read from db/104's view
+//! `curated_lab_effect_payload` (the ruling row plus the digest of its member snapshot),
+//! its frozen rendering (for `signing.rs` and `signing::verification`) and the
+//! `signing::pending` arm. It must match the Python encoder byte for byte
+//! (`tests/fixtures/signing_vectors.json`) or `drugref verify` fails. Every new signature
+//! is made under `/v2`, whose extra field `reach_members_sha256` puts a class ruling's
+//! member list under the signature; `/v1` is rendered only to check older signatures.
 
 use chrono::{DateTime, Utc};
-use reviewer_domain::{CanonicalField, LabEffectTarget, CURATED_LAB_EFFECT_V1_FIELDS};
+use reviewer_domain::{
+    CanonicalField, LabEffectTarget, CURATED_LAB_EFFECT_V1_FIELDS, CURATED_LAB_EFFECT_V2_FIELDS,
+};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
@@ -29,13 +34,17 @@ pub(crate) const PENDING_LAB_EFFECT_SQL: &str = "\
      AND status.target_id = c.curated_lab_effect_id \
     WHERE c.superseded_by IS NULL AND c.subject_kind = 'moiety'";
 
-/// Every `LabEffectPayloadRow` column of `curated_lab_effect` (alias `c`), for the drug
-/// and class arms (each adds its own `WHERE`) and the signature check (#299).
+/// The payload context every NEW lab-effect signature is made under (db/104).
+pub(crate) const CURRENT_CONTEXT: &str = "curated_lab_effect/v2";
+
+/// Every `LabEffectPayloadRow` column of `curated_lab_effect_payload` (alias `c`), for
+/// the drug and class arms (each adds its own `WHERE`) and the signature check (#299).
 pub(crate) const PAYLOAD_COLUMNS: &str = "\
     c.subject_class_uuid, c.subject_moiety_uuid, c.analyte_code, c.direction, c.role, \
     c.co_medication_moiety_uuid, c.co_medication_class_uuid, c.subject_kind, c.subject_uuid, \
     c.co_medication_kind, c.co_medication_uuid, c.verdict, c.onset_min_days, c.onset_max_days, \
-    c.method, c.question_uuid, c.source, c.reviewed_by, c.reviewed_against, c.reviewed_at";
+    c.method, c.question_uuid, c.source, c.reviewed_by, c.reviewed_against, c.reviewed_at, \
+    c.reach_members_sha256";
 
 /// Every signed column of one lab-effect row, typed as the table types them.
 #[derive(FromRow)]
@@ -64,17 +73,16 @@ pub(crate) struct LabEffectPayloadRow {
     pub reviewed_by: String,
     pub reviewed_against: String,
     pub reviewed_at: DateTime<Utc>,
+    /// Computed by the view from the ruling's member snapshot as it is NOW: SHA-256
+    /// (hex) of the members, sorted and comma-joined. `None` for a drug ruling.
+    pub reach_members_sha256: Option<String>,
 }
 
-/// Render one row in the frozen field order: UUIDs and integers as plain text, the
-/// review instant at microsecond precision, SQL NULL as `None`.
-pub(crate) fn lab_effect_payload_fields(
-    row: &LabEffectPayloadRow,
-    fingerprint: &str,
-    signed_at: &str,
-) -> Vec<CanonicalField> {
+/// The 20 ruling columns both versions sign, in the frozen order: UUIDs and integers
+/// as plain text, the review instant at microsecond precision, SQL NULL as `None`.
+fn ruling_values(row: &LabEffectPayloadRow) -> Vec<Option<String>> {
     let uuid = |value: Option<Uuid>| value.map(|value| value.to_string());
-    let values = vec![
+    vec![
         uuid(row.subject_class_uuid),
         uuid(row.subject_moiety_uuid),
         Some(row.analyte_code.clone()),
@@ -95,9 +103,34 @@ pub(crate) fn lab_effect_payload_fields(
         Some(row.reviewed_by.clone()),
         Some(row.reviewed_against.clone()),
         Some(format_timestamp(row.reviewed_at)),
+    ]
+}
+
+/// Render one row under `curated_lab_effect/v2`, the version every new signature uses:
+/// the ruling columns, the member digest, then the signer's fingerprint and instant.
+pub(crate) fn lab_effect_payload_fields(
+    row: &LabEffectPayloadRow,
+    fingerprint: &str,
+    signed_at: &str,
+) -> Vec<CanonicalField> {
+    let mut values = ruling_values(row);
+    values.extend([
+        row.reach_members_sha256.clone(),
         Some(fingerprint.into()),
         Some(signed_at.into()),
-    ];
+    ]);
+    named_fields(&CURATED_LAB_EFFECT_V2_FIELDS, values)
+}
+
+/// Render one row under `curated_lab_effect/v1`: as version two WITHOUT the member
+/// digest. Only for checking a signature recorded before db/104; never to sign.
+pub(crate) fn lab_effect_v1_payload_fields(
+    row: &LabEffectPayloadRow,
+    fingerprint: &str,
+    signed_at: &str,
+) -> Vec<CanonicalField> {
+    let mut values = ruling_values(row);
+    values.extend([Some(fingerprint.into()), Some(signed_at.into())]);
     named_fields(&CURATED_LAB_EFFECT_V1_FIELDS, values)
 }
 
@@ -110,7 +143,7 @@ pub(crate) async fn lab_effect_fields(
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
     let row = sqlx::query_as::<_, LabEffectPayloadRow>(&format!(
-        "SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect c \
+        "SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect_payload c \
          WHERE curated_lab_effect_id = $1 AND subject_moiety_uuid = $2 \
            AND analyte_code = $3 AND superseded_by IS NULL"
     ))
@@ -167,10 +200,17 @@ pub(crate) mod tests {
             reviewed_at: DateTime::parse_from_rfc3339(&text("reviewed_at"))
                 .expect("instant")
                 .to_utc(),
+            // Only a version-two case has the field; a version-one row never renders it.
+            reach_members_sha256: case["fields"]
+                .as_array()
+                .expect("fields")
+                .iter()
+                .find(|pair| pair[0] == "reach_members_sha256")
+                .and_then(|pair| pair[1].as_str().map(str::to_string)),
         }
     }
 
-    /// Every published `curated_lab_effect/v1` vector case, in file order.
+    /// Every published `curated_lab_effect` vector case, both versions, in file order.
     fn lab_cases() -> Vec<Value> {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/signing_vectors.json"))
@@ -179,7 +219,10 @@ pub(crate) mod tests {
             .as_array()
             .expect("cases")
             .iter()
-            .filter(|case| case["context"] == "curated_lab_effect/v1")
+            .filter(|case| {
+                let context = case["context"].as_str().expect("context");
+                context.starts_with("curated_lab_effect/")
+            })
             .cloned()
             .collect()
     }
@@ -197,7 +240,13 @@ pub(crate) mod tests {
                 .expect(name)
                 .to_string()
         };
-        let fields = lab_effect_payload_fields(
+        let context = case["context"].as_str().expect("context");
+        let render = match context {
+            "curated_lab_effect/v1" => lab_effect_v1_payload_fields,
+            CURRENT_CONTEXT => lab_effect_payload_fields,
+            other => panic!("no renderer for {other}"),
+        };
+        let fields = render(
             &row_from(case),
             &value("signer_key_fingerprint"),
             &value("signed_at"),
@@ -205,7 +254,7 @@ pub(crate) mod tests {
         let challenge = ReviewSignatureChallenge {
             target_kind: "curated_lab_effect".into(),
             target_id: 1,
-            payload_context: "curated_lab_effect/v1".into(),
+            payload_context: context.into(),
             fields: fields.clone(),
             payload_digest: String::new(),
             signed_at: value("signed_at"),
@@ -222,9 +271,13 @@ pub(crate) mod tests {
     fn lab_effect_challenge_reproduces_the_published_vector() {
         let cases = lab_cases();
         assert!(
-            cases.len() >= 5,
-            "the moiety and class lab-effect vectors are published"
+            cases.len() >= 9,
+            "the moiety and class lab-effect vectors of both versions are published"
         );
+        // Version two is published for a drug ruling (no member list) and for a class
+        // "holds" and "does not hold" (issue 394: both sign their members).
+        let v2 = |case: &&Value| case["context"] == CURRENT_CONTEXT;
+        assert!(cases.iter().filter(v2).count() >= 4);
         // The three class vectors are among them, found by content and not by count.
         let field = |case: &Value, name: &str| {
             let fields = case["fields"].as_array().expect("fields");

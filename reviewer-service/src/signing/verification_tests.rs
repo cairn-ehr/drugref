@@ -12,13 +12,10 @@ use reviewer_domain::SignatureStatus;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{rejection, relabel, Signed};
+use super::{rejection, relabel, Signed, CONDITION, INTERACTION, LAB_EFFECT};
 use crate::{
-    lab_effect_signing::{lab_effect_payload_fields, tests::row_from, LabEffectPayloadRow},
-    signing::{
-        condition_payload_fields, interaction_payload_fields, ConditionPayloadRow,
-        InteractionPayloadRow,
-    },
+    lab_effect_signing::{tests::row_from, LabEffectPayloadRow},
+    signing::{ConditionPayloadRow, InteractionPayloadRow},
     signing_core::decode_hex,
 };
 
@@ -119,21 +116,60 @@ fn each_ruling_kinds_published_signature_verifies() {
     let interaction_case = case("curated_interaction/v1");
     let signed = recorded(&interaction_case, interaction(&interaction_case));
     assert_eq!(
-        rejection("curated_interaction", &signed, interaction_payload_fields).expect("rebuilt"),
+        rejection("curated_interaction", &signed, INTERACTION).expect("rebuilt"),
         None
     );
     let condition_case = case("curated_condition/v1");
     let signed = recorded(&condition_case, condition(&condition_case));
     assert_eq!(
-        rejection("curated_condition", &signed, condition_payload_fields).expect("rebuilt"),
+        rejection("curated_condition", &signed, CONDITION).expect("rebuilt"),
         None
     );
-    let lab_case = case("curated_lab_effect/v1");
-    let signed = recorded(&lab_case, row_from(&lab_case));
-    assert_eq!(
-        rejection("curated_lab_effect", &signed, lab_effect_payload_fields).expect("rebuilt"),
-        None
-    );
+    // Both lab-effect versions: one signed before db/104, one after (issue 394).
+    for context in ["curated_lab_effect/v1", "curated_lab_effect/v2"] {
+        let lab_case = case(context);
+        let signed = recorded(&lab_case, row_from(&lab_case));
+        assert_eq!(
+            rejection("curated_lab_effect", &signed, LAB_EFFECT).expect("rebuilt"),
+            None,
+            "{context}"
+        );
+    }
+}
+
+/// Issue 394: a version-two signature on a class ruling covers the member snapshot, so
+/// it stops verifying when the snapshot's digest is another one or is gone. A
+/// version-one signature never covered it: the same alteration leaves it verifying,
+/// which is why a ruling signed before db/104 has an unproven member list.
+#[test]
+fn a_v2_class_signature_binds_the_member_snapshot_and_a_v1_one_does_not() {
+    let class_case = |context: &str| {
+        fixture()["cases"]
+            .as_array()
+            .expect("cases")
+            .iter()
+            .find(|case| case["context"] == context && field(case, "subject_class_uuid").is_some())
+            .cloned()
+            .expect("a class vector")
+    };
+    let rejected = |row: &Signed<LabEffectPayloadRow>| {
+        rejection("curated_lab_effect", row, LAB_EFFECT)
+            .expect("rebuilt")
+            .is_some()
+    };
+    let v2 = class_case("curated_lab_effect/v2");
+    assert!(row_from(&v2).reach_members_sha256.is_some());
+    let mut altered = recorded(&v2, row_from(&v2));
+    altered.payload.reach_members_sha256 = Some("0".repeat(64));
+    assert!(rejected(&altered));
+    let mut gone = recorded(&v2, row_from(&v2));
+    gone.payload.reach_members_sha256 = None;
+    assert!(rejected(&gone));
+
+    let v1 = class_case("curated_lab_effect/v1");
+    let mut old = recorded(&v1, row_from(&v1));
+    old.payload.reach_members_sha256 = Some("0".repeat(64));
+    assert!(!rejected(&old));
 }
 
 /// A recorded signature is rejected, with a reason, when the ruling's content, the
@@ -144,7 +180,7 @@ fn a_ruling_signature_verifies_only_over_the_content_it_signed() {
     let interaction_case = case("curated_interaction/v1");
     let fresh = || recorded(&interaction_case, interaction(&interaction_case));
     let rejected = |row: &Signed<InteractionPayloadRow>| {
-        rejection("curated_interaction", row, interaction_payload_fields)
+        rejection("curated_interaction", row, INTERACTION)
             .expect("rebuilt")
             .is_some()
     };
@@ -166,7 +202,7 @@ fn a_ruling_signature_verifies_only_over_the_content_it_signed() {
     // A context the service cannot rebuild is never trusted unchecked.
     let mut future = fresh();
     future.payload_context = "curated_interaction/v2".into();
-    let reason = rejection("curated_interaction", &future, interaction_payload_fields)
+    let reason = rejection("curated_interaction", &future, INTERACTION)
         .expect("rebuilt")
         .expect("rejected");
     assert!(reason.contains("curated_interaction/v2"), "{reason}");
@@ -182,19 +218,15 @@ fn a_ruling_signature_verifies_only_over_the_content_it_signed() {
     let condition_case = case("curated_condition/v1");
     let mut ruling = recorded(&condition_case, condition(&condition_case));
     ruling.payload.ruling = "indicated".into();
-    assert!(
-        rejection("curated_condition", &ruling, condition_payload_fields)
-            .expect("rebuilt")
-            .is_some()
-    );
+    assert!(rejection("curated_condition", &ruling, CONDITION)
+        .expect("rebuilt")
+        .is_some());
     let lab_case = case("curated_lab_effect/v1");
     let mut lab: Signed<LabEffectPayloadRow> = recorded(&lab_case, row_from(&lab_case));
     lab.payload.verdict = "withdrawn".into();
-    assert!(
-        rejection("curated_lab_effect", &lab, lab_effect_payload_fields)
-            .expect("rebuilt")
-            .is_some()
-    );
+    assert!(rejection("curated_lab_effect", &lab, LAB_EFFECT)
+        .expect("rebuilt")
+        .is_some());
 }
 
 /// Only a registry-`signed` revision that no signature confirmed is relabelled; the

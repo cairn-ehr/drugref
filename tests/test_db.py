@@ -418,6 +418,9 @@ def test_apply_migrations_is_idempotent(conn):
         # ruling-grain and drug-grain ruled-out views lab_effect_coverage reads.
         "lab_effect_class_no_cover", "lab_effect_role_ruled_out_by_ruling",
         "lab_effect_role_ruled_out",
+        # db/104 (#394): the lab-effect signing target, the ruling row plus the digest
+        # of its member snapshot.
+        "curated_lab_effect_payload",
     }
 
 

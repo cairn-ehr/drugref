@@ -8,8 +8,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use reviewer_domain::{
     ClassLabEffectRecord, ClassLabEffectTarget, CoMedication, CreateClassLabEffectRulingRequest,
     EnrolSigningKeyRequest, LabEffectDirection, LabEffectRole, LabEffectRuling, LabEffectVerdict,
-    PendingReviewSignature, PendingSignatureReason, ReviewKind, ReviewSignatureQuery,
-    SignatureStatus, SignedRevisionRecord, SubmitReviewSignatureRequest,
+    PendingReviewSignature, PendingSignatureReason, ReviewKind, ReviewSignatureChallenge,
+    ReviewSignatureQuery, SignatureStatus, SignedRevisionRecord, SubmitReviewSignatureRequest,
 };
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -91,7 +91,27 @@ async fn enrolled_reviewer(pool: &PgPool) -> (Uuid, SigningKey, String) {
     (reviewer_uuid, key, enrolled.key_fingerprint)
 }
 
+/// What db/104's view must compute for one class revision: SHA-256 (hex) of the member
+/// snapshot written beside it, the members sorted and comma-joined. Computed here from
+/// the snapshot row, independently of the view.
+async fn snapshot_sha256(pool: &PgPool, revision_id: i64) -> String {
+    let mut members: Vec<String> = sqlx::query_scalar::<_, Vec<Uuid>>(
+        "SELECT members FROM drugref.curated_lab_effect_reach WHERE curated_lab_effect_id = $1",
+    )
+    .bind(revision_id)
+    .fetch_one(pool)
+    .await
+    .expect("the revision's member snapshot")
+    .iter()
+    .map(Uuid::to_string)
+    .collect();
+    members.sort();
+    encode_hex(&Sha256::digest(members.join(",").as_bytes()))
+}
+
 /// Challenge, sign and submit one class revision; return the class record it gives back.
+/// Every class signature is made under version two and names the revision's member
+/// snapshot (issue 394).
 async fn sign(pool: &PgPool, target_key: &str, revision_id: i64) -> ClassLabEffectRecord {
     let (reviewer_uuid, key, key_fingerprint) = enrolled_reviewer(pool).await;
     let query = ReviewSignatureQuery {
@@ -104,7 +124,7 @@ async fn sign(pool: &PgPool, target_key: &str, revision_id: i64) -> ClassLabEffe
         .await
         .expect("challenge");
     assert_eq!(prepared.target_kind, "curated_lab_effect");
-    assert_eq!(prepared.payload_context, "curated_lab_effect/v1");
+    assert_eq!(prepared.payload_context, "curated_lab_effect/v2");
     let field = |name: &str| {
         prepared
             .fields
@@ -115,6 +135,11 @@ async fn sign(pool: &PgPool, target_key: &str, revision_id: i64) -> ClassLabEffe
             .clone()
     };
     assert_eq!(field("subject_kind").as_deref(), Some("class"));
+    assert_eq!(
+        field("reach_members_sha256"),
+        Some(snapshot_sha256(pool, revision_id).await),
+        "the signature covers the member snapshot"
+    );
     assert_eq!(field("subject_moiety_uuid"), None);
     assert_eq!(
         field("question_uuid"),
@@ -185,11 +210,11 @@ async fn live_class_ruling_is_pending_and_signs_round_trip() {
 }
 
 /// A class `does_not_hold` (issue 321) is pending as `does_not_hold · causes · high`,
-/// signs through challenge and submit like a `holds` (the same `curated_lab_effect/v1`
+/// signs through challenge and submit like a `holds` (the same `curated_lab_effect/v2`
 /// payload; its bytes are pinned by the published class `does_not_hold` vector), and the
 /// record it gives back reads it `signed`, which means the signature verified.
 #[tokio::test]
-#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/104"]
 async fn live_class_no_is_pending_and_signs_round_trip() {
     let pool = pool().await;
     let seed = seed_class(&pool).await;
@@ -206,6 +231,63 @@ async fn live_class_no_is_pending_and_signs_round_trip() {
     assert_eq!(live(&signed).verdict, LabEffectVerdict::DoesNotHold);
     assert_eq!(live(&signed).signature_status, SignatureStatus::Signed);
     assert!(pending_item(&pool, revision_id).await.is_none());
+}
+
+/// Issue 394: a class ruling signed BEFORE db/104 carries a version-one signature, which
+/// does not cover the member snapshot. It must keep reading `signed` (it is checked
+/// under the context recorded beside it) and must not come back as pending.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/104"]
+async fn live_a_class_ruling_signed_under_v1_still_reads_signed() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let record = create_class(&pool, &holds(&pool, seed.class_uuid).await, "Signer")
+        .await
+        .expect("holds");
+    let revision_id = live(&record).revision_id;
+    let (reviewer_uuid, key, key_fingerprint) = enrolled_reviewer(&pool).await;
+    let query = ReviewSignatureQuery {
+        kind: ReviewKind::ClassLabEffect,
+        target_key: record.target_key.clone(),
+        revision_id,
+        key_fingerprint: key_fingerprint.clone(),
+    };
+    // Today's challenge without the member digest is exactly the version-one payload.
+    let prepared = challenge(&pool, &query, reviewer_uuid)
+        .await
+        .expect("challenge");
+    let v1 = ReviewSignatureChallenge {
+        payload_context: "curated_lab_effect/v1".into(),
+        fields: prepared
+            .fields
+            .iter()
+            .filter(|field| field.name != "reach_members_sha256")
+            .cloned()
+            .collect(),
+        ..prepared.clone()
+    };
+    let payload = v1.canonical_payload().expect("a version-one payload");
+    sqlx::query(
+        "INSERT INTO drugref.assertion_signature \
+         (target_kind, target_id, payload_context, payload_digest, key_fingerprint, \
+          algorithm, signature, signed_at) \
+         VALUES ('curated_lab_effect', $1, 'curated_lab_effect/v1', $2, $3, 'Ed25519', \
+                 $4, $5::timestamptz)",
+    )
+    .bind(revision_id)
+    .bind(Sha256::digest(&payload).to_vec())
+    .bind(&key_fingerprint)
+    .bind(key.sign(&payload).to_bytes().to_vec())
+    .bind(&prepared.signed_at)
+    .execute(&pool)
+    .await
+    .expect("a version-one signature row");
+
+    assert!(pending_item(&pool, revision_id).await.is_none());
+    let loaded = crate::class_lab_effects::load_class(&pool, seed.class_uuid, Some("potassium"))
+        .await
+        .expect("class record");
+    assert_eq!(live(&loaded).signature_status, SignatureStatus::Signed);
 }
 
 /// #299 option 2: a signature row by an ACTIVE key over other bytes (copied from

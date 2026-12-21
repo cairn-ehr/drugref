@@ -1872,17 +1872,29 @@ previews again with a notice; the class screen lists a class "no"'s joiners with
 Against an older service the check says it is unavailable and a class "no" cannot be recorded. vitest 97 → 219 (two of
 them from the final review's fix wave); Python suite 4477 → 4480 (three CSS gate cases). PROJECT-NOTES § "Issue 321: a
 class "does not hold" from the reviewer app". **All three pull requests merged 2026-12-20** (392, 393, 398; issue 321
-closed). **What remains:** the owner's calls listed in PROJECT-NOTES § "Issue 321 across
-the round"; the manual walk of the two screens (not walked by eye; checklists in the same section); and **issue 394**
-(the member snapshot is not under the ruling's signature, though it now decides who reads "no effect"; owner decision),
-**issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
-review; owner decision), **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
-owner decision). **Issue 397 done 2026-12-20** (both writes read the record back after commit, off the table-wide
-lock; PROJECT-NOTES § "Lab-effect writes read the record back after commit"). **Issue 321's deferred review minors
-done 2026-12-21** (the write/preview tail order has one home, `no_effect::settle`; four live tests added; the ruling
-forms no longer say "will supersede" before the service has answered; PROJECT-NOTES § "Issue 321's small debts").
-Three app items are left for the owner's screen walk, as **issue 400** (screen-reader announcements, the typed-count
-box's place, a test of the forms' state machine).
+closed). **What remains:** the owner's calls listed in PROJECT-NOTES § "Issue 321 across the round"; the manual walk of
+the two screens (not walked by eye; checklists in the same section); and **issue 394** (the member snapshot was not
+under the ruling's signature, though it decides who reads "no effect"; **ruled and built 2026-12-22**, below), **issue
+395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final review;
+owner decision), **issue 396** (a member that leaves a class and rejoins is covered again with no preview; owner
+decision). **Issue 397 done 2026-12-20** (both writes read the record back after commit, off the table-wide lock;
+PROJECT-NOTES § "Lab-effect writes read the record back after commit"). **Issue 321's deferred review minors done
+2026-12-21** (the write/preview tail order has one home, `no_effect::settle`; four live tests added; the ruling forms no
+longer say "will supersede" before the service has answered; PROJECT-NOTES § "Issue 321's small debts"). Three app items
+are left for the owner's screen walk, as **issue 400** (screen-reader announcements, the typed-count box's place, a test
+of the forms' state machine).
+
+### A class ruling's signature covers its member list (#394) ✅ BUILT (2026-12-22) — `db/104`
+Owner rulings 2026-12-22 on issues 394, 395 and 396 (PROJECT-NOTES § "Owner rulings on issues 394, 395 and 396"); one
+pull request each, stacked on pull request 401. **Issue 394 (built):** `db/104` adds the view
+`curated_lab_effect_payload` (the ruling row plus `reach_members_sha256`, the SHA-256 of its member snapshot) and
+moves the kind to `curated_lab_effect/v2`, the repository's first payload version bump. Every class ruling, "holds"
+and "does not hold" alike, signs the digest; an altered snapshot now fails the ruling's signature and release
+verification; v1 signatures and releases still verify. The reviewer service issues challenges under v2 and checks a
+signature under whichever version it was recorded with. Suite 4480 → 4490. Left for the owner: **issue 402** (a class
+ruling signed before `db/104` is not offered for signing again). **Issue 395** (the preview lists unmasked drugs,
+under the digest guard) and **issue 396** (list every "no effect" an ingest creates, and hold publishing until a
+reviewer has seen it) follow.
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
