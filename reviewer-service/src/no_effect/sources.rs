@@ -23,12 +23,13 @@ fn role(value: &str) -> Result<LabEffectRole, AppError> {
 /// it came through (`None` for the drug's own ruling) and that class's name.
 type SourceRow = (Uuid, String, String, i64, Option<Uuid>, Option<String>);
 
-/// The ruled-out roles of the gained drugs, from `lab_effect_role_ruled_out` (the drug
-/// grain), keyed by pair. One entry per (role, ruling), so a role two rulings rule out is
-/// listed twice and every source is named. Order (the `NoEffectGain.roles` contract): by
-/// role (causes, more dangerous, monitoring, interferes), then this ruling, then the
-/// drug's own rulings, then class rulings, then by revision id. Only the directions some
-/// drug gained on are read (a class "no" on `high` never reads its members' `low` rows).
+/// The ruled-out roles of the listed drugs (gained or unmasked), from
+/// `lab_effect_role_ruled_out` (the drug grain), keyed by pair. One entry per (role,
+/// ruling), so a role two rulings rule out is listed twice and every source is named.
+/// Order (the `NoEffectGain.roles` contract): by role (causes, more dangerous, monitoring,
+/// interferes), then this ruling, then the drug's own rulings, then class rulings, then by
+/// revision id. Only the directions some drug is listed on are read (a class "no" on
+/// `high` never reads its members' `low` rows).
 pub(super) async fn role_sources(
     connection: &mut PgConnection,
     gains: &[NoEffectGain],
@@ -89,8 +90,8 @@ pub(super) async fn role_sources(
 
 /// The roles a class's own live rulings rule out on the analyte, for `High` then `Low`,
 /// from `lab_effect_role_ruled_out_by_ruling` (the ruling grain), in the fixed role order.
-/// [`change`] reads it after a class write; the class write's idempotent path reads it
-/// directly (nothing written, so "after" is "now"). The one home of this query.
+/// [`super::change`] reads it after a class write; the class write's idempotent path reads
+/// it directly (nothing written, so "after" is "now"). The one home of this query.
 pub(crate) async fn standing(
     connection: &mut PgConnection,
     class_uuid: Uuid,

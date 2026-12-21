@@ -58,6 +58,12 @@ describe("the typed count with unmasked drugs", () => {
     );
   });
 
+  it("names the drugs, not the member count, when only unmasked drugs are listed", () => {
+    expect(countPrompt(noEffectPreview({ unmasked: [drugB] }), 5, "Record withdrawal")).toBe(
+      'This ruling leaves 1 drug ruled out on all four roles or newly reading "no effect" (listed above). Type 1 to enable "Record withdrawal".',
+    );
+  });
+
   it("keeps Record disabled until that count is typed", () => {
     const request = { verdict: "withdrawn" };
     const answer = { request, preview: noEffectPreview({ counts: false, unmasked: [drugB] }) };

@@ -117,9 +117,10 @@ pub struct NoEffectPreview {
     /// Drugs whose four roles were ALREADY ruled out and that the write newly leaves
     /// reading "no effect", because it removes what masked them: it takes back or
     /// revises a "holds" or a "cannot be established", or answers the last open label
-    /// reading (issue 395). Every entry's `state_after` is `ruled_no_effect`; a drug is
-    /// never in both `gains` and `unmasked`. `None` only when decoded from a service
-    /// older than this field, which never looked: the screen must then say so.
+    /// reading (issue 395). Every entry's `state_after` is `ruled_no_effect`; a (drug,
+    /// direction) pair is never in both `gains` and `unmasked`, though one drug can be,
+    /// once per direction. `None` only when decoded from a service older than this
+    /// field, which never looked: the screen must then say so.
     #[serde(default)]
     pub unmasked: Option<Vec<NoEffectGain>>,
     /// Drugs that stop being "no effect".

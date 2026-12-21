@@ -315,10 +315,13 @@ async fn live_no_effect_change_reports_a_gain_with_its_sources_and_standing() {
     let after = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("after");
+    assert!(after.no_effect.contains(&(drug, LabEffectDirection::High)));
     let again = change(&mut tx, &after, &concerned, "potassium", new_id, None, true)
         .await
         .expect("change");
     assert!(again.gains.is_empty() && again.losses.is_empty() && again.standing.is_none());
+    // It already read "no effect" before, so it is not listed as unmasked either.
+    assert_eq!(again.unmasked, Some(Vec::new()));
     assert_eq!(again.digest, EMPTY_DIGEST);
 }
 

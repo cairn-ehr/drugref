@@ -9866,10 +9866,11 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     8. **One-member class.** A class "no" preview on a one-member class reads "Covers the 1 member listed below as
        it is now. …".
 - **Known small debts.** Most were paid on 2026-12-21 (§ "Issue 321's small debts"). **What is left is issue 400, all
-  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and `role="alert"` inside it
-  may announce twice (needs a screen reader to judge); the forms' state machine (the sequence guard, the
-  `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test harness); the
-  typed-count box sits after the member list rather than with the gains (a layout call for the owner's screen walk).
+  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and
+  `role="alert"` inside it may announce twice (needs a screen reader to judge); the forms' state machine (the sequence
+  guard, the `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test
+  harness); the typed-count box sits after the member list rather than with the gains (a layout call for the owner's
+  screen walk).
 
 ## Lab-effect writes read the record back after commit (#397, 2026-12-20) — no migration, suite unchanged
 
@@ -9982,7 +9983,7 @@ touches; a branch from `main` would conflict with it in the three state document
   chosen: in-database membership history was set aside under issue 258. Built: § "Every "no effect" an ingest creates is
   listed, and publishing waits" below.
 
-### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4490
+### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4491
 
 **The defect.** A lab-effect signature covered the ruling row only (`curated_lab_effect/v1`). Since `db/103` the member
 snapshot in `curated_lab_effect_reach` decides who a class "does not hold" covers, so the list that decides which
@@ -10039,7 +10040,7 @@ release still verified.
   (a v2 class signature stops verifying when the digest changes or goes; a v1 one does not) and one new live test (a
   class ruling signed under v1 still reads signed and is not pending; removing v1 from `LAB_EFFECT` makes it fail);
   the live class signing helper now checks the challenge's digest against one computed from the snapshot row.
-- **Counts.** Python 4480 → 4490. `reviewer-service` 41 → 42 database-free, live 99 → 100 (**the live tests need
+- **Counts.** Python 4480 → 4491. `reviewer-service` 41 → 42 database-free, live 99 → 101 (**the live tests need
   `db/104`**); `reviewer-domain` 55; `src-tauri` 22; vitest 223 → 224.
 - **Not checked.** No screen was walked. The live tests ran on a scratch copy (`drugref_sign394`, dropped); no lab
   database carries `db/104`.
@@ -10066,7 +10067,8 @@ previewed nothing and needed no digest. Now it is listed and guarded. Pull reque
   established" withdrawn; the same revised to "does not hold"; the drug's own "does not hold" answering its last open
   label reading (four roles ruled out by class rulings, which never answer a reading); a class "holds" withdrawn or
   revised to "does not hold" (it follows current members, so it masked a member whose own rulings rule out all four). A
-  fifth test pins that a gain that reads "no effect" at once is a gain only: a drug is never in both lists.
+  fifth test pins that a gain that reads "no effect" at once is a gain only: a (drug, direction) pair is never in both
+  lists (one drug can be, once per direction).
 - **Wire.** `NoEffectPreview.unmasked: Option<Vec<NoEffectGain>>` (`reviewer-domain/src/no_effect.rs`),
   `#[serde(default)]`: `None` only from a service older than this, which the app reports as "cannot list". Each entry
   carries the ruling behind each of its four roles, like a gain.
@@ -10094,8 +10096,8 @@ previewed nothing and needed no digest. Now it is listed and guarded. Pull reque
 - **Test-first, honestly.** The service logic was written before its tests. The tests were then proven by two mutation
   runs: with the unmasking branch forced off, six of the nine new tests fail; with the guard ignoring the unmasked list,
   the guard's unit test fails. The app tests were written first and seen failing (10 of 11).
-- **Counts.** Python unchanged (4490; no Python or SQL changed). `reviewer-service` 42 → 43 database-free, live 100 →
-  107; `reviewer-domain` 55 → 56; `src-tauri` 22; vitest 224 → 235.
+- **Counts.** Python unchanged (4491; no Python or SQL changed). `reviewer-service` 42 → 43 database-free, live 101 →
+  109; `reviewer-domain` 55 → 56; `src-tauri` 22; vitest 224 → 236.
 - **Not checked.** No screen was walked. The live tests ran on the scratch copy; the list's size on the largest class
   (3,626 members) was not timed, though it adds no query: the "before" read returns one more column and the role sources
   are read once for both lists.
@@ -10106,7 +10108,7 @@ Code map: `reviewer-service/src/no_effect.rs` (`Before`, `read_before`, `change`
 "does not hold" covers only the members it was previewed for" (decision 6) and the user manual.
 
 
-### Every "no effect" an ingest creates is listed, and publishing waits (#396, 2026-12-22) — `db/105`, suite 4490 → 4516
+### Every "no effect" an ingest creates is listed, and publishing waits (#396, 2026-12-22) — `db/105`, suite 4491 → 4517
 
 Owner ruling: option 3, made wider. A ruling write previews every drug it would leave reading "no effect" (issues 321
 and 395). An ingest writes no ruling and shows nobody anything, yet it can make a drug read "no effect". Pull request
@@ -10161,8 +10163,8 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
 - **Test-first, honestly.** The three route tests were red first (above). The other tests were written after the code; a
   mutation run then failed six of them (no "before" comparison; no "still reads no effect" join; the digest check off;
   exit code always 0).
-- **Counts.** Python 4490 → 4516. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
-  at `db/105`: 107).
+- **Counts.** Python 4491 → 4517. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
+  at `db/105`: 109).
 - **Not checked.** `ingest_no_effect_unseen` was not timed on a full registry with findings in it (no lab database
   carries `db/105`; it is bounded by the one-second whole-database read). No real ingest was run end to end with the new
   triggers: the tests open and finish runs by hand and call the lab ingest's own clear step.
@@ -10663,7 +10665,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4516 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4517 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

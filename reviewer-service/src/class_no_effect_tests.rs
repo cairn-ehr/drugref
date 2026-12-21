@@ -409,8 +409,9 @@ async fn live_a_first_class_no_still_needs_a_member_reading() {
 
 /// A preview of an identical class "no" writes nothing (`unchanged`), but still says where
 /// the class stands (owner ruling 1: every class "no" preview does). The write of the same
-/// request writes nothing either: the row count is what is checked. It sends no digest:
-/// the write's idempotent path returns before any digest is read.
+/// request writes nothing either: the row count is what is checked. It is sent both with
+/// no digest and with the previewed one (what the app sends): the write's idempotent path
+/// returns before any digest is read, so neither is refused.
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
 async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() {
@@ -436,11 +437,17 @@ async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() 
     };
     assert_eq!(shown.standing, Some(vec![high, low]));
     let rows = class_rows(&pool, seed.class_uuid).await;
-    create_class(&pool, &again, "tester")
-        .await
-        .expect("an identical write is no error");
-    assert_eq!(class_rows(&pool, seed.class_uuid).await, rows);
+    for sent in [None, Some(shown.digest.clone())] {
+        again.expected_no_effect_digest = sent;
+        create_class(&pool, &again, "tester")
+            .await
+            .expect("an identical write is no error");
+        assert_eq!(class_rows(&pool, seed.class_uuid).await, rows);
+    }
 }
 
 #[path = "no_effect_race_tests.rs"]
 mod race_tests;
+
+#[path = "class_no_effect_unmask_tests.rs"]
+mod unmask_tests;

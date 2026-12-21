@@ -139,8 +139,9 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
 The live tests need a database at `db/104` or later (the lab-effect checks and the
 unsigned-ack list need `db/098`, the commit-wait test of #376 needs `db/100`, the class
 "does not hold" tests of issue 321 need `db/103`, and the lab-effect signing tests of
-issue 394 need `db/104`), and `drugref_test` stops at `db/078`. Copy it, migrate the copy, run the whole ignored set, then drop the copy. Never
-point these tests at a lab database:
+issue 394 need `db/104`), and `drugref_test` stops at `db/078`. Copy it, migrate the
+copy, run the whole ignored set, then drop the copy. Never point these tests at a lab
+database:
 
 ```sh
 createdb -h localhost -p 5532 -U postgres -T drugref_test drugref_review_class_scratch

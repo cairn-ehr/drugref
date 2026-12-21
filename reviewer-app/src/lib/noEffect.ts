@@ -148,7 +148,11 @@ function drugCount(listed: NoEffectGain[]): number {
   return new Set(listed.map((gain): string => gain.moietyUuid)).size;
 }
 
-/** Every drug the preview lists: the gains and the unmasked drugs (the service never puts one in both). */
+/**
+ * Every drug the preview lists: the gains and the unmasked drugs. The service never puts one
+ * (drug, direction) pair in both, but one drug can be in both, once per direction, so count
+ * drugs by `moietyUuid` (as `drugCount` does), never by entry.
+ */
 function listedDrugs(preview: NoEffectPreview): NoEffectGain[] {
   return [...preview.gains, ...(preview.unmasked ?? [])];
 }

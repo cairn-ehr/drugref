@@ -1891,7 +1891,7 @@ pull request each, stacked on pull request 401. **Issue 394 (built):** `db/104` 
 moves the kind to `curated_lab_effect/v2`, the repository's first payload version bump. Every class ruling, "holds"
 and "does not hold" alike, signs the digest; an altered snapshot now fails the ruling's signature and release
 verification; v1 signatures and releases still verify. The reviewer service issues challenges under v2 and checks a
-signature under whichever version it was recorded with. Suite 4480 → 4490. Left for the owner: **issue 402** (a class
+signature under whichever version it was recorded with. Suite 4480 → 4491. Left for the owner: **issue 402** (a class
 ruling signed before `db/104` is not offered for signing again). **Issue 395** (the preview lists unmasked drugs,
 under the digest guard) and **issue 396** (list every "no effect" an ingest creates, and hold publishing until a
 reviewer has seen it) follow.
@@ -1902,7 +1902,7 @@ ruled out (a "holds" or "cannot be established" taken back or revised to "does n
 "holds"; or the last open label reading answered) now lists that drug in its preview as "unmasked", and the digest guard
 covers that list: the write is refused when the list differs from the one previewed, and an unmasking write must carry a
 digest. On the class form the unmasked drugs count toward the typed number. One live test per path; two mutation runs
-proved the tests. Python suite unchanged; service live tests 100 → 107, vitest 224 → 235. PROJECT-NOTES § "The preview
+proved the tests. Python suite unchanged; service live tests 101 → 109, vitest 224 → 236. PROJECT-NOTES § "The preview
 lists the drugs a write unmasks".
 
 
@@ -1912,7 +1912,7 @@ were run as failing tests first (a drug rejoins a class; a label is rebuilt with
 stops reaching a drug). `db/105` records who reads "no effect" when an ingest run opens and, when it finishes, makes
 every pair that newly does a finding of that run. `drugref audit no-effect` lists the findings no reviewer has seen and
 records a reviewer's "seen" against a digest of the list; `drugref publish` refuses while any is unseen and still reads
-"no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4490 → 4516.
+"no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4491 → 4517.
 Left for the owner: **issue 405** (the "seen" records are not in the release archive) and **issue 406** (the list is
 command-line only and "seen" is not signed). PROJECT-NOTES § "Every "no effect" an ingest creates is listed, and
 publishing waits". This ends the three rulings of 2026-12-22.

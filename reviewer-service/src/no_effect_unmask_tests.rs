@@ -224,6 +224,82 @@ async fn live_withdrawing_the_drugs_own_mask_is_reported_as_unmasked() {
     }
 }
 
+/// A mask on `unspecified` masks both directions, so withdrawing it unmasks the drug on
+/// each direction it rules out all four roles on: two entries, each with its four roles,
+/// under one digest of two unmasked pairs (a lost or merged direction would fail here).
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_withdrawing_a_mask_unmasks_both_directions() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let drug = seed.silent_member;
+    let mut tx = pool.begin().await.expect("tx");
+    let subject = RulingSubject::Moiety(drug);
+    let no = LabEffectVerdict::DoesNotHold;
+    for direction in [HIGH, LabEffectDirection::Low] {
+        for role in ROLES {
+            rule(&mut tx, subject, direction, role, no, None).await;
+        }
+    }
+    let role = LabEffectRole::Causes;
+    let old = rule(
+        &mut tx,
+        subject,
+        UNSPECIFIED,
+        role,
+        LabEffectVerdict::Holds,
+        None,
+    )
+    .await;
+    let concerned = [drug];
+    let before = read_before(&mut tx, &concerned, "potassium")
+        .await
+        .expect("before");
+    assert!(
+        before.no_effect.is_empty(),
+        "masked on both directions before"
+    );
+    let new_id = throwaway_id();
+    rule(
+        &mut tx,
+        subject,
+        UNSPECIFIED,
+        role,
+        LabEffectVerdict::Withdrawn,
+        Some(new_id),
+    )
+    .await;
+    supersede(&mut tx, old, new_id).await.expect("supersede");
+    let shown = change(
+        &mut tx,
+        &before,
+        &concerned,
+        "potassium",
+        new_id,
+        None,
+        false,
+    )
+    .await
+    .expect("change");
+    assert!(shown.gains.is_empty() && shown.losses.is_empty());
+    let unmasked = shown.unmasked.as_ref().expect("this service lists them");
+    let both: BTreeSet<Pair> = [(drug, HIGH), (drug, LabEffectDirection::Low)].into();
+    let listed: BTreeSet<Pair> = unmasked
+        .iter()
+        .map(|g| (g.moiety_uuid, g.direction))
+        .collect();
+    assert_eq!(listed, both);
+    assert_eq!(unmasked.len(), 2);
+    for entry in unmasked {
+        let roles: BTreeSet<LabEffectRole> = entry.roles.iter().map(|r| r.role).collect();
+        assert_eq!(roles.len(), 4, "{:?} names its four roles", entry.direction);
+    }
+    let digest = digest_of_pairs(&mut tx, &BTreeSet::new(), &both)
+        .await
+        .expect("digest");
+    assert_eq!(shown.digest, digest);
+}
+
 /// The issue comment's second path: the drug's own "holds" or "cannot be established"
 /// revised to "does not hold".
 #[tokio::test]
@@ -315,7 +391,7 @@ async fn live_a_class_holds_taken_back_or_revised_is_reported_as_unmasked() {
 }
 
 /// A drug that newly has all four roles ruled out is a gain and only a gain, even when
-/// it reads "no effect" at once: the two lists never name the same drug.
+/// it reads "no effect" at once: the two lists never name the same (drug, direction).
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
 async fn live_a_gain_is_never_also_listed_as_unmasked() {

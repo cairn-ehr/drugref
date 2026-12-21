@@ -9,9 +9,10 @@
 //!
 //! The dry run runs the real write in a transaction: read [`read_before`] (before),
 //! insert the ruling (in a preview with a [`throwaway_id`]), then [`settle`]: read
-//! [`change`] (after) and roll back (preview), or check with [`guard`] and commit (write). The rules
-//! "who a ruling covers" and "four means all" live only in the database (`db/103`'s
-//! views); this module reads them and decides nothing itself.
+//! [`change`] (after) and, on a write, check it with [`guard`]. The caller then rolls
+//! back (preview) or commits (write). The rules "who a ruling covers" and "four means
+//! all" live only in the database (`db/103`'s views); this module reads them and
+//! decides nothing itself.
 //!
 //! Every function here takes the caller's connection: call them on the write's own
 //! transaction (READ COMMITTED, the target lock held), so the reads see its uncommitted
@@ -40,8 +41,8 @@ pub(crate) use sources::standing;
 pub(crate) enum Mode<'a> {
     /// Run every step, report the consequence, then roll back. Nothing is kept.
     Preview,
-    /// Write and commit, but only if the gains match `expected_digest`, the digest of
-    /// the preview the reviewer saw (`expectedNoEffectDigest` on the request).
+    /// Write and commit, but only if the gains and unmasked drugs match `expected_digest`,
+    /// the digest of the preview the reviewer saw (`expectedNoEffectDigest` on the request).
     Write {
         /// The digest sent with the request; `None` when the client sent none.
         expected_digest: Option<&'a str>,
@@ -270,7 +271,8 @@ pub(crate) async fn change(
             .filter(|roles| has_all_four_roles(roles))
             .ok_or_else(|| {
                 AppError::internal(format!(
-                    "{} gained \"no effect\" without all four roles ruled out; preview it again",
+                    "{} is listed as reading \"no effect\" without all four roles ruled out; \
+                     preview it again",
                     gain.display_name
                 ))
             })?;
