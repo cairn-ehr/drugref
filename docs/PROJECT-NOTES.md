@@ -9867,10 +9867,11 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
     8. **One-member class.** A class "no" preview on a one-member class reads "Covers the 1 member listed below as
        it is now. …".
 - **Known small debts.** Most were paid on 2026-12-21 (§ "Issue 321's small debts"). **What is left is issue 400, all
-  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and `role="alert"` inside it
-  may announce twice (needs a screen reader to judge); the forms' state machine (the sequence guard, the
-  `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test harness); the
-  typed-count box sits after the member list rather than with the gains (a layout call for the owner's screen walk).
+  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and
+  `role="alert"` inside it may announce twice (needs a screen reader to judge); the forms' state machine (the sequence
+  guard, the `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test
+  harness); the typed-count box sits after the member list rather than with the gains (a layout call for the owner's
+  screen walk).
 
 ## Lab-effect writes read the record back after commit (#397, 2026-12-20) — no migration, suite unchanged
 

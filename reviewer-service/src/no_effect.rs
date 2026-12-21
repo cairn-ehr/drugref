@@ -9,9 +9,10 @@
 //!
 //! The dry run runs the real write in a transaction: read [`ruled_out_pairs`] (before),
 //! insert the ruling (in a preview with a [`throwaway_id`]), then [`settle`]: read
-//! [`change`] (after) and roll back (preview), or check with [`guard`] and commit (write). The rules
-//! "who a ruling covers" and "four means all" live only in the database (`db/103`'s
-//! views); this module reads them and decides nothing itself.
+//! [`change`] (after) and, on a write, check it with [`guard`]. The caller then rolls
+//! back (preview) or commits (write). The rules "who a ruling covers" and "four means
+//! all" live only in the database (`db/103`'s views); this module reads them and
+//! decides nothing itself.
 //!
 //! Every function here takes the caller's connection: call them on the write's own
 //! transaction (READ COMMITTED, the target lock held), so the reads see its uncommitted
