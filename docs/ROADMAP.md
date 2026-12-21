@@ -1902,7 +1902,7 @@ ruled out (a "holds" or "cannot be established" taken back or revised to "does n
 "holds"; or the last open label reading answered) now lists that drug in its preview as "unmasked", and the digest guard
 covers that list: the write is refused when the list differs from the one previewed, and an unmasking write must carry a
 digest. On the class form the unmasked drugs count toward the typed number. One live test per path; two mutation runs
-proved the tests. Python suite unchanged; service live tests 100 → 107, vitest 224 → 235. PROJECT-NOTES § "The preview
+proved the tests. Python suite unchanged; service live tests 101 → 109, vitest 224 → 236. PROJECT-NOTES § "The preview
 lists the drugs a write unmasks". **Issue 396** follows.
 
 

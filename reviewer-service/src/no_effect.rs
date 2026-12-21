@@ -41,8 +41,8 @@ pub(crate) use sources::standing;
 pub(crate) enum Mode<'a> {
     /// Run every step, report the consequence, then roll back. Nothing is kept.
     Preview,
-    /// Write and commit, but only if the gains match `expected_digest`, the digest of
-    /// the preview the reviewer saw (`expectedNoEffectDigest` on the request).
+    /// Write and commit, but only if the gains and unmasked drugs match `expected_digest`,
+    /// the digest of the preview the reviewer saw (`expectedNoEffectDigest` on the request).
     Write {
         /// The digest sent with the request; `None` when the client sent none.
         expected_digest: Option<&'a str>,
@@ -271,7 +271,8 @@ pub(crate) async fn change(
             .filter(|roles| has_all_four_roles(roles))
             .ok_or_else(|| {
                 AppError::internal(format!(
-                    "{} gained \"no effect\" without all four roles ruled out; preview it again",
+                    "{} is listed as reading \"no effect\" without all four roles ruled out; \
+                     preview it again",
                     gain.display_name
                 ))
             })?;

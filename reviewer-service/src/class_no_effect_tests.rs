@@ -448,3 +448,6 @@ async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() 
 
 #[path = "no_effect_race_tests.rs"]
 mod race_tests;
+
+#[path = "class_no_effect_unmask_tests.rs"]
+mod unmask_tests;

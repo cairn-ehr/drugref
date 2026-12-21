@@ -68,10 +68,10 @@ mask away: a "holds" or a "cannot be established" taken back or revised to "does
 "holds" that was all that stated an effect for a member), or the drug's own "does not hold" that answers its last open
 label reading. Such a write changes no role, so it gained nothing, yet the drug reads "no effect" the moment it is
 saved. The preview now lists every such drug as "unmasked": all four roles ruled out before and after the write, reading
-"no effect" after it and not before. A drug is never in both lists. The digest of decision 4 covers the unmasked list
-too, with its own spelling, so a write that would unmask a different set of drugs than its preview showed is refused in
-the same way, and a write that unmasks any drug must carry a digest. On the class form the unmasked drugs count toward
-the typed number.
+"no effect" after it and not before. A drug and direction are never in both lists (one drug can be, once per direction:
+gained on one, unmasked on the other). The digest of decision 4 covers the unmasked list too, with its own spelling, so
+a write that would unmask a different set of drugs than its preview showed is refused in the same way, and a write that
+unmasks any drug must carry a digest. On the class form the unmasked drugs count toward the typed number.
 
 ## Consequences
 

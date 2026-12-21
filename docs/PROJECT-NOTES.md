@@ -10066,7 +10066,8 @@ previewed nothing and needed no digest. Now it is listed and guarded. Pull reque
   established" withdrawn; the same revised to "does not hold"; the drug's own "does not hold" answering its last open
   label reading (four roles ruled out by class rulings, which never answer a reading); a class "holds" withdrawn or
   revised to "does not hold" (it follows current members, so it masked a member whose own rulings rule out all four). A
-  fifth test pins that a gain that reads "no effect" at once is a gain only: a drug is never in both lists.
+  fifth test pins that a gain that reads "no effect" at once is a gain only: a (drug, direction) pair is never in both
+  lists (one drug can be, once per direction).
 - **Wire.** `NoEffectPreview.unmasked: Option<Vec<NoEffectGain>>` (`reviewer-domain/src/no_effect.rs`),
   `#[serde(default)]`: `None` only from a service older than this, which the app reports as "cannot list". Each entry
   carries the ruling behind each of its four roles, like a gain.
@@ -10094,8 +10095,8 @@ previewed nothing and needed no digest. Now it is listed and guarded. Pull reque
 - **Test-first, honestly.** The service logic was written before its tests. The tests were then proven by two mutation
   runs: with the unmasking branch forced off, six of the nine new tests fail; with the guard ignoring the unmasked list,
   the guard's unit test fails. The app tests were written first and seen failing (10 of 11).
-- **Counts.** Python unchanged (4490; no Python or SQL changed). `reviewer-service` 42 → 43 database-free, live 100 →
-  107; `reviewer-domain` 55 → 56; `src-tauri` 22; vitest 224 → 235.
+- **Counts.** Python unchanged (4491; no Python or SQL changed). `reviewer-service` 42 → 43 database-free, live 101 →
+  109; `reviewer-domain` 55 → 56; `src-tauri` 22; vitest 224 → 236.
 - **Not checked.** No screen was walked. The live tests ran on the scratch copy; the list's size on the largest class
   (3,626 members) was not timed, though it adds no query: the "before" read returns one more column and the role sources
   are read once for both lists.
