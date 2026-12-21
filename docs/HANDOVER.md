@@ -13,13 +13,14 @@
 
 ## ⇒ NEXT
 
-**Owner rulings 2026-12-22 on issues 394, 395, 396** (PROJECT-NOTES § of that name): one PR each, stacked on PR 401,
-which is **not merged (its reworded sentence awaits the owner): do not merge it.** **Issues 394, 395 built** (`db/104`:
-a class ruling signs its member list; previews list the drugs a write unmasks, digest-guarded). **⇒ NEXT (agent): issue
-396** (list every "no effect" an ingest creates, hold publishing until a reviewer has seen it; **a failing test
-first**). **⇒ OWNER:** rule on PR 401; confirm the calls of issues 394 and 395, decide **issue 402** (re-signing class
-rulings signed before `db/104`); confirm issue 321's calls; walk both screens on a scratch copy of `drugref_items389` at
-`db/104`, judging issue 400 there (never walked by eye). **⇒ OWNER: make #124's check required** (branch protection:
+**Owner rulings 2026-12-22 on issues 394, 395, 396** (PROJECT-NOTES), a PR each, stacked on PR 401 (**not merged: its
+reworded sentence awaits the owner; do not merge it**). **All built:** 394 (`db/104`: class rulings sign their member
+list), 395 (previews list unmasked drugs, digest-guarded), 396 (`db/105`: `drugref publish` refuses until a reviewer has
+seen every "no effect" an ingest created: **run `drugref audit no-effect` after each ingest**). **⇒ NEXT (agent):
+nothing queued.** **⇒ OWNER:** rule on PR 401, then merge PRs 403, 404 and 396's in order; confirm the builder's calls
+of issues 394–396; decide **issues 402** (re-sign pre-`db/104` class rulings), **405** ("seen" is not archived), **406**
+(the list is CLI-only, "seen" unsigned); confirm issue 321's calls; walk both screens (never walked by eye) on a scratch
+copy of `drugref_items389` at `db/105`, judging issue 400. **⇒ OWNER: make #124's check required** (branch protection:
 `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on its own line;
 elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
 CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits
@@ -106,8 +107,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #396, #400,
-#402;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #402,
+#405, #406;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
 #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
 **#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
 every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
@@ -119,8 +120,7 @@ every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, th
 - **The lab databases** (never patch any): `drugref_items389` (SPL_LAB run 26) ← `drugref_classes385` (`db/102`, run 25)
   ← `drugref_rulings356` (run 24) ← `drugref_own358` (`db/100`, run 23) ← `drugref_alias304` (`db/099`, SPL run 22) ←
   `drugref_quote294` (`db/094`, run 21) ← `drugref_lab304` (`db/093`, run 20: the `--seed 304` sample). **Scratch, not
-  in it:** `drugref_no321`, issue 321's synthetic timing seed (300 drug rulings + 8 class "does not hold", migrated to
-  `db/103`): never a template (use `drugref_items389`).
+  in it:** `drugref_no321`, issue 321's synthetic timing seed (`db/103`): never a template (use `drugref_items389`).
 - **Every older named database** (`drugref_hygiene214` SPL run 19, `drugref_excl248`, the FDA-CYP / names chain, the
   allergy / class rounds', the pre-`db/054` ones; `drugref176` REFUSES to migrate) is in PROJECT-NOTES § "How to run
   / test". **Never patch one; rebuild under a new name. Never use `drugref_names243` as a template.** Create a test

@@ -9974,12 +9974,13 @@ touches; a branch from `main` would conflict with it in the three state document
   guard, so the save is refused if the list has changed. The issue's comment names two more unmasking paths (a class
   "holds" revised to "does not hold" or withdrawn; a drug's own "holds" or "cannot be established" revised to "does
   not hold") that the same list must cover. Built: § "The preview lists the drugs a write unmasks" below.
-- **Issue 396: option 3, wider than the issue words it.** After each ingest, list every (drug, analyte, direction)
-  that newly reads "no effect", and hold publishing until a reviewer has seen the list. Wider than "all four roles
-  newly ruled out", because an ingest can also unmask a drug whose four roles were already ruled out: the label
-  tables are cleared and rebuilt, and a class "holds" follows current members (design spec section 1 mentions the
-  re-ingest case). That route was found by reading the code and has not been run: **check it with a failing test
-  first.** Option 2 is not chosen: in-database membership history was set aside under issue 258.
+- **Issue 396: option 3, wider than the issue words it.** After each ingest, list every (drug, analyte, direction) that
+  newly reads "no effect", and hold publishing until a reviewer has seen the list. Wider than "all four roles newly
+  ruled out", because an ingest can also unmask a drug whose four roles were already ruled out: the label tables are
+  cleared and rebuilt, and a class "holds" follows current members (design spec section 1 mentions the re-ingest case).
+  That route was found by reading the code and has not been run: **check it with a failing test first.** Option 2 is not
+  chosen: in-database membership history was set aside under issue 258. Built: § "Every "no effect" an ingest creates is
+  listed, and publishing waits" below.
 
 ### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4490
 
@@ -10103,6 +10104,74 @@ Code map: `reviewer-service/src/no_effect.rs` (`Before`, `read_before`, `change`
 `no_effect/sources.rs`, `no_effect_unmask_tests.rs`, `lab_effect_write_tests.rs`; `reviewer-domain/src/no_effect.rs`;
 `reviewer-app/src/lib/noEffect.ts`, `noEffectTypes.ts`, `NoEffectPreview.svelte`; docs-site decision record "A class
 "does not hold" covers only the members it was previewed for" (decision 6) and the user manual.
+
+
+### Every "no effect" an ingest creates is listed, and publishing waits (#396, 2026-12-22) — `db/105`, suite 4490 → 4516
+
+Owner ruling: option 3, made wider. A ruling write previews every drug it would leave reading "no effect" (issues 321
+and 395). An ingest writes no ruling and shows nobody anything, yet it can make a drug read "no effect". Pull request
+stacked on issue 395's branch (`feat/395-preview-unmasked`).
+
+- **The routes were run before anything was built**, as the ruling asked (two of the three were found by reading
+  `db/103`). `tests/test_ingest_no_effect.py`'s first three tests, in a temporary form that only asked whether
+  publishing was refused, each showed the drug reading `ruled_no_effect` with no ruling written, and then failed with
+  "DID NOT RAISE". (1) Issue 396's four steps: a drug leaves a class and rejoins it after its other two roles were ruled
+  out. (2) The label tables are cleared (`spl_lab_evidence.clear_source_spl_lab`, what the lab ingest calls) and rebuilt
+  without the reading that masked a drug whose four roles are ruled out. (3) A class "holds" stops reaching a drug that
+  left the class and was all that stated an effect for it. All three are real.
+- **The rule, in `db/105`, at the ingest choke point `db/083` already uses** (`ingest_run`: every orchestrator opens a
+  run with `provenance.open_run`, which commits the row before any work, and stamps it finished in its final
+  transaction). When a run OPENS, the trigger `ingest_run_no_effect_before` records every pair that reads "no effect"
+  (`ingest_no_effect_before`). When the run FINISHES, the deferred trigger `ingest_run_no_effect_findings` writes one
+  `ingest_no_effect_finding` per pair that reads "no effect" and is not in that record. `ingest_no_effect_seen` records
+  that a reviewer has seen a finding. All three tables are insert-only. `lab_effect_no_effect_now`
+  (`lab_effect_coverage.state = 'ruled_no_effect'`) is the one reading of "reads no effect"; the roles are never counted
+  again.
+- **What publishing waits for: `ingest_no_effect_unseen`**, a finding nobody has seen whose pair still reads "no
+  effect". `releases.publish` calls `ingest_no_effect.refuse_if_unseen` before it writes anything (`UnseenNoEffect`);
+  `drugref publish` prints the count and the command, exit 1.
+- **The operator's surface.** `drugref audit no-effect` lists the unseen findings by run, with the drug, analyte and
+  direction, and ends with a 12-digit digest of the list; exit 3 when there are any, like `drugref audit departures`.
+  `drugref audit no-effect --seen-by NAME --digest D` records the reviewer's name against exactly the list that digest
+  names and is refused (exit 1, nothing written) if the list changed. Every `drugref ingest ...` ends with one line when
+  something is unseen (`cli_no_effect.noted_after_ingest`, called from `cli.main`).
+- **What is not a finding.** A "no effect" a ruling write made between two ingests is in the next run's "before" record:
+  its reviewer saw the preview. A ruling written while a run is open is listed (a second look, never a miss). A run with
+  no "before" rows (opened before `db/105`, or with nothing reading "no effect") makes every pair a finding: fail
+  closed. A finding whose pair stopped reading "no effect" holds nothing back, and is listed again if the pair reads "no
+  effect" again unseen.
+- **The cover rule is unchanged** (`db/103`: snapshot AND current member; a drug that rejoins is covered again). Option
+  2 was not chosen: it needs the membership history set aside under issue 258.
+- **Cost.** Each run open and each run finish reads the coverage of the whole database once: 1.06 s on `drugref_no321`
+  (19,438 drugs, 7 analytes, 3,292 pairs reading "no effect"; read-only timing). The Python suite went from about 178 s
+  to 194 s, the service's live set from 12 s to 20 s on the scratch copy.
+- **Trap: a new run row now reads the lab-effect views.** `INSERT INTO ingest_run` fires the "before" trigger, which
+  reads `lab_effect_coverage`. A test or migration that drops a view under it (`DROP ... CASCADE` on a class table does)
+  must insert its run row first; `tests/test_db.py`'s migration-003 test was reordered for this. The trigger fails
+  loudly on purpose: a skipped record would be silent.
+- **Left for the owner, lodged.** Issue 405: `ingest_no_effect_seen` is not in the release archive, so a replay cannot
+  restore who saw which finding (listed in `release_archive.NOT_EXPORTED`; the same question as issue 275, because a
+  finding names a local run id). Issue 406: the list is on the command line only, the reviewer's name is typed by
+  whoever runs the command, and the record is not signed.
+- **Builder's calls, for the owner to confirm.** (1) What is held is the release, not the database: the drug reads "no
+  effect" in the ingested database until a reviewer acts. (2) "Seen" is recorded for the whole list at once, against a
+  digest, by name; it changes no answer. (3) A finding stops holding publishing when its drug stops reading "no effect",
+  without anyone seeing it. (4) The record of "before" is taken per run, so a "no effect" made by a ruling during a long
+  ingest is listed for a second look.
+- **Test-first, honestly.** The three route tests were red first (above). The other tests were written after the code; a
+  mutation run then failed six of them (no "before" comparison; no "still reads no effect" join; the digest check off;
+  exit code always 0).
+- **Counts.** Python 4490 → 4516. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
+  at `db/105`: 107).
+- **Not checked.** `ingest_no_effect_unseen` was not timed on a full registry with findings in it (no lab database
+  carries `db/105`; it is bounded by the one-second whole-database read). No real ingest was run end to end with the new
+  triggers: the tests open and finish runs by hand and call the lab ingest's own clear step.
+
+Code map: `db/105_ingest_no_effect_findings.sql`; `src/drugref/ingest_no_effect.py` (`unseen`, `digest`, `acknowledge`,
+`refuse_if_unseen`), `cli_no_effect.py` (`handle_audit_no_effect`, `noted_after_ingest`), `releases.py` (`publish`),
+`cli_signing_release.py` (`_handle_publish`), `release_archive.py` (`NOT_EXPORTED`); `tests/test_ingest_no_effect.py`,
+`tests/test_cli_audit_no_effect.py`; docs-site decision record "A class "does not hold" covers only the members it was
+previewed for" (decision 7) and the user manual.
 
 
 ## The standing open-issue ledger
@@ -10495,8 +10564,12 @@ for signing again, so its member list stays unproven, **open, ⇒ OWNER** · **[
 (takes back the "holds" or "cannot be established", or answers the last label reading, that masked a drug whose four
 roles are ruled out) previewed nothing for it, **done 2026-12-22** (owner ruling: option 3; § "The preview lists the
 drugs a write unmasks") · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
-covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
-changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
+covered again by a class "no" with no preview, so it can read "no effect" unseen, **done 2026-12-22** (owner ruling:
+option 3, widened to every "no effect" an ingest creates; `db/105`; § "Every "no effect" an ingest creates is
+listed, and publishing waits"; `db/103` not changed); from it
+**[#405](https://github.com/cairn-ehr/drugref/issues/405)** the record that a reviewer saw an ingest's findings is
+not in the release archive, **open, ⇒ OWNER**, and **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
+list is on the command line only and "seen" is not signed, **open, ⇒ OWNER** · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
 holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
 2026-12-20** (§ "Lab-effect writes read the record back after commit") · issue 321's deferred review minors: **done
 2026-12-21** (§ "Issue 321's small debts") but for three app items that need the screen, which are
@@ -10590,7 +10663,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4490 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4516 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

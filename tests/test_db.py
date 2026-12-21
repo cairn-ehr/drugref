@@ -421,6 +421,12 @@ def test_apply_migrations_is_idempotent(conn):
         # db/104 (#394): the lab-effect signing target, the ruling row plus the digest
         # of its member snapshot.
         "curated_lab_effect_payload",
+        # db/105 (#396): every "no effect" an ingest creates -- who reads it now, who
+        # read it when a run opened, what the run newly made, who has seen it, and what
+        # publishing still waits for.
+        "lab_effect_no_effect_now", "ingest_no_effect_before",
+        "ingest_no_effect_finding", "ingest_no_effect_seen",
+        "ingest_no_effect_unseen",
     }
 
 
@@ -571,16 +577,18 @@ def test_migration_003_renames_populated_columns_and_keeps_edges(conn):
     class rows. All DDL here is transactional, so the `conn` fixture's rollback
     restores the shared schema -- nothing is committed.
     """
-    # Reconstruct db/002's column shape by reversing 003 on the empty table.
-    conn.execute("ALTER TABLE drugref.substance_class DROP COLUMN source CASCADE")
-    conn.execute("ALTER TABLE drugref.substance_class RENAME COLUMN source_code TO medrt_nui")
-    conn.execute("ALTER TABLE drugref.substance_class RENAME COLUMN published_code TO medrt_code")
-
+    # The run row FIRST: the DROP ... CASCADE below takes every view over the class
+    # tables with it, and db/105's trigger on a new run reads one of them.
     run_id = conn.execute(
         "INSERT INTO drugref.ingest_run "
         "(source, upstream_release, source_checksum, writer) "
         "VALUES ('MED-RT', 'rename-test', 'deadbeef', 'medrt_run') "
         "RETURNING ingest_run_id").fetchone()[0]
+    # Reconstruct db/002's column shape by reversing 003 on the empty table.
+    conn.execute("ALTER TABLE drugref.substance_class DROP COLUMN source CASCADE")
+    conn.execute("ALTER TABLE drugref.substance_class RENAME COLUMN source_code TO medrt_nui")
+    conn.execute("ALTER TABLE drugref.substance_class RENAME COLUMN published_code TO medrt_code")
+
     parent = ids.mint_class_uuid("MED-RT", "N0000000010")
     child = ids.mint_class_uuid("MED-RT", "N0000000011")
     for cu, nui, name in ((parent, "N0000000010", "Parent [APC]"),

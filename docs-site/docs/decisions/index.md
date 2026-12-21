@@ -111,5 +111,6 @@ history is never lost — it remains in the git log and in the dated design spec
 - [A class "does not hold" covers only the members it was previewed for](a-class-no-covers-its-snapshot.md) — why a
   class "no" covers only the members in its reach snapshot that are still members, so a drug that joins later is not
   covered until a reviewer extends the ruling; why every ruling preview is a dry run answered by the service rather
-  than a prediction in the app; and why "no effect" is said only when all four roles are ruled out, and a write that
-  would rule them out for drugs its preview did not show is refused.
+  than a prediction in the app; why "no effect" is said only when all four roles are ruled out, and a write that would
+  rule them out for drugs its preview did not show is refused; and why every "no effect" an ingest creates is listed,
+  with publishing held until a reviewer has seen the list.
