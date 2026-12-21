@@ -34,7 +34,7 @@ use crate::{
         RulingValues, STALE,
     },
     lab_effects::label_release_of,
-    no_effect::{digest_of_pairs, ruled_out_pairs, settle, standing, throwaway_id, Mode, Written},
+    no_effect::{digest_of_pairs, read_before, settle, standing, throwaway_id, Mode, Written},
     AppError, AppState,
 };
 
@@ -180,6 +180,7 @@ async fn run(
             )
             .await?
         {
+            let none = BTreeSet::new();
             return Ok(match mode {
                 Mode::Write { .. } => Outcome::Recorded(Box::new(
                     load_class_in(&mut transaction, target.class_uuid, Some(analyte)).await?,
@@ -192,14 +193,15 @@ async fn run(
                     unchanged: true,
                     standing: Some(standing(&mut transaction, target.class_uuid, analyte).await?),
                     gains: Vec::new(),
+                    unmasked: Some(Vec::new()),
                     losses: Vec::new(),
-                    digest: digest_of_pairs(&mut transaction, &BTreeSet::new()).await?,
+                    digest: digest_of_pairs(&mut transaction, &none, &none).await?,
                 }),
             });
         }
     }
     // 6. The drugs concerned (the members), before the write.
-    let before = ruled_out_pairs(&mut transaction, &members, analyte).await?;
+    let before = read_before(&mut transaction, &members, analyte).await?;
     // 7. Insert, point the old live row at it, then snapshot who the new row reaches. A
     //    preview's row takes a throwaway id, so the identity sequence is never advanced;
     //    it writes the snapshot too, because the cover rule read in step 8 reads it.

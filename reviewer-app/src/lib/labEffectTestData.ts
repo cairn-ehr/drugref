@@ -120,7 +120,7 @@ export function gain(overrides: Partial<NoEffectGain> = {}): NoEffectGain {
   };
 }
 
-/** A counting preview with no gains, no losses and no standing. */
+/** A counting preview with no gains, no unmasked drugs, no losses and no standing. */
 export function noEffectPreview(overrides: Partial<NoEffectPreview> = {}): NoEffectPreview {
-  return { counts: true, unchanged: false, standing: null, gains: [], losses: [], digest: "digest-1", ...overrides };
+  return { counts: true, unchanged: false, standing: null, gains: [], unmasked: [], losses: [], digest: "digest-1", ...overrides };
 }

@@ -9973,7 +9973,7 @@ touches; a branch from `main` would conflict with it in the three state document
 - **Issue 395: option 3.** The preview lists the drugs a write would unmask, and that list goes under the digest
   guard, so the save is refused if the list has changed. The issue's comment names two more unmasking paths (a class
   "holds" revised to "does not hold" or withdrawn; a drug's own "holds" or "cannot be established" revised to "does
-  not hold") that the same list must cover.
+  not hold") that the same list must cover. Built: § "The preview lists the drugs a write unmasks" below.
 - **Issue 396: option 3, wider than the issue words it.** After each ingest, list every (drug, analyte, direction)
   that newly reads "no effect", and hold publishing until a reviewer has seen the list. Wider than "all four roles
   newly ruled out", because an ingest can also unmask a drug whose four roles were already ruled out: the label
@@ -10048,6 +10048,62 @@ Code map: `db/104_lab_effect_reach_signed.sql`; `src/drugref/signing_contexts.py
 (`CURATED_LAB_EFFECT_V2_FIELDS`); `reviewer-service/src/lab_effect_signing.rs`, `signing/verification.rs`
 (`Renders`, `LAB_EFFECT`); docs-site decision records "A class "does not hold" covers only the members it was
 previewed for" (decision 5) and "Signing the curated overlay".
+
+### The preview lists the drugs a write unmasks (#395, 2026-12-22) — no migration, Python suite unchanged
+
+Owner ruling: option 3. A write that changes no role can still make a drug read "no effect": the drug's four roles were
+ruled out already and the write takes away what masked it. The dry run listed role changes only, so such a write
+previewed nothing and needed no digest. Now it is listed and guarded. Pull request stacked on issue 394's branch
+(`feat/394-sign-member-digest`).
+
+- **The rule, in one place.** `no_effect::change` (`reviewer-service/src/no_effect.rs`): a pair ruled out on all four
+  roles before AND after the write is "unmasked" when its coverage state is `ruled_no_effect` after and was not before.
+  `read_before` (was `ruled_out_pairs`) now reads both facts per pair in one query of `lab_effect_coverage`
+  (`all_roles_ruled_out`, and `state = 'ruled_no_effect'`) and returns `Before { ruled_out, no_effect }`. No rule about
+  masking is written in Rust: the view's `state` is read before and after.
+- **The four paths, each with a live test** (`no_effect_unmask_tests.rs`): the drug's own "holds" or "cannot be
+  established" withdrawn; the same revised to "does not hold"; the drug's own "does not hold" answering its last open
+  label reading (four roles ruled out by class rulings, which never answer a reading); a class "holds" withdrawn or
+  revised to "does not hold" (it follows current members, so it masked a member whose own rulings rule out all four). A
+  fifth test pins that a gain that reads "no effect" at once is a gain only: a drug is never in both lists.
+- **Wire.** `NoEffectPreview.unmasked: Option<Vec<NoEffectGain>>` (`reviewer-domain/src/no_effect.rs`),
+  `#[serde(default)]`: `None` only from a service older than this, which the app reports as "cannot list". Each entry
+  carries the ruling behind each of its four roles, like a gain.
+- **Digest and guard.** `digest_of_pairs(gained, unmasked)`: an unmasked pair is spelled `uuid:direction:unmasked`, so
+  the same pair digests differently as a gain and as an unmasked drug, and a preview that unmasks nothing digests
+  exactly as before (an older app's digest still matches). `guard` refuses a missing digest when either list is
+  non-empty. Two API tests (`lab_effect_write_tests.rs`): an unmasking write without, or with the empty, digest is the
+  409 `no_effect_changed` and writes nothing; an unmasking that appears after the preview (a second mask withdrawn in
+  between) refuses the write.
+- **App.** `gainGroups` returns a third group, `unmasked`; `previewCopy.unmasked` is the sentence ("This ruling leaves N
+  drugs reading "no effect" whose four roles were already ruled out…", or that an older service cannot list them);
+  `requiredCount` and `countPrompt` count gained and unmasked drugs together; `drugBlockShown` shows the block for an
+  unmasked drug; `withdrawCopy` and `drugWithdrawCopy` now point at the check ("the check below names every such
+  member") instead of saying the preview does not list such drugs. `NoEffectPreview.svelte` renders the list after the
+  two gain groups. Tests: `src/lib/noEffectUnmasked.test.ts`.
+- **Split.** `role_sources`, `standing` and their row types moved verbatim to
+  `reviewer-service/src/no_effect/sources.rs` (`no_effect.rs` was at its size cap); the digest test moved from
+  `no_effect_tests.rs` to the new test file for the same reason.
+- **Builder's calls, for the owner to confirm.** (1) "Unmasked" means the pair reads `ruled_no_effect` after the write
+  and did not before; a write that removes one of two masks lists nothing, and the write that removes the second one
+  lists the drug. (2) Unmasked drugs count toward the class form's typed number, in one number with the gains. (3) The
+  drug form shows the block for an unmasked drug but asks for no typed number, as for a gain. (4) Against a service that
+  has the preview route but not this list, the app says it cannot list such drugs and still lets the ruling be recorded
+  (the service decides; an older service has no guard for them either).
+- **Test-first, honestly.** The service logic was written before its tests. The tests were then proven by two mutation
+  runs: with the unmasking branch forced off, six of the nine new tests fail; with the guard ignoring the unmasked list,
+  the guard's unit test fails. The app tests were written first and seen failing (10 of 11).
+- **Counts.** Python unchanged (4490; no Python or SQL changed). `reviewer-service` 42 → 43 database-free, live 100 →
+  107; `reviewer-domain` 55 → 56; `src-tauri` 22; vitest 224 → 235.
+- **Not checked.** No screen was walked. The live tests ran on the scratch copy; the list's size on the largest class
+  (3,626 members) was not timed, though it adds no query: the "before" read returns one more column and the role sources
+  are read once for both lists.
+
+Code map: `reviewer-service/src/no_effect.rs` (`Before`, `read_before`, `change`, `digest_of_pairs`, `guard`),
+`no_effect/sources.rs`, `no_effect_unmask_tests.rs`, `lab_effect_write_tests.rs`; `reviewer-domain/src/no_effect.rs`;
+`reviewer-app/src/lib/noEffect.ts`, `noEffectTypes.ts`, `NoEffectPreview.svelte`; docs-site decision record "A class
+"does not hold" covers only the members it was previewed for" (decision 6) and the user manual.
+
 
 ## The standing open-issue ledger
 
@@ -10437,8 +10493,8 @@ snapshot was not under the signature, though it decides who gets "no effect" (de
 **[#402](https://github.com/cairn-ehr/drugref/issues/402)** a class ruling signed before `db/104` is not offered
 for signing again, so its member list stays unproven, **open, ⇒ OWNER** · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
 (takes back the "holds" or "cannot be established", or answers the last label reading, that masked a drug whose four
-roles are ruled out) previews nothing for it, **open, ⇒ OWNER** (the screens' wording was fixed by the final review's
-fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
+roles are ruled out) previewed nothing for it, **done 2026-12-22** (owner ruling: option 3; § "The preview lists the
+drugs a write unmasks") · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
 covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
 changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
 holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
@@ -10813,7 +10869,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (224 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (235 tests).
 npm run check
 npm test
 npm run build

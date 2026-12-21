@@ -151,10 +151,13 @@ reading on the analyte).
   only when it has something to list. If the list changed before you record (another reviewer ruled in between),
   nothing is recorded: the preview runs again with a red notice; check the list and record again. Against a review
   service older than the app, the preview says the check is unavailable, and a class "does not hold" cannot be
-  recorded. **The preview does not list a drug that a ruling unmasks**: a drug whose four roles are already ruled out
+  recorded. **The preview also lists a drug that a ruling unmasks**: a drug whose four roles are already ruled out
   starts to read "no effect" once the last thing that kept it from doing so goes away. That happens when a "holds" or
   "cannot be established" is taken back or revised to "does not hold", or when the drug's last open label reading is
-  answered. A withdrawal's preview says so; in every such case, check the drug's record after recording.
+  answered. Such drugs are listed under "This ruling leaves N drugs reading "no effect" whose four roles were already
+  ruled out", they count toward the number you type on the class form, and the ruling is not recorded if that list
+  changed since the preview. Against a review service too old to list them, the preview says so: check the drug's record
+  after recording.
 - **A class ruling never closes a member's own label readings.** Each member's queue item
   stays open: the class ruling saves the consumer a lookup, not the curator a
   drug-by-drug review.
@@ -177,8 +180,8 @@ reading on the analyte).
   withdrawing a "does not hold", members lose the class-level "does not hold", and any "no effect" it completed is
   lost (the preview lists those drugs). The withdrawal does not touch members' own rulings or label readings.
   Withdrawing a "holds" can make a member read "no effect" when its four roles are ruled out and this ruling was all
-  that stated an effect for it; the preview does not list such members. A withdrawal is never refused because the
-  class's members changed. A
+  that stated an effect for it; the preview lists every such member. A withdrawal is never refused because the class's
+  members changed. A
   class that has lost all its members still appears in the search ("0 members") while a
   ruling of its own stands, so you can withdraw it; the ruling would apply again if
   members returned. A withdrawn ruling offers **Re-assert**, which opens the form filled

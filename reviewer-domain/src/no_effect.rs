@@ -114,9 +114,18 @@ pub struct NoEffectPreview {
     pub standing: Option<Vec<ClassStanding>>,
     /// Drugs the write newly leaves ruled out.
     pub gains: Vec<NoEffectGain>,
+    /// Drugs whose four roles were ALREADY ruled out and that the write newly leaves
+    /// reading "no effect", because it removes what masked them: it takes back or
+    /// revises a "holds" or a "cannot be established", or answers the last open label
+    /// reading (issue 395). Every entry's `state_after` is `ruled_no_effect`; a drug is
+    /// never in both `gains` and `unmasked`. `None` only when decoded from a service
+    /// older than this field, which never looked: the screen must then say so.
+    #[serde(default)]
+    pub unmasked: Option<Vec<NoEffectGain>>,
     /// Drugs that stop being "no effect".
     pub losses: Vec<NoEffectLoss>,
-    /// Digest the write must echo back as `expectedNoEffectDigest`.
+    /// Digest of `gains` and `unmasked` that the write must echo back as
+    /// `expectedNoEffectDigest`.
     pub digest: String,
 }
 
@@ -198,5 +207,25 @@ mod tests {
         });
         let record: crate::ClassLabEffectRecord = serde_json::from_value(wire).unwrap();
         assert_eq!(record.uncovered, None);
+    }
+
+    /// Issue 395: a preview from a service older than `unmasked` decodes to `None`
+    /// ("never looked"), which is not the empty list ("looked, none"); the app says
+    /// "unavailable" for the first.
+    #[test]
+    fn an_older_preview_without_unmasked_decodes_to_none() {
+        let mut wire = json!({
+            "counts": true, "unchanged": false, "standing": null,
+            "gains": [], "losses": [], "digest": "d"
+        });
+        let older: NoEffectPreview = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(older.unmasked, None);
+        wire["unmasked"] = json!([]);
+        let current: NoEffectPreview = serde_json::from_value(wire).unwrap();
+        assert_eq!(current.unmasked, Some(Vec::new()));
+        assert_eq!(
+            serde_json::to_value(&older).unwrap()["unmasked"],
+            json!(null)
+        );
     }
 }

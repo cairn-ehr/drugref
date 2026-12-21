@@ -1896,6 +1896,16 @@ ruling signed before `db/104` is not offered for signing again). **Issue 395** (
 under the digest guard) and **issue 396** (list every "no effect" an ingest creates, and hold publishing until a
 reviewer has seen it) follow.
 
+### The preview lists the drugs a write unmasks (#395) ✅ BUILT (2026-12-22) — no migration
+Owner ruling: option 3. A write that changes no role but takes away what masked a drug whose four roles were already
+ruled out (a "holds" or "cannot be established" taken back or revised to "does not hold", the drug's own or a class
+"holds"; or the last open label reading answered) now lists that drug in its preview as "unmasked", and the digest guard
+covers that list: the write is refused when the list differs from the one previewed, and an unmasking write must carry a
+digest. On the class form the unmasked drugs count toward the typed number. One live test per path; two mutation runs
+proved the tests. Python suite unchanged; service live tests 100 → 107, vitest 224 → 235. PROJECT-NOTES § "The preview
+lists the drugs a write unmasks". **Issue 396** follows.
+
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

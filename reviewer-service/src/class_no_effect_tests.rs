@@ -213,7 +213,7 @@ async fn live_an_unspecified_class_no_gains_both_directions() {
     assert_eq!(gained(&shown), expected);
     assert_eq!(shown.gains.len(), 2 * members.len());
     let mut connection = pool.acquire().await.expect("connection");
-    let both = digest_of_pairs(&mut connection, &expected)
+    let both = digest_of_pairs(&mut connection, &expected, &BTreeSet::new())
         .await
         .expect("digest");
     assert_eq!(shown.digest, both);

@@ -151,7 +151,7 @@ describe("previewRuling", () => {
 describe("drugWithdrawCopy", () => {
   it("does not claim the drug reads neither \"no effect\" nor \"cannot be established\" afterwards", () => {
     expect(drugWithdrawCopy(7)).toBe(
-      'This takes back revision #7. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles, nothing states an effect and no "cannot be established" ruling of its own stands, it will read "no effect": this preview does not list that case, so check the drug\'s record after recording. Label readings the ruling had answered go back on the worklist.',
+      'This takes back revision #7. Afterwards this drug has no ruling of its own on this direction, role and co-medication; what it reads then follows the other rulings and label readings on it. If other rulings still rule out all four roles, nothing states an effect and no "cannot be established" ruling of its own stands, it will read "no effect": the check below says so when that is the case. Label readings the ruling had answered go back on the worklist.',
     );
   });
 });

@@ -22,7 +22,7 @@ use crate::{
         RulingValues, STALE,
     },
     lab_effects::{label_release, load, load_in, parse_key},
-    no_effect::{digest_of_pairs, ruled_out_pairs, settle, throwaway_id, Mode, Written},
+    no_effect::{digest_of_pairs, read_before, settle, throwaway_id, Mode, Written},
     AppError,
 };
 
@@ -127,6 +127,7 @@ async fn run(
             && l.reviewed_by == reviewed_by
             && l.reviewed_against == reviewed_against
         {
+            let none = BTreeSet::new();
             return Ok(match mode {
                 Mode::Write { .. } => {
                     Outcome::Recorded(load_in(&mut transaction, &input.target_key).await?)
@@ -136,15 +137,16 @@ async fn run(
                     unchanged: true,
                     standing: None,
                     gains: Vec::new(),
+                    unmasked: Some(Vec::new()),
                     losses: Vec::new(),
-                    digest: digest_of_pairs(&mut transaction, &BTreeSet::new()).await?,
+                    digest: digest_of_pairs(&mut transaction, &none, &none).await?,
                 }),
             });
         }
     }
     // 2. The drug concerned, before the write.
     let drugs = [target.moiety_uuid];
-    let before = ruled_out_pairs(&mut transaction, &drugs, &target.analyte_code).await?;
+    let before = read_before(&mut transaction, &drugs, &target.analyte_code).await?;
     // 3. Insert, then point the old live row at it.
     let explicit_id = match mode {
         Mode::Preview => Some(throwaway_id()),

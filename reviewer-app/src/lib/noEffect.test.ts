@@ -82,7 +82,7 @@ describe("gainGroups", () => {
   });
 
   it("gives two empty lists for no gains", () => {
-    expect(gainGroups(noEffectPreview())).toEqual({ atOnce: [], masked: [] });
+    expect(gainGroups(noEffectPreview())).toEqual({ atOnce: [], masked: [], unmasked: [] });
   });
 
   it("keeps a drug masked by a statement apart from one masked by a cannot_establish", () => {
@@ -260,7 +260,7 @@ describe("withdrawCopy", () => {
 
   it("has the plain wording for any other verdict", () => {
     expect(withdrawCopy("holds")).toBe(
-      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has no "cannot be established" ruling of its own, will read "no effect" afterwards; this preview does not list such members, so check the members after recording.',
+      'Members lose this class ruling. The withdrawal does not touch members\' own rulings or label readings. A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has no "cannot be established" ruling of its own, will read "no effect" afterwards; the check below names every such member.',
     );
   });
 });
