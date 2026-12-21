@@ -156,9 +156,10 @@ The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 where a class "no" is listed), `src/class_lab_effect_write_tests.rs` (class rulings and
 withdrawals), `src/class_lab_effect_signing_tests.rs` (with the drug arm's
 `live_lab_effect_revision_of_another_pair_is_refused`), `src/no_effect_tests.rs`,
-`src/lab_effect_write_tests.rs`, `src/class_no_effect_tests.rs` and its child
-`src/no_effect_race_tests.rs` (the "no effect" dry run of issue 321, and the drug and
-class writes' previews, guards and overlapping-writes race), plus
+`src/no_effect_change_tests.rs`, `src/lab_effect_write_tests.rs`,
+`src/class_no_effect_tests.rs` and its child `src/no_effect_race_tests.rs` (the "no
+effect" dry run of issue 321, and the drug and class writes' previews, guards and
+overlapping-writes race), plus
 `live_lab_effect_queue_rows` (`src/queue.rs`) and `live_lab_effect_signing_round_trip`
 (`src/lab_effect_signing.rs`). Each runs alone too, for example
 `cargo test live_class_withdraw_then_reassert -- --ignored`. `--test-threads=1` is the

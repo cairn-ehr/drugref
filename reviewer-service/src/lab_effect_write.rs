@@ -16,13 +16,13 @@ use reviewer_domain::{
 use sqlx::PgPool;
 
 use crate::{
-    decision_targets::{commit_ruling, lock_target, resolve_question, run_deferred_checks},
+    decision_targets::{commit_ruling, lock_target, resolve_question},
     lab_effect_rows::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
     },
     lab_effects::{label_release, load, load_in, parse_key},
-    no_effect::{change, digest_of_pairs, guard, ruled_out_pairs, throwaway_id, Mode},
+    no_effect::{digest_of_pairs, ruled_out_pairs, settle, throwaway_id, Mode, Written},
     AppError,
 };
 
@@ -77,17 +77,10 @@ enum Outcome {
 ///    roles now (`before`).
 /// 3. Insert the ruling and supersede the live row. A preview's row takes a
 ///    [`throwaway_id`], so the identity sequence is never advanced.
-/// 4. The mode-specific tail, in an order that differs on purpose:
-///    - Write: run the deferred checks, THEN read the change, check it with [`guard`],
-///      and commit; the refreshed record is read only after commit, off the lock
-///      (#397). The deferred checks take `db/100`'s table-wide lock and wait for any
-///      rival lab-effect write to commit, so the change read after them sees that rival.
-///      Two overlapping writes on different targets (a class "no" and the drug's own,
-///      which hold different target locks) therefore cannot both miss the fourth role:
-///      the later one sees a gain its digest does not cover and is refused (spec 5.3).
-///    - Preview: read the change FIRST, then run the deferred checks (so the preview
-///      fails where the write would), then roll back. Checking last holds that lock only
-///      for milliseconds, and a preview commits nothing a rival could miss.
+/// 4. [`settle`]: the deferred checks and the second coverage read, in the order that
+///    differs by mode on purpose (its doc comment says why); a write is checked there
+///    against the previewed digest. Then a write commits, and reads the refreshed record
+///    only after commit, off `db/100`'s table-wide lock (#397); a preview rolls back.
 async fn run(
     pool: &PgPool,
     input: &CreateLabEffectRulingRequest,
@@ -170,22 +163,18 @@ async fn run(
     if let Some(l) = live {
         supersede(&mut transaction, l.curated_lab_effect_id, new_id).await?;
     }
-    // 4. The order differs by mode; see this function's doc comment.
-    let analyte = &target.analyte_code;
+    // 4. The checks and the second coverage read, in the order `settle` documents.
+    let written = Written {
+        before: &before,
+        moieties: &drugs,
+        analyte_code: &target.analyte_code,
+        new_id,
+        class: None,
+        counts,
+    };
+    let shown = settle(&mut transaction, mode, STALE, written).await?;
     match mode {
-        Mode::Write { expected_digest } => {
-            run_deferred_checks(&mut transaction, STALE).await?;
-            let shown = change(
-                &mut transaction,
-                &before,
-                &drugs,
-                analyte,
-                new_id,
-                None,
-                counts,
-            )
-            .await?;
-            guard(&shown, expected_digest)?;
+        Mode::Write { .. } => {
             commit_ruling(transaction, STALE).await?;
             // Read AFTER commit (#397), so `db/100`'s table-wide lock is already released
             // and no rival writer waits on this read. A failure here is after the ruling
@@ -196,17 +185,6 @@ async fn run(
             Ok(Outcome::Recorded(record))
         }
         Mode::Preview => {
-            let shown = change(
-                &mut transaction,
-                &before,
-                &drugs,
-                analyte,
-                new_id,
-                None,
-                counts,
-            )
-            .await?;
-            run_deferred_checks(&mut transaction, STALE).await?;
             transaction.rollback().await?;
             Ok(Outcome::Previewed(shown))
         }

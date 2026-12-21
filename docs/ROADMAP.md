@@ -1878,7 +1878,11 @@ the round"; the manual walk of the two screens (not walked by eye; checklists in
 **issue 395** (a write that unmasks a drug's "no effect" previews nothing for it; the screens say so since the final
 review; owner decision), **issue 396** (a member that leaves a class and rejoins is covered again with no preview;
 owner decision). **Issue 397 done 2026-12-20** (both writes read the record back after commit, off the table-wide
-lock; PROJECT-NOTES § "Lab-effect writes read the record back after commit").
+lock; PROJECT-NOTES § "Lab-effect writes read the record back after commit"). **Issue 321's deferred review minors
+done 2026-12-21** (the write/preview tail order has one home, `no_effect::settle`; four live tests added; the ruling
+forms no longer say "will supersede" before the service has answered; PROJECT-NOTES § "Issue 321's small debts").
+Three app items are left for the owner's screen walk, as **issue 400** (screen-reader announcements, the typed-count
+box's place, a test of the forms' state machine).
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

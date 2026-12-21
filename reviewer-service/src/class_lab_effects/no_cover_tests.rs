@@ -18,6 +18,7 @@ use crate::class_lab_effect_write_tests::holds;
 use crate::class_lab_effects_tests::{member, pool};
 use crate::live_class_seed::{
     insert_class, insert_label, insert_membership, insert_moiety, insert_ruling_as, seed_class,
+    supersede_ruling,
 };
 
 /// A `does_not_hold` / `causes` / `high` potassium ruling on the class, with its current
@@ -164,4 +165,37 @@ async fn live_another_class_no_is_listed_only_where_it_covers_the_drug() {
     assert_eq!(joiners[0].revision_id, predates);
     let joiner_ids: Vec<_> = joiners[0].members.iter().map(|m| m.moiety_uuid).collect();
     assert_eq!(joiner_ids, [drug]);
+}
+
+/// A live class "no" with no reach snapshot (the Python writer's row before `db/103`, or a
+/// lost snapshot) covers nobody, fail closed: the class record lists every member under
+/// it, and no drug record lists it. Withdrawn, it states nothing: neither record names it.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_a_class_no_without_a_snapshot_covers_nobody_and_a_withdrawn_one_says_nothing() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    let class = (Some(seed.class_uuid), None);
+    let key = format!("LABEFFECT:{}:potassium", seed.reading_member);
+    let class_rulings_of_the_drug = || async {
+        let record = crate::lab_effects::load(&pool, &key).await.expect("record");
+        listed(&record.class_rulings.expect("this service sends them"))
+    };
+
+    // Inserted the way the seed does: a ruling row and no reach row.
+    let bare = insert_ruling_as(&pool, class, "potassium", "causes", "does_not_hold").await;
+    let record = potassium(&pool, seed.class_uuid).await;
+    let joiners = uncovered(&record);
+    assert_eq!(joiners.len(), 1);
+    assert_eq!(joiners[0].revision_id, bare);
+    let mut not_covered: Vec<Uuid> = joiners[0].members.iter().map(|m| m.moiety_uuid).collect();
+    let mut members: Vec<Uuid> = record.members.iter().map(|m| m.moiety_uuid).collect();
+    not_covered.sort();
+    members.sort();
+    assert_eq!(not_covered, members);
+    assert_eq!(class_rulings_of_the_drug().await, []);
+
+    supersede_ruling(&pool, class, "potassium", bare, "withdrawn").await;
+    assert_eq!(uncovered(&potassium(&pool, seed.class_uuid).await), []);
+    assert_eq!(class_rulings_of_the_drug().await, []);
 }

@@ -34,7 +34,9 @@ use crate::{
     class_lab_effects_tests::pool,
     decision_targets::commit_tests::{live_pool, until_waiting},
     lab_effect_write,
-    live_class_seed::{insert_membership, insert_moiety, insert_ruling_as, seed_class},
+    live_class_seed::{
+        hold_single_live_lock, insert_membership, insert_moiety, insert_ruling_as, seed_class,
+    },
     AppError,
 };
 
@@ -225,12 +227,7 @@ async fn overlapping_writes(second: Second) {
         .map(str::to_owned);
     let app = app.expect("the writers' application_name");
     let mut holder = pool.begin().await.expect("holder transaction");
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('drugref.single_live.curated_lab_effect', 0))",
-    )
-    .execute(&mut *holder)
-    .await
-    .expect("table-wide lock");
+    hold_single_live_lock(&mut holder).await;
     let class_write = {
         let writers = writers.clone();
         async move {

@@ -9866,26 +9866,11 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
        it shows a fresh preview.
     8. **One-member class.** A class "no" preview on a one-member class reads "Covers the 1 member listed below as
        it is now. …".
-- **Known small debts** (deferred review minors, none clinical, left by the final review's triage for a later debt
-  round):
-  - *Domain and service:* `pub use no_effect::*` is the only glob re-export in `reviewer-domain/src/lib.rs`;
-    `role_sources` reads both directions for every gained drug; `label_read` repeats
-    `lab_effect_coverage.label_count > 0`; `no_effect_tests.rs` does not test `change`'s loss branch or a masked gain
-    itself (the drug and class write tests do); the nine-line `change(...)` call is repeated in the two mode arms of
-    `lab_effect_write::run`, and the write/preview tail order is repeated in `class_lab_effect_write.rs` and
-    `lab_effect_write.rs` (the race tests bite on either); a wrong digest is tested at unit level only, not live; the
-    unchanged-preview test sends a digest its comment says is never read; `no_effect_race_tests.rs` repeats the lock-key
-    string `drugref.single_live.curated_lab_effect`; the `uncovered_rows_group_per_ruling` unit test was written after
-    `group_uncovered`; no Rust test of a withdrawn or snapshot-less class "no" on the two records (the view decides, and
-    Python tests it).
-  - *App:* `post_preview`'s `Ok(None)` mapping has no test beyond the pure `route_is_missing`; `labEffects.ts` (499
-    lines) puts two properties on one line in two places to stay under the cap; `noEffect.ts` has very long lines (one
-    of 221 characters); `ClassMemberTable.svelte`'s verdict default and `ClassLabEffects.svelte`'s "Extend shown"
-    decision sit in markup; `aria-live` on the whole preview article may read a very long list, and `role="alert"`
-    inside it may announce twice; the forms' state machine (the sequence guard, the `no_effect_changed` re-run, clearing
-    the typed count) has no test; the typed-count box sits after the member list rather than with the gains;
-    `drugRevisionLine` / `classRevisionLine` say "This will supersede revision #N" before the service has answered; the
-    `previewRuling` null test does not show the native branch is taken.
+- **Known small debts.** Most were paid on 2026-12-21 (§ "Issue 321's small debts"). **What is left is issue 400, all
+  in the app and none clinical:** `aria-live` on the whole preview article may read a very long list, and `role="alert"` inside it
+  may announce twice (needs a screen reader to judge); the forms' state machine (the sequence guard, the
+  `no_effect_changed` re-run, clearing the typed count) has no test (the app has no component-test harness); the
+  typed-count box sits after the member list rather than with the gains (a layout call for the owner's screen walk).
 
 ## Lab-effect writes read the record back after commit (#397, 2026-12-20) — no migration, suite unchanged
 
@@ -9917,6 +9902,65 @@ reviewer's lab-effect write waited. The issue's option 1 is built.
   § "Issue 321 across the round"); no timed write was run on `drugref_no321`.
 - **Counts.** `reviewer-service` 40 → 41 database-free, 95 live; `reviewer-domain` 55 (one assertion added to an
   existing test); `src-tauri` 20 → 21; vitest 219 → 220. Python unchanged.
+
+## Issue 321's small debts (2026-12-21) — no migration, Python suite unchanged
+
+A debt round on the minors the final review of issue 321 deferred (§ "Issue 321 across the round", "Known small
+debts"). No rule changed and no migration; one sentence on the two ruling forms changed (the owner's call, below).
+
+- **The write/preview tail has one home: `no_effect::settle`.** The two writes (`lab_effect_write::run`,
+  `class_lab_effect_write::run`) each spelled the mode-specific tail twice: deferred checks → `change` → `guard` for a
+  write, `change` → deferred checks for a preview. Both now build a `Written` (the arguments of `change`) and call
+  `settle`, which holds the order and the reason for it; the callers keep only commit-then-reload and rollback.
+  `Mode` is `Copy` (it is passed to `settle` and matched again). **Checked by mutation:** with the write arm's two
+  steps swapped in `settle`, both `live_overlapping_writes_refuse_…` race tests fail; restored, they pass.
+  `no_effect.rs` is now 488 lines: its next addition goes in a child module.
+- **`role_sources` reads only the gained directions** (`AND o.query_direction = ANY($4)`): a class "no" on `high`
+  no longer reads every gained member's `low` rows and throws them away. It still reads both directions of every
+  gained drug when one drug gains on `high` and another on `low` (an exact per-pair filter was not worth a second
+  query shape). **`label_read` is `lab_effect_coverage.label_count > 0`**, the view's own count of
+  `spl_lab_label_subject`, no longer a second `EXISTS` on that table.
+- **Tests added (live, `no_effect_change_tests.rs`, a sibling of `no_effect_tests.rs`, which was at 492 lines):**
+  `change` reports a loss; `change` reports a masked gain (`stated`); `role_sources` returns no entry for a direction
+  nobody gained. `no_cover_tests.rs`: a live class "no" with no reach snapshot lists every member as not covered and
+  is on no drug record, and once withdrawn neither record names it. The drug write's digest test now sends a wrong
+  digest too (the class write's already did). The unchanged class preview test no longer sends a digest its own
+  comment said was never read.
+- **One spelling each.** `db/100`'s lock key in the tests: `live_class_seed::hold_single_live_lock` (was a string in
+  `no_effect_race_tests.rs` and in `decision_targets/commit_tests.rs`). `reviewer-domain/src/lib.rs` names the
+  `no_effect` types it re-exports (the glob is gone); that pushed the file past 500 lines, so its inline `mod tests`
+  moved verbatim to `lib_tests.rs` (`lib.rs` 362 lines). The class-ruling verdict default (`?? "holds"`) had a second
+  copy in `classLabEffects.ts`'s member stance; it calls `classRulingVerdict` now.
+- **App.** `labEffects.ts` (499 lines, with two properties joined on one line in two places to stay under the cap) is
+  436: the browser stand-in's seed records moved verbatim to `labEffectPreviewData.ts` (the mutable id counter stays
+  with its writer) and the two lines are split again. `extendOffered` decides whether "Extend to current members"
+  shows (it was a test in markup). `noEffect.ts`'s three longest lines are split (the longest was 221 characters, now
+  141; the app has no line-width rule). The native shell's `post_preview` is now a send plus `preview_reply`, tested
+  on canned replies (a bare 404 is `None`, the service's own 404 and a 409 stay errors, a 200 is the preview). A
+  vitest case shows `previewRuling` forwards to `preview_lab_effect_ruling` inside the shell (it stubs
+  `window.__TAURI_INTERNALS__` and loads a fresh copy of the module, since `isTauri` is read at load).
+- **⇒ OWNER: one sentence changed on both forms.** While the service has not answered for the request on screen
+  (it is checking, or its answer was for another request) the preview used to say "This will supersede revision #N on
+  the same direction, role and co-medication." before anything had been checked. It now says **"This is on the same
+  direction, role and co-medication as revision #N."** (`revisionPendingLine`, one spelling for both forms); once the
+  answer is in, the old sentences stand ("This will supersede…", or "The service checked: this matches… nothing new
+  is written."). `classRevisionLine` takes the answer, not the preview, so it can tell "no answer" from "an older
+  service" (which still reads "This will supersede…"). If wrong: one string. The manual checklists above are
+  otherwise unchanged; in their steps the sentence is read after the answer.
+- **Dropped from the list, nothing to do:** "the `uncovered_rows_group_per_ruling` unit test was written after
+  `group_uncovered`" (history, not a defect); "`ClassMemberTable.svelte`'s verdict default sits in markup" (it has
+  called the tested `classRulingVerdict` since commit 3951623).
+- **Not done, and why** (the three items left in "Known small debts", now **issue 400**): each needs the screen seen
+  or heard, which an agent session cannot do, or a component-test harness the app does not have.
+- **Not checked.** No screen was walked by eye (as before). `preview_reply`'s test and the two `change` tests were
+  green on first run: they pin behaviour that already existed, so no red was seen for them.
+- **Counts.** `reviewer-service` 41 database-free, live 95 → 99; `reviewer-domain` 55; `src-tauri` 21 → 22; vitest
+  220 → 223. Python unchanged (4480).
+
+Code map: `reviewer-service/src/no_effect.rs` (`settle`, `Written`), `no_effect_change_tests.rs`,
+`live_class_seed.rs` (`hold_single_live_lock`); `reviewer-domain/src/lib_tests.rs`;
+`reviewer-app/src/lib/labEffectPreviewData.ts`, `labEffects.ts` (`revisionPendingLine`), `classLabEffects.ts`
+(`extendOffered`); `reviewer-app/src-tauri/src/lab_effects.rs` (`preview_reply`).
 
 ## The standing open-issue ledger
 
@@ -10310,7 +10354,9 @@ fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a membe
 covered again by a class "no" with no preview, so it can read "no effect" unseen, **open, ⇒ OWNER** (`db/103` not
 changed) · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
 holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
-2026-12-20** (§ "Lab-effect writes read the record back after commit") ·
+2026-12-20** (§ "Lab-effect writes read the record back after commit") · issue 321's deferred review minors: **done
+2026-12-21** (§ "Issue 321's small debts") but for three app items that need the screen, which are
+**[#400](https://github.com/cairn-ehr/drugref/issues/400)**, **open, ⇒ OWNER** ·
 **#322** that round's deferred review minors: the reviewer-app ones **done
 2026-12-10** (§ "#322 reviewer-app minors"), the service ones **done 2026-12-11** (§ "#322 service minors"), the default
 analyte **done 2026-12-15** (§ "The class screen's default analyte"), and the last item, the `classRulings`
@@ -10679,7 +10725,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (220 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (223 tests).
 npm run check
 npm test
 npm run build

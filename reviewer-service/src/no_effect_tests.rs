@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// md5 of the empty string: the digest of "no gain".
-const EMPTY_DIGEST: &str = "d41d8cd98f00b204e9800998ecf8427e";
+pub(super) const EMPTY_DIGEST: &str = "d41d8cd98f00b204e9800998ecf8427e";
 
 /// A preview with the given gains (any drug) and digest; nothing else matters to `guard`.
 fn preview(gains: usize, digest: &str) -> NoEffectPreview {
@@ -75,7 +75,7 @@ fn the_guard_refuses_a_sent_digest_that_does_not_match_even_without_gains() {
 }
 
 /// Connect to the migrated live test database.
-async fn pool() -> PgPool {
+pub(super) async fn pool() -> PgPool {
     let url = std::env::var("DRUGREF_REVIEW_TEST_DATABASE_URL")
         .expect("DRUGREF_REVIEW_TEST_DATABASE_URL must name a database migrated to db/103");
     PgPoolOptions::new()
@@ -86,7 +86,7 @@ async fn pool() -> PgPool {
 }
 
 /// A co-medication-free `does_not_hold` on `role` and `direction` for potassium.
-fn no(direction: LabEffectDirection, role: LabEffectRole) -> RulingValues<'static> {
+pub(super) fn no(direction: LabEffectDirection, role: LabEffectRole) -> RulingValues<'static> {
     RulingValues {
         analyte_code: "potassium",
         direction,
@@ -110,7 +110,11 @@ async fn sequence_value(pool: &PgPool) -> i64 {
 }
 
 /// A class "no" on high / causes whose reach snapshot holds only `drug`; its revision id.
-async fn class_causes_no(tx: &mut Transaction<'_, Postgres>, class: Uuid, drug: Uuid) -> i64 {
+pub(super) async fn class_causes_no(
+    tx: &mut Transaction<'_, Postgres>,
+    class: Uuid,
+    drug: Uuid,
+) -> i64 {
     let values = no(LabEffectDirection::High, LabEffectRole::Causes);
     let subject = RulingSubject::Class(class);
     let id = insert_ruling(tx, subject, &values, None, "t", "r", None)

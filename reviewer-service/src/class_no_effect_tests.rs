@@ -409,8 +409,8 @@ async fn live_a_first_class_no_still_needs_a_member_reading() {
 
 /// A preview of an identical class "no" writes nothing (`unchanged`), but still says where
 /// the class stands (owner ruling 1: every class "no" preview does). The write of the same
-/// request writes nothing either: the row count is what is checked. (It does not prove the
-/// digest is accepted: the write's idempotent path returns before any digest is read.)
+/// request writes nothing either: the row count is what is checked. It sends no digest:
+/// the write's idempotent path returns before any digest is read.
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
 async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() {
@@ -435,7 +435,6 @@ async fn live_an_unchanged_class_no_preview_still_says_where_the_class_stands() 
         ruled_out_roles: Vec::new(),
     };
     assert_eq!(shown.standing, Some(vec![high, low]));
-    again.expected_no_effect_digest = Some(shown.digest);
     let rows = class_rows(&pool, seed.class_uuid).await;
     create_class(&pool, &again, "tester")
         .await

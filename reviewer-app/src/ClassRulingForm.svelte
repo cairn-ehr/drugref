@@ -222,7 +222,7 @@
       {#if request.method}<small><b>Assay method</b> {request.method}</small>{/if}
       <small><b>Reviewed against</b> {reviewedAgainst ?? `nothing: ${NO_READINGS}, so a first class ruling on this direction, role and co-medication cannot be recorded`}{#if reviewedAgainst !== null} {REVIEWED_AGAINST_CAVEAT}{/if}</small>
     {/if}
-    <p>{classRevisionLine(withdrawing?.revisionId ?? null, expectedRevisionId, current?.preview ?? null)}</p>
+    <p>{classRevisionLine(withdrawing?.revisionId ?? null, expectedRevisionId, current)}</p>
     <p><strong class="lab-preview-line">{withdrawing ? withdrawCopy(withdrawing.verdict) : HOLDS_COPY}</strong></p>
     {#if outOfDate}
       <p><strong class="lab-preview-line" role="alert">{STALE_PREVIEW_TEXT}</strong></p>

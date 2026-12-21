@@ -178,8 +178,8 @@ async fn live_a_preview_leaves_nothing_behind() {
     assert_eq!(footprint(&pool, seed.moiety_uuid).await, before);
 }
 
-/// With a gain, the write needs the digest its preview returned; without it, it is the
-/// `no_effect_changed` 409 and nothing is written.
+/// With a gain, the write needs the digest its preview returned; without one, or with a
+/// wrong one, it is the `no_effect_changed` 409 and nothing is written.
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
 async fn live_a_write_with_a_gain_needs_the_previewed_digest() {
@@ -192,13 +192,16 @@ async fn live_a_write_with_a_gain_needs_the_previewed_digest() {
     ];
     class_nos(&pool, &seed, &roles).await;
     let mut input = no(&reading_key(&seed), LabEffectRole::Causes);
-    let error = create(&pool, &input, "tester")
-        .await
-        .expect_err("a gain without a digest");
-    assert_eq!(error.status(), StatusCode::CONFLICT);
-    assert_eq!(error.code(), Some(ApiErrorCode::NoEffectChanged));
-    let record = load(&pool, &input.target_key).await.expect("record");
-    assert!(record.rulings.is_empty(), "nothing was written");
+    for sent in [None, Some(EMPTY_DIGEST.to_string())] {
+        input.expected_no_effect_digest = sent;
+        let error = create(&pool, &input, "tester")
+            .await
+            .expect_err("a gain without its digest");
+        assert_eq!(error.status(), StatusCode::CONFLICT);
+        assert_eq!(error.code(), Some(ApiErrorCode::NoEffectChanged));
+        let record = load(&pool, &input.target_key).await.expect("record");
+        assert!(record.rulings.is_empty(), "nothing was written");
+    }
 
     let shown = preview(&pool, &input, "tester").await.expect("preview");
     input.expected_no_effect_digest = Some(shown.digest);

@@ -15,6 +15,7 @@
     classCoMedicationChoices,
     classFormFromRuling,
     classVerdictOf,
+    extendOffered,
     joinerNotice,
     loadClassRecord,
     searchClasses,
@@ -291,7 +292,7 @@
                   {#if ruling.verdict === "withdrawn"}
                     <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Re-assert</button>
                   {:else}
-                    {#if joiners?.members.length}<button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Extend to current members</button>{/if}
+                    {#if extendOffered(joiners)}<button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Extend to current members</button>{/if}
                     <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => revise(ruling)}>Revise</button>
                     <button class="secondary-button lab-rule-button" type="button" disabled={saving} onclick={() => withdraw(ruling)}>Withdraw</button>
                   {/if}

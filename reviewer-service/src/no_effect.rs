@@ -8,8 +8,8 @@
 //! 2026-12-19-drugref-class-no-effect-design.md, 5.2 and 5.3).
 //!
 //! The dry run runs the real write in a transaction: read [`ruled_out_pairs`] (before),
-//! insert the ruling (in a preview with a [`throwaway_id`]), read [`change`] (after),
-//! then roll back (preview) or check with [`guard`] and commit (write). The rules
+//! insert the ruling (in a preview with a [`throwaway_id`]), then [`settle`]: read
+//! [`change`] (after) and roll back (preview), or check with [`guard`] and commit (write). The rules
 //! "who a ruling covers" and "four means all" live only in the database (`db/103`'s
 //! views); this module reads them and decides nothing itself.
 //!
@@ -26,13 +26,14 @@ use reviewer_domain::{
 use sqlx::{
     postgres::{PgArguments, PgConnection},
     query::QueryAs,
-    Postgres,
+    Postgres, Transaction,
 };
 use uuid::Uuid;
 
-use crate::{lab_effects::direction, AppError};
+use crate::{decision_targets::run_deferred_checks, lab_effects::direction, AppError};
 
 /// Whether a ruling write is a dry run or the real, guarded write.
+#[derive(Clone, Copy)]
 pub(crate) enum Mode<'a> {
     /// Run every step, report the consequence, then roll back. Nothing is kept.
     Preview,
@@ -162,8 +163,7 @@ pub(crate) async fn change(
     // 1. The state after the write, per drug and direction.
     let sql = format!(
         "SELECT c.moiety_uuid, c.direction, c.state, c.all_roles_ruled_out, m.display_name, \
-                EXISTS (SELECT 1 FROM drugref.spl_lab_label_subject s \
-                        WHERE s.moiety_uuid = c.moiety_uuid) AS label_read \
+                c.label_count > 0 AS label_read \
          FROM drugref.lab_effect_coverage c \
          JOIN drugref.substance_moiety m ON m.moiety_uuid = c.moiety_uuid \
          WHERE {} AND c.analyte_code = $2",
@@ -246,6 +246,86 @@ pub(crate) async fn change(
     })
 }
 
+/// What a ruling write has just done, for [`settle`] to read its consequence: the
+/// arguments of [`change`] (see there for each).
+pub(crate) struct Written<'a> {
+    /// [`ruled_out_pairs`] of `moieties`, read before the insert.
+    pub before: &'a BTreeSet<Pair>,
+    /// The drugs concerned: the one drug, or the class's members.
+    pub moieties: &'a [Uuid],
+    pub analyte_code: &'a str,
+    /// The id of the ruling just inserted.
+    pub new_id: i64,
+    /// The class of a class ruling; `None` for a drug ruling.
+    pub class: Option<Uuid>,
+    /// Whether this ruling can count toward "no effect".
+    pub counts: bool,
+}
+
+/// The tail both ruling writes share, after the insert and before the commit or the
+/// rollback (which stay with the caller). The ONE home of its order, which differs by
+/// mode on purpose:
+///
+/// - Write: run the deferred checks, THEN read the change and check it with [`guard`].
+///   The deferred checks take `db/100`'s table-wide lock and wait for any rival
+///   lab-effect write to commit, so the change read after them sees that rival. Two
+///   overlapping writes on different targets (a class "no" and a member's own, which
+///   hold different target locks) therefore cannot both miss the fourth role: the later
+///   one sees a gain its digest does not cover and is refused (spec 5.3). The caller
+///   commits next and reads the record only after that, off the lock (#397).
+/// - Preview: read the change FIRST, then run the deferred checks (so the preview fails
+///   where the write would). Checking last holds that lock only for milliseconds, and a
+///   preview commits nothing a rival could miss. The caller rolls back.
+///
+/// `stale` is the 409 text of a failed deferred check. `no_effect_race_tests.rs` fails
+/// when the write's two steps are swapped.
+pub(crate) async fn settle(
+    transaction: &mut Transaction<'_, Postgres>,
+    mode: Mode<'_>,
+    stale: &str,
+    written: Written<'_>,
+) -> Result<NoEffectPreview, AppError> {
+    let Written {
+        before,
+        moieties,
+        analyte_code,
+        new_id,
+        class,
+        counts,
+    } = written;
+    match mode {
+        Mode::Write { expected_digest } => {
+            run_deferred_checks(transaction, stale).await?;
+            let shown = change(
+                transaction,
+                before,
+                moieties,
+                analyte_code,
+                new_id,
+                class,
+                counts,
+            )
+            .await?;
+            guard(&shown, expected_digest)?;
+            Ok(shown)
+        }
+        Mode::Preview => {
+            let shown = change(
+                transaction,
+                before,
+                moieties,
+                analyte_code,
+                new_id,
+                class,
+                counts,
+            )
+            .await?;
+            run_deferred_checks(transaction, stale).await?;
+            Ok(shown)
+        }
+    }
+}
+
 /// Refuse a write whose gains are not the ones previewed (409,
 /// `ApiErrorCode::NoEffectChanged`); nothing is written then, as the caller has not
 /// committed.
@@ -299,7 +379,8 @@ type SourceRow = (Uuid, String, String, i64, Option<Uuid>, Option<String>);
 /// grain), keyed by pair. One entry per (role, ruling), so a role two rulings rule out is
 /// listed twice and every source is named. Order (the `NoEffectGain.roles` contract): by
 /// role (causes, more dangerous, monitoring, interferes), then this ruling, then the
-/// drug's own rulings, then class rulings, then by revision id.
+/// drug's own rulings, then class rulings, then by revision id. Only the directions some
+/// drug gained on are read (a class "no" on `high` never reads its members' `low` rows).
 async fn role_sources(
     connection: &mut PgConnection,
     gains: &[NoEffectGain],
@@ -322,16 +403,18 @@ async fn role_sources(
                 o.via_class_uuid, sc.class_name \
          FROM drugref.lab_effect_role_ruled_out o \
          LEFT JOIN drugref.substance_class sc ON sc.class_uuid = o.via_class_uuid \
-         WHERE {} AND o.analyte_code = $2 \
+         WHERE {} AND o.analyte_code = $2 AND o.query_direction = ANY($4) \
          ORDER BY array_position( \
                     ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'], o.role), \
                   o.curated_lab_effect_id <> $3, o.via_class_uuid IS NOT NULL, \
                   o.curated_lab_effect_id",
         drug_predicate("o.moiety_uuid", &drugs)
     );
+    let directions: BTreeSet<&str> = gains.iter().map(|g| g.direction.as_str()).collect();
     let rows: Vec<SourceRow> = bind_drugs(sqlx::query_as(&sql), &drugs)
         .bind(analyte_code)
         .bind(new_id)
+        .bind(directions.into_iter().collect::<Vec<_>>())
         .fetch_all(connection)
         .await?;
     for (moiety, direction_text, role_text, revision_id, via_class, class_name) in rows {
@@ -399,3 +482,7 @@ mod tests;
 #[cfg(test)]
 #[path = "no_effect_unit_tests.rs"]
 mod unit_tests;
+
+#[cfg(test)]
+#[path = "no_effect_change_tests.rs"]
+mod change_tests;
