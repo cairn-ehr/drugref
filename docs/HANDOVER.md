@@ -13,14 +13,14 @@
 
 ## ⇒ NEXT
 
-**Owner rulings 2026-12-22 on issues 394, 395, 396** (PROJECT-NOTES), a PR each, stacked on PR 401 (**not merged: its
-reworded sentence awaits the owner; do not merge it**). **All built:** 394 (`db/104`: class rulings sign their member
-list), 395 (previews list unmasked drugs, digest-guarded), 396 (`db/105`: `drugref publish` refuses until a reviewer has
-seen every "no effect" an ingest created: **run `drugref audit no-effect` after each ingest**). **⇒ NEXT (agent):
-nothing queued.** **⇒ OWNER:** rule on PR 401, then merge PRs 403, 404 and 396's in order; confirm the builder's calls
-of issues 394–396; decide **issues 402** (re-sign pre-`db/104` class rulings), **405** ("seen" is not archived), **406**
-(the list is CLI-only, "seen" unsigned); confirm issue 321's calls; walk both screens (never walked by eye) on a scratch
-copy of `drugref_items389` at `db/105`, judging issue 400. **⇒ OWNER: make #124's check required** (branch protection:
+**Pull requests 401, 403, 404, 407 merged** (2026-12-22): the rulings on issues 394 (`db/104`), 395 and 396 (`db/105`:
+`drugref publish` refuses until a reviewer has seen every "no effect" an ingest created: **run `drugref audit no-effect`
+after each ingest**). **Issue 408 built 2026-12-23** (`db/106`), pull request open. **⇒ NEXT (agent): nothing queued**;
+every other open issue waits on the owner or a trigger. **⇒ OWNER:** review issue 408's pull request (rows may now be
+deleted from one bookkeeping table; PROJECT-NOTES § "A run's "before" record goes when its findings are written");
+confirm the builder's calls of issues 394–396 and 321; decide **issues 402** (re-sign pre-`db/104` class rulings),
+**405** ("seen" is not archived), **406** (the list is CLI-only, "seen" unsigned); walk both screens (never walked by
+eye) on a scratch copy of `drugref_items389` migrated to `db/106`, judging issue 400. **⇒ OWNER: make #124's check required** (branch protection:
 `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on its own line;
 elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
 CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits
@@ -108,7 +108,7 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 ## Open follow-ups
 
 Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #402,
-#405, #406, #408;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
+#405, #406;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
 #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
 **#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
 every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).

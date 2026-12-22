@@ -16,7 +16,7 @@ it is listed and that publishing is refused.
 import psycopg
 import pytest
 
-from drugref import (curation_lab_effect, ingest_no_effect, provenance, releases,
+from drugref import (curation_lab_effect, db, ingest_no_effect, provenance, releases,
                      signing, spl_lab_evidence)
 from tests import class_profile_world as w
 from tests import lab_effect_world as lw
@@ -277,19 +277,56 @@ def test_the_digest_names_the_set_not_its_order(world):
     assert ingest_no_effect.digest([]) != ingest_no_effect.digest(found[:1])
 
 
-@pytest.mark.parametrize("table, column", [
-    ("ingest_no_effect_before", "direction"), ("ingest_no_effect_finding", "direction"),
-    ("ingest_no_effect_seen", "seen_by")])
-@pytest.mark.parametrize("rewrite", ["DELETE FROM drugref.{table}",
-                                     "UPDATE drugref.{table} SET {column} = {column}"])
-def test_the_three_tables_are_insert_only(world, table, column, rewrite):
+def _before_runs(conn):
+    """The runs that still hold a "before" record."""
+    return [row[0] for row in conn.execute(
+        "SELECT DISTINCT ingest_run_id FROM drugref.ingest_no_effect_before "
+        "ORDER BY ingest_run_id")]
+
+
+def test_a_finished_run_drops_its_own_before_record(world):
+    """Issue 408: only the run's own finish reads its record, so it goes with it. A run
+    still open keeps its record: without it, every pair would become its finding."""
+    conn, _r, a, _kp = world
+    _own_no_effect(conn, a)
+    first, still_open = w.run(conn), w.run(conn)
+    assert _before_runs(conn) == [first, still_open]
+    _finish(conn, first)
+    assert _before_runs(conn) == [still_open]
+    _finish(conn, still_open)
+    assert _before_runs(conn) == [] and _unseen(conn) == []
+
+
+def test_the_migration_drops_the_records_of_runs_already_finished(world):
+    """A database that ran ingests at db/105 holds finished runs' records: db/106 drops
+    them, and leaves the record of a run that is open while it is applied."""
+    conn, finished, a, _kp = world
+    _own_no_effect(conn, a)
+    still_open = w.run(conn)
+    conn.execute("INSERT INTO drugref.ingest_no_effect_before "
+                 "VALUES (%s, %s, 'potassium', 'high')", (finished, a))
+    # DDL refuses while deferred trigger events are queued: fire them first.
+    conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    conn.execute((db.migration_dir() / "106_no_effect_before_pruned.sql").read_text())
+    assert _before_runs(conn) == [still_open]
+
+
+@pytest.mark.parametrize("table, column, verb", [
+    ("ingest_no_effect_before", "direction", "UPDATE"),   # DELETE: allowed since db/106
+    ("ingest_no_effect_finding", "direction", "UPDATE"),
+    ("ingest_no_effect_finding", "direction", "DELETE"),
+    ("ingest_no_effect_seen", "seen_by", "UPDATE"),
+    ("ingest_no_effect_seen", "seen_by", "DELETE")])
+def test_the_records_refuse_a_rewrite(world, table, column, verb):
     conn, r, a, _kp = world
     _an_ingest_unmasks(conn, r, a)
-    _finish(conn, w.run(conn))                   # a "before" row now exists
+    w.run(conn)                                  # left open: a "before" row exists
     found = ingest_no_effect.unseen(conn)
     ingest_no_effect.acknowledge(
         conn, seen_by="Dr X", expected_digest=ingest_no_effect.digest(found))
     assert conn.execute(f"SELECT count(*) FROM drugref.{table}").fetchone()[0] >= 1
+    rewrite = (f"DELETE FROM drugref.{table}" if verb == "DELETE"
+               else f"UPDATE drugref.{table} SET {column} = {column}")
     with pytest.raises(psycopg.errors.RaiseException, match="insert-only"):
         with conn.transaction():
-            conn.execute(rewrite.format(table=table, column=column))
+            conn.execute(rewrite)
