@@ -15,6 +15,7 @@ import {
   classRulingRequest,
   classVerdictOf,
   countConfirmed,
+  extendOffered,
   joinerNotice,
   memberStance,
   needsCountConfirmation,
@@ -270,10 +271,29 @@ describe("classRevisionLine", () => {
   it.each([
     [7, 7, null, "This takes back revision #7."],
     [null, null, null, "This is the first class ruling on this direction, role and co-medication."],
-    [null, 7, noEffectPreview(), "This will supersede revision #7 on the same direction, role and co-medication."],
-    [null, 7, null, "This will supersede revision #7 on the same direction, role and co-medication."],
-    [null, 7, noEffectPreview({ unchanged: true }), "The service checked: this matches revision #7 field for field, so nothing new is written."],
-  ] as const)("withdrawing %j, live %j: %j", (withdrawingRevision, expected, preview, line) => {
-    expect(classRevisionLine(withdrawingRevision, expected, preview)).toBe(line);
+    // No answer yet (still checking, or the answer was for another request): nothing is claimed.
+    [null, 7, null, "This is on the same direction, role and co-medication as revision #7."],
+    [null, 7, { preview: noEffectPreview() }, "This will supersede revision #7 on the same direction, role and co-medication."],
+    // An older service has no preview and cannot say "unchanged": a class write supersedes.
+    [null, 7, { preview: null }, "This will supersede revision #7 on the same direction, role and co-medication."],
+    [
+      null,
+      7,
+      { preview: noEffectPreview({ unchanged: true }) },
+      "The service checked: this matches revision #7 field for field, so nothing new is written.",
+    ],
+  ] as const)("withdrawing %j, live %j: %j", (withdrawingRevision, expected, answer, line) => {
+    expect(classRevisionLine(withdrawingRevision, expected, answer)).toBe(line);
+  });
+});
+
+describe("extendOffered", () => {
+  const members = [{ moietyUuid: "m1", displayName: "M1" }];
+
+  it("offers the extension only under a notice that names uncovered members", () => {
+    expect(extendOffered({ text: "1 member joined after this ruling and is not covered", members })).toBe(true);
+    // An older service cannot say who joined: there is nobody to extend to.
+    expect(extendOffered({ text: "unavailable", members: [] })).toBe(false);
+    expect(extendOffered(null)).toBe(false);
   });
 });

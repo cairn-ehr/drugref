@@ -9,6 +9,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { invokeChecked } from "./commandError";
+import { classRulingVerdict } from "./labEffectOutcome";
 import type {
   ClassLabEffectRecord,
   ClassMemberEvidence,
@@ -19,6 +20,7 @@ import type { NoEffectPreview, UncoveredMember } from "./noEffectTypes";
 import {
   coMedicationKey,
   formToRequest,
+  revisionPendingLine,
   rulingFormFromRuling,
   sameCoMedication,
   type CoMedicationChoice,
@@ -94,7 +96,7 @@ function hasRulingOnKey(member: ClassMemberEvidence, draft: ClassDraft, verdict:
   return (
     member.ownRulings.some((r): boolean => r.verdict === verdict && onKey(r)) ||
     // An older service sent no verdict on a class ruling: that meant `holds`.
-    member.otherClassRulings.some((r): boolean => (r.verdict ?? "holds") === verdict && onKey(r))
+    member.otherClassRulings.some((r): boolean => classRulingVerdict(r) === verdict && onKey(r))
   );
 }
 
@@ -253,18 +255,29 @@ export function joinerNotice(record: ClassLabEffectRecord, ruling: LabEffectRuli
 }
 
 /**
+ * Whether "Extend to current members" is offered under a live class ruling: only when its
+ * joiner notice names members to extend to (an older service's notice names none).
+ */
+export function extendOffered(notice: JoinerNotice | null): boolean {
+  return notice !== null && notice.members.length > 0;
+}
+
+/**
  * The preview's sentence about revisions. Only the service's preview can say a write changes
  * nothing (`unchanged`): an extension repeats the live ruling field for field and still writes a
- * new revision, because the members changed.
+ * new revision, because the members changed. `answer` is the service's answer for the request on
+ * screen (its `preview` is null from an older service), or null while there is none: then the
+ * sentence claims neither a supersession nor "unchanged" (`revisionPendingLine`).
  */
 export function classRevisionLine(
   withdrawingRevisionId: number | null,
   expectedRevisionId: number | null,
-  preview: NoEffectPreview | null,
+  answer: { preview: NoEffectPreview | null } | null,
 ): string {
   if (withdrawingRevisionId !== null) return `This takes back revision #${withdrawingRevisionId}.`;
   if (expectedRevisionId === null) return "This is the first class ruling on this direction, role and co-medication.";
-  if (preview?.unchanged)
+  if (answer === null) return revisionPendingLine(expectedRevisionId);
+  if (answer.preview?.unchanged)
     return `The service checked: this matches revision #${expectedRevisionId} field for field, so nothing new is written.`;
   return `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`;
 }

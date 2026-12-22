@@ -1,7 +1,7 @@
 //! Rows the class lab-effect live (`#[ignore]`) tests seed for themselves (#294).
 //! Every name and UUID is fresh per call, so the seed reruns safely on one database.
 
-use sqlx::{PgExecutor, PgPool};
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 /// What `seed_class` created, for the tests to look up and assert against.
@@ -261,6 +261,20 @@ pub(crate) async fn insert_ruling_as(
     .fetch_one(db)
     .await
     .expect("lab-effect ruling")
+}
+
+/// Take `db/100`'s table-wide single-live lock on `curated_lab_effect` in `transaction`,
+/// as the deferred trigger does at a lab-effect commit; it is held until that transaction
+/// ends, so a test can make a write wait. The ONE spelling of the lock key in the tests
+/// (the trigger builds it as `'drugref.single_live.' || TG_TABLE_NAME`).
+pub(crate) async fn hold_single_live_lock(transaction: &mut Transaction<'_, Postgres>) {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock( \
+             hashtextextended('drugref.single_live.curated_lab_effect', 0))",
+    )
+    .execute(&mut **transaction)
+    .await
+    .expect("table-wide single-live lock");
 }
 
 /// Supersede a `causes` ruling of a class or a drug (the `insert_ruling` subject pair)

@@ -9,7 +9,7 @@
 import { COUNT_CONFIRMATION_THRESHOLD } from "./classLabEffects";
 import type { CreateClassLabEffectRulingRequest } from "./classLabEffectTypes";
 import { invokeChecked } from "./commandError";
-import { LAB_EFFECT_ROLES } from "./labEffects";
+import { LAB_EFFECT_ROLES, revisionPendingLine } from "./labEffects";
 import type { CreateLabEffectRulingRequest, LabEffectDirection, LabEffectVerdict } from "./labEffectTypes";
 import type { CoverageState, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
 import { wireLabel } from "./presentation";
@@ -170,7 +170,8 @@ export function previewIsFor(previewedRequest: object | null, request: object): 
 /** The copy for withdrawing a class ruling: its own wording when the live ruling is a `does_not_hold`. */
 export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
   return liveVerdict === "does_not_hold"
-    ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). The withdrawal does not touch members\' own rulings or label readings.'
+    ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). ' +
+        "The withdrawal does not touch members' own rulings or label readings."
     : // Taking back a "holds" can unmask a member's "no effect"; the dry run lists only role changes.
       "Members lose this class ruling. The withdrawal does not touch members' own rulings or label readings. " +
       "A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has " +
@@ -276,7 +277,8 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
     losses: preview.losses.length > 0 ? "These drugs are no longer ruled out on all four roles:" : null,
     cover:
       isClass && no
-        ? `Covers the ${memberCount === 1 ? "1 member listed below as it is" : `${memberCount} members listed below as they are`} now. A drug that joins this class later is not covered until the ruling is extended to it.`
+        ? `Covers the ${memberCount === 1 ? "1 member listed below as it is" : `${memberCount} members listed below as they are`} now. ` +
+          "A drug that joins this class later is not covered until the ruling is extended to it."
         : null,
   };
 }
@@ -355,7 +357,8 @@ export function drugBlockShown(answer: PreviewAnswer<unknown> | null, checking: 
  * The drug form's sentence on what the ruling does to the live revision. "Nothing new is
  * written" comes from the service's preview (`unchanged`), never from comparing fields; only an
  * older service (an answer with a null preview) keeps the panel's own field comparison
- * (`repeatsLive`, from `repeatsLiveRuling`). Before any answer it says the ruling supersedes.
+ * (`repeatsLive`, from `repeatsLiveRuling`). Before any answer it claims neither
+ * (`revisionPendingLine`).
  */
 export function drugRevisionLine(
   expectedRevisionId: number | null,
@@ -363,9 +366,13 @@ export function drugRevisionLine(
   repeatsLive: boolean,
 ): string {
   if (expectedRevisionId === null) return "This is the first ruling on this direction, role and co-medication.";
-  if (answer?.preview?.unchanged)
+  if (answer === null) return revisionPendingLine(expectedRevisionId);
+  if (answer.preview?.unchanged)
     return `The service checked: this matches revision #${expectedRevisionId} field for field, so nothing new is written.`;
-  if (answer !== null && answer.preview === null && repeatsLive)
-    return `This matches revision #${expectedRevisionId} field for field as this panel last loaded it; if the service agrees, nothing new is written.`;
+  if (answer.preview === null && repeatsLive)
+    return (
+      `This matches revision #${expectedRevisionId} field for field as this panel last loaded it; ` +
+      "if the service agrees, nothing new is written."
+    );
   return `This will supersede revision #${expectedRevisionId} on the same direction, role and co-medication.`;
 }

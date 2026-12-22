@@ -102,9 +102,7 @@ pub async fn create_class_lab_effect_ruling(
     .await
 }
 
-/// POST a ruling body to a preview route (#321). `Ok(None)` means the service has no such route
-/// (see [`route_is_missing`]), so the screen can still write, unguarded, against an older
-/// service; any other failure is the usual [`CommandError`].
+/// POST a ruling body to a preview route (#321) and read the reply with [`preview_reply`].
 async fn post_preview<B: Serialize>(
     client: &AccountClient,
     path: &str,
@@ -118,6 +116,16 @@ async fn post_preview<B: Serialize>(
         .send()
         .await
         .map_err(|error| CommandError::from(format!("cannot reach the review service: {error}")))?;
+    preview_reply(response).await
+}
+
+/// Read a preview route's reply. `Ok(None)` means the service has no such route (see
+/// [`route_is_missing`]), so the screen can still write, unguarded, against an older service;
+/// a 404 in the service's own error envelope (an unknown class or analyte) and every other
+/// failure is the usual [`CommandError`].
+async fn preview_reply(
+    response: reqwest::Response,
+) -> Result<Option<NoEffectPreview>, CommandError> {
     let status = response.status();
     if status != reqwest::StatusCode::NOT_FOUND {
         return decode_response(response).await.map(Some);
@@ -177,5 +185,29 @@ mod tests {
         assert_eq!(url(None).as_deref(), Some(class));
         let named = format!("{class}&analyteCode=sodium");
         assert_eq!(url(Some("sodium")), Some(named));
+    }
+
+    /// Read one canned HTTP reply the way a preview command would.
+    fn reply(status: u16, body: &str) -> Result<Option<NoEffectPreview>, CommandError> {
+        let response = tauri::http::Response::builder()
+            .status(status)
+            .body(body.to_string())
+            .expect("canned response");
+        tauri::async_runtime::block_on(preview_reply(reqwest::Response::from(response)))
+    }
+
+    /// An older service (a bare 404) is "no preview", not an error; the service's own 404 and
+    /// a refusal stay errors with their message and code; a 200 is the preview.
+    #[test]
+    fn a_missing_preview_route_is_no_preview_and_a_refusal_stays_an_error() {
+        assert_eq!(reply(404, "").expect("an older service"), None);
+        let unknown = reply(404, r#"{"error":"unknown class"}"#).expect_err("the service's 404");
+        assert_eq!(unknown.message, "unknown class");
+        let stale = reply(409, r#"{"error":"changed","code":"stale_form"}"#).expect_err("409");
+        assert_eq!(stale.code, Some(reviewer_domain::ApiErrorCode::StaleForm));
+        let body = r#"{"counts":true,"unchanged":false,"standing":null,"gains":[],"losses":[],
+                      "digest":"d41d8cd98f00b204e9800998ecf8427e"}"#;
+        let shown = reply(200, body).expect("a preview").expect("some");
+        assert!(shown.counts && shown.gains.is_empty());
     }
 }

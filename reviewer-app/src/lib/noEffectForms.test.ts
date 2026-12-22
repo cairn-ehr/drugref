@@ -4,7 +4,7 @@
  * ("nothing new is written" only from the service), and the browser stand-in's null answer.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CreateLabEffectRulingRequest } from "./labEffectTypes";
 import {
   STALE_PREVIEW_TEXT,
@@ -104,28 +104,47 @@ describe("drugRevisionLine", () => {
     expect(drugRevisionLine(7, answered(null), false)).toBe(supersede);
   });
 
-  it("claims nothing is unchanged while no answer is in", () => {
-    expect(drugRevisionLine(7, null, true)).toBe(supersede);
+  it("claims neither a supersession nor \"unchanged\" while no answer is in", () => {
+    const pending = "This is on the same direction, role and co-medication as revision #7.";
+    expect(drugRevisionLine(7, null, true)).toBe(pending);
+    expect(drugRevisionLine(7, null, false)).toBe(pending);
   });
 });
 
 describe("previewRuling", () => {
   // The browser stand-in (no native shell) has no dry run: it answers like an older service, so
   // the drug form says the check is unavailable and still records against its stand-in record.
+  const request: CreateLabEffectRulingRequest = {
+    targetKey: "LABEFFECT:drug-1:potassium",
+    direction: "high",
+    role: "causes",
+    coMedication: { kind: "none" },
+    verdict: "does_not_hold",
+    onsetMinDays: null,
+    onsetMaxDays: null,
+    method: null,
+    expectedRevisionId: null,
+    expectedNoEffectDigest: null,
+  };
+
   it("answers null outside the native shell", async () => {
-    const request: CreateLabEffectRulingRequest = {
-      targetKey: "LABEFFECT:drug-1:potassium",
-      direction: "high",
-      role: "causes",
-      coMedication: { kind: "none" },
-      verdict: "does_not_hold",
-      onsetMinDays: null,
-      onsetMaxDays: null,
-      method: null,
-      expectedRevisionId: null,
-      expectedNoEffectDigest: null,
-    };
     expect(await previewRuling(request)).toBeNull();
+  });
+
+  // `isTauri` is read once, when the module loads: so stub the shell, then load a fresh copy.
+  it("forwards to the native shell's preview command inside it", async () => {
+    const shown = noEffectPreview();
+    const invoke = vi.fn(async (): Promise<unknown> => shown);
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke } });
+    vi.resetModules();
+    try {
+      const native = await import("./noEffect");
+      expect(await native.previewRuling(request)).toBe(shown);
+      expect(invoke).toHaveBeenCalledWith("preview_lab_effect_ruling", { input: request }, undefined);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
 

@@ -25,7 +25,7 @@ use crate::{
     class_lab_effect_write::create_class,
     class_lab_effect_write_tests::holds,
     decisions, lab_effect_write,
-    live_class_seed::{insert_ruling, seed_class},
+    live_class_seed::{hold_single_live_lock, insert_ruling, seed_class},
     live_graded_seed::seed_gui_moiety_ruling,
     live_lab_seed::seed_lab_effect_pair,
     AppError,
@@ -313,12 +313,7 @@ async fn live_commit_that_fails_waiting_for_a_rival_stays_internal() {
     let pool = live_pool().await;
     let seed = seed_lab_effect_pair(&pool).await;
     let mut rival = pool.begin().await.expect("rival transaction");
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('drugref.single_live.curated_lab_effect', 0))",
-    )
-    .execute(&mut *rival)
-    .await
-    .expect("rival lock");
+    hold_single_live_lock(&mut rival).await;
     let mut transaction = pool.begin().await.expect("transaction");
     let subject = (None, Some(seed.moiety_uuid));
     insert_ruling(&mut *transaction, subject, "potassium", "holds").await;

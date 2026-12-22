@@ -28,13 +28,13 @@ use uuid::Uuid;
 use crate::{
     authenticate_headers,
     class_lab_effects::{digest_of, load_class, load_class_in, members_of},
-    decision_targets::{commit_ruling, lock_target, read_target_connection, run_deferred_checks},
+    decision_targets::{commit_ruling, lock_target, read_target_connection},
     lab_effect_rows::{
         insert_ruling, live_ruling, refuse_empty_withdrawal, supersede, RulingSubject,
         RulingValues, STALE,
     },
     lab_effects::label_release_of,
-    no_effect::{change, digest_of_pairs, guard, ruled_out_pairs, standing, throwaway_id, Mode},
+    no_effect::{digest_of_pairs, ruled_out_pairs, settle, standing, throwaway_id, Mode, Written},
     AppError, AppState,
 };
 
@@ -95,12 +95,9 @@ enum Outcome {
 /// read once in step 2: a class ruling covers at most them (`db/103`: snapshot AND
 /// current member), so no other drug can gain or lose "no effect" by it.
 ///
-/// Why the mode-specific tail (step 8) runs in a different order: see
-/// `lab_effect_write::run`, whose reasons are the same. In short, a write runs the
-/// deferred checks BEFORE its second coverage read, so it waits for any rival lab-effect
-/// commit and sees it (two overlapping writes on different targets cannot both miss the
-/// fourth role); a preview runs them AFTER, so it holds `db/100`'s table-wide lock only
-/// for milliseconds, and it commits nothing a rival could miss.
+/// Step 8 is `no_effect::settle`, shared with the drug write: the deferred checks and the
+/// second coverage read, in an order that differs by mode on purpose (its doc comment
+/// says why). Then a write commits and a preview rolls back.
 async fn run(
     pool: &PgPool,
     input: &CreateClassLabEffectRulingRequest,
@@ -234,22 +231,18 @@ async fn run(
     .bind(&members)
     .execute(&mut *transaction)
     .await?;
-    // 8. The order differs by mode; see this function's doc comment.
-    let class = Some(target.class_uuid);
+    // 8. The checks and the second coverage read, in the order `settle` documents.
+    let written = Written {
+        before: &before,
+        moieties: &members,
+        analyte_code: analyte,
+        new_id,
+        class: Some(target.class_uuid),
+        counts,
+    };
+    let shown = settle(&mut transaction, mode, STALE, written).await?;
     match mode {
-        Mode::Write { expected_digest } => {
-            run_deferred_checks(&mut transaction, STALE).await?;
-            let shown = change(
-                &mut transaction,
-                &before,
-                &members,
-                analyte,
-                new_id,
-                class,
-                counts,
-            )
-            .await?;
-            guard(&shown, expected_digest)?;
+        Mode::Write { .. } => {
             commit_ruling(transaction, STALE).await?;
             // Read AFTER commit (#397): the class record reads reach and uncovered members
             // for the whole class (about 1.8 s for the largest), which must not hold
@@ -261,17 +254,6 @@ async fn run(
             Ok(Outcome::Recorded(Box::new(record)))
         }
         Mode::Preview => {
-            let shown = change(
-                &mut transaction,
-                &before,
-                &members,
-                analyte,
-                new_id,
-                class,
-                counts,
-            )
-            .await?;
-            run_deferred_checks(&mut transaction, STALE).await?;
             transaction.rollback().await?;
             Ok(Outcome::Previewed(shown))
         }

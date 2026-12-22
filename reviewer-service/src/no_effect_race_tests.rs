@@ -9,8 +9,9 @@
 //!    without a preview having named it (spec 5.3). Both writes, the drug's
 //!    (`lab_effect_write.rs`) and the class's (`class_lab_effect_write.rs`), must run the
 //!    deferred checks (which take `db/100`'s table-wide lock) BEFORE their second
-//!    coverage read. Each order is written once per write, so there is one race test per
-//!    write going second: each fails if THAT write reads coverage before the lock.
+//!    coverage read. That order has one home, `no_effect::settle`, which both writes
+//!    call; there is one race test per write going second, so each pins that its write
+//!    still goes through `settle` and does not read coverage before the lock.
 //!
 //! A child of `class_no_effect_tests.rs`, so it uses that file's private helpers (`no`,
 //! `rule_out`, `live_on`) without widening them. That file was at its 500-line cap, so its
@@ -34,7 +35,9 @@ use crate::{
     class_lab_effects_tests::pool,
     decision_targets::commit_tests::{live_pool, until_waiting},
     lab_effect_write,
-    live_class_seed::{insert_membership, insert_moiety, insert_ruling_as, seed_class},
+    live_class_seed::{
+        hold_single_live_lock, insert_membership, insert_moiety, insert_ruling_as, seed_class,
+    },
     AppError,
 };
 
@@ -225,12 +228,7 @@ async fn overlapping_writes(second: Second) {
         .map(str::to_owned);
     let app = app.expect("the writers' application_name");
     let mut holder = pool.begin().await.expect("holder transaction");
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('drugref.single_live.curated_lab_effect', 0))",
-    )
-    .execute(&mut *holder)
-    .await
-    .expect("table-wide lock");
+    hold_single_live_lock(&mut holder).await;
     let class_write = {
         let writers = writers.clone();
         async move {
