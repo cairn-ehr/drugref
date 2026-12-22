@@ -122,7 +122,8 @@ def test_two_sources_may_each_assert_the_same_contraindication(conn):
                  "ADD CONSTRAINT class_contraindication_source "
                  "CHECK (source IN ('MED-RT', 'MeSH'))")
     medrt_run, mesh_run = _run(conn, "MED-RT"), _run(conn, "MeSH")
-    m, c = _moiety(conn, medrt_run), _class(conn, medrt_run, "N0000000022")
+    # A code no fixture holds: test_medrt_run.py commits medrt_subset.xml's classes.
+    m, c = _moiety(conn, medrt_run), _class(conn, medrt_run, "N9999999922")
     assert interactions.add_contraindication(conn, m, c, "CI_MoA", "MED-RT", medrt_run) is True
     assert interactions.add_contraindication(conn, m, c, "CI_MoA", "MeSH", mesh_run) is True
     interactions.clear_source_contraindications(conn, "MED-RT")

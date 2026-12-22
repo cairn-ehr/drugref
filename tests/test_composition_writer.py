@@ -35,7 +35,8 @@ def test_add_composition_writes_a_row(conn, gsrs_run, component):
         relation="SALT_SOLVATE", is_active_component=True,
         ingest_run_id=gsrs_run) is True
     row = conn.execute(
-        "SELECT substance_unii, is_active_component FROM drugref.substance_composition"
+        "SELECT substance_unii, is_active_component FROM drugref.substance_composition "
+        "WHERE substance_unii = 'SALT000001'"    # other files commit GSRS rows
     ).fetchone()
     assert row == ("SALT000001", True)
 
@@ -48,7 +49,8 @@ def test_add_composition_is_idempotent(conn, gsrs_run, component):
     assert composition.add_composition(conn, **kwargs) is True
     assert composition.add_composition(conn, **kwargs) is False
     assert conn.execute(
-        "SELECT count(*) FROM drugref.substance_composition").fetchone()[0] == 1
+        "SELECT count(*) FROM drugref.substance_composition "
+        "WHERE substance_unii = 'SALT000001'").fetchone()[0] == 1
 
 
 def test_null_is_stored_as_null_not_false(conn, gsrs_run, component):
@@ -56,7 +58,8 @@ def test_null_is_stored_as_null_not_false(conn, gsrs_run, component):
         conn, substance_unii="SALT000001", component_moiety=component,
         relation="SALT_SOLVATE", is_active_component=None, ingest_run_id=gsrs_run)
     assert conn.execute(
-        "SELECT is_active_component FROM drugref.substance_composition"
+        "SELECT is_active_component FROM drugref.substance_composition "
+        "WHERE substance_unii = 'SALT000001'"
     ).fetchone()[0] is None
 
 
