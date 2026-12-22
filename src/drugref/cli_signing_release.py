@@ -21,8 +21,8 @@ from datetime import datetime, timezone
 import psycopg
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from drugref import (archive, keys, release_archive, release_verification,
-                     signatures, signing)
+from drugref import (archive, ingest_no_effect, keys, release_archive,
+                     release_verification, signatures, signing)
 from drugref.cli_signing import _BlankArgumentError, _reject_blank, _write
 
 # THE ONE TARGET KIND NEITHER `sign` NOR `verify --target-kind` CAN SERVE. It is a real
@@ -351,6 +351,11 @@ def _handle_publish(conn, args) -> int:
         for problem in exc.problems:
             print(f"drugref: {problem.source_checksum}: {problem.what}",
                   file=sys.stderr)
+        return 1
+    except ingest_no_effect.UnseenNoEffect as exc:
+        # db/105 (#396). Nothing was written: `releases.publish` refuses first.
+        print(f"drugref: not published: {exc}. Run `drugref audit no-effect`",
+              file=sys.stderr)
         return 1
     if manifest_id is None:
         return 2

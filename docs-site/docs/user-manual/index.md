@@ -158,6 +158,14 @@ reading on the analyte).
   ruled out", they count toward the number you type on the class form, and the ruling is not recorded if that list
   changed since the preview. Against a review service too old to list them, the preview says so: check the drug's record
   after recording.
+- **An ingest can make a drug read "no effect" too, and no preview shows that.** New source data can put a drug back in
+  a class whose "does not hold" covers it, drop the label reading that kept a ruled-out drug from reading "no effect",
+  or take a drug out of the class whose "holds" was all that stated an effect for it. After each ingest the operator
+  runs `drugref audit no-effect`, which lists every such drug with the analyte, the direction and the ingest that caused
+  it. Read the list. If you disagree with an entry, record a ruling on that drug. Once you have read it, the operator
+  records your name with `drugref audit no-effect --seen-by "<your name>" --digest <the digest the list ends with>`;
+  that is refused if the list changed in the meantime. No release is published while an entry is unseen. The list is not
+  in the app yet.
 - **A class ruling never closes a member's own label readings.** Each member's queue item
   stays open: the class ruling saves the consumer a lookup, not the curator a
   drug-by-drug review.

@@ -1903,7 +1903,19 @@ ruled out (a "holds" or "cannot be established" taken back or revised to "does n
 covers that list: the write is refused when the list differs from the one previewed, and an unmasking write must carry a
 digest. On the class form the unmasked drugs count toward the typed number. One live test per path; two mutation runs
 proved the tests. Python suite unchanged; service live tests 101 → 109, vitest 224 → 236. PROJECT-NOTES § "The preview
-lists the drugs a write unmasks". **Issue 396** follows.
+lists the drugs a write unmasks".
+
+
+### Every "no effect" an ingest creates is listed, and publishing waits (#396) ✅ BUILT (2026-12-22) — `db/105`
+Owner ruling: option 3, made wider. Three routes by which an ingest makes a drug read "no effect" with no ruling written
+were run as failing tests first (a drug rejoins a class; a label is rebuilt without the masking reading; a class "holds"
+stops reaching a drug). `db/105` records who reads "no effect" when an ingest run opens and, when it finishes, makes
+every pair that newly does a finding of that run. `drugref audit no-effect` lists the findings no reviewer has seen and
+records a reviewer's "seen" against a digest of the list; `drugref publish` refuses while any is unseen and still reads
+"no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4491 → 4524.
+Left for the owner: **issue 405** (the "seen" records are not in the release archive) and **issue 406** (the list is
+command-line only and "seen" is not signed), and **issue 408** (the "before" table only grows). PROJECT-NOTES § "Every
+"no effect" an ingest creates is listed, and publishing waits". This ends the three rulings of 2026-12-22.
 
 
 ### Slice 6 — HTTP public API

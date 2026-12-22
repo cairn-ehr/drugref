@@ -105,6 +105,12 @@ NOT_EXPORTED = {
     # Bookkeeping the replay produces for itself.
     "schema_migration": "the migration ledger: a replay migrates its target first",
     "ingest_run": "one row per run: the replay writes its own as it re-runs each",
+    # db/105 (#396): what each ingest newly made read "no effect".
+    "ingest_no_effect_before": "written by db/105's trigger as the replay opens a run",
+    "ingest_no_effect_finding": "written by db/105's trigger as the replay ends a run",
+    "ingest_no_effect_seen":
+        "a reviewer's act, NOT YET EXPORTED: a replay cannot restore who saw which "
+        "finding (#405)",
     # Publish's own bookkeeping: the release record carries the manifest, and the
     # replay compares against it rather than restoring it.
     "release_manifest": "written by publish; the release record carries it",

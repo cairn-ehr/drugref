@@ -19,8 +19,9 @@ counts orphaned rulings (#281); the handler lives in `cli_departures`.
 import json
 import sys
 
-from drugref import (archive, cli_departures, class_ruling_reach, lab_effect_audit,
-                     migration_guard, release_replay, release_state)
+from drugref import (archive, cli_departures, cli_no_effect, class_ruling_reach,
+                     lab_effect_audit, migration_guard, release_replay,
+                     release_state)
 
 
 def _handle_class_ruling(conn, args) -> int:
@@ -243,8 +244,8 @@ def handle_lab_effects(conn, args) -> int:
 
 
 def register(commands) -> None:
-    """Add the `audit` group: `class-ruling`, `archive`, `replay`, `departures` and
-    `lab-effects`."""
+    """Add the `audit` group: `class-ruling`, `archive`, `replay`, `departures`,
+    `lab-effects` and `no-effect`."""
     audit = commands.add_parser(
         "audit", help="reconstruct what was known at decision time")
     sub = audit.add_subparsers(dest="audit_command", required=True)
@@ -269,3 +270,9 @@ def register(commands) -> None:
         "lab-effects", help="lab-effect rulings that contradict each other: a drug "
                             "listed under a direction its own ruling denies")
     le.set_defaults(handler=handle_lab_effects)
+    ne = sub.add_parser(
+        "no-effect", help="every \"no effect\" an ingest created that no reviewer "
+                          "has seen; publishing waits for them (run after an ingest)")
+    ne.add_argument("--seen-by", help="record that this reviewer has seen the list")
+    ne.add_argument("--digest", help="the digest the listing printed: which list")
+    ne.set_defaults(handler=cli_no_effect.handle_audit_no_effect)

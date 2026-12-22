@@ -1,8 +1,8 @@
 # A class "does not hold" covers only the members it was previewed for
 
 **Status:** Active
-**Last reviewed:** 2026-12-22 (issue 394: the member list is signed; issue 395: previews list unmasked drugs)
-**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `db/103`, `db/104`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
+**Last reviewed:** 2026-12-22 (issue 394: the member list is signed; issue 395: previews list unmasked drugs; issue 396: what an ingest makes read "no effect" is listed, and publishing waits)
+**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `ingest_no_effect_finding`, `ingest_no_effect_seen`, `ingest_no_effect_unseen`, `db/103`, `db/104`, `db/105`, `drugref audit no-effect`, `drugref publish`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
 **Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
 
 ## Context
@@ -73,6 +73,20 @@ gained on one, unmasked on the other). The digest of decision 4 covers the unmas
 a write that would unmask a different set of drugs than its preview showed is refused in the same way, and a write that
 unmasks any drug must carry a digest. On the class form the unmasked drugs count toward the typed number.
 
+**7. Every "no effect" an ingest creates is listed, and publishing waits until a reviewer has seen it** (owner ruling,
+2026-12-22, issue 396; `db/105`). Decisions 2 to 6 cover ruling writes. An ingest writes no ruling, so it shows nobody
+anything, yet it can make a drug read "no effect" in three ways: a drug rejoins a class whose "does not hold" covers it,
+after its other roles were ruled out while it was away; a label is rebuilt without the reading that masked a drug whose
+four roles are ruled out; a class "holds" stops reaching a drug that left the class. So when an ingest run opens, the
+database records which (drug, analyte, direction) read "no effect", and when the run finishes, every one that reads "no
+effect" and is not in that record becomes a finding of that run. `drugref audit no-effect` lists the findings no
+reviewer has seen, by run, and ends with a short digest of the list; `drugref audit no-effect --seen-by NAME --digest D`
+records that the named reviewer has seen exactly that list, and is refused if the list has changed. `drugref publish`
+refuses while any finding is unseen and its drug still reads "no effect". Every `drugref ingest` command ends with one
+line when something is unseen. Seeing changes no answer: a reviewer who disagrees records a ruling on the drug. The
+cover rule of decision 1 is unchanged (a drug that rejoins is covered again); ending the cover for good when a drug
+leaves was not chosen, because it needs the in-database membership history that was set aside (issue 258).
+
 ## Consequences
 
 - Lab-effect ruling commits queue behind the write's last reads, which run under the table-wide lock: one coverage
@@ -98,8 +112,18 @@ unmasks any drug must carry a digest. On the class form the unmasked drugs count
   both lists, and the write is refused when either differs from what was previewed. On the class form they count toward
   the typed number. A review service older than this cannot list them, and the app then says so.
 - A drug that leaves a class and rejoins it is covered again without a new preview. If other rulings ruled out its
-  remaining roles while it was away, it reads "no effect" on rejoining and no preview named it. Whether to change
-  that is an open owner decision (issue 396).
+  remaining roles while it was away, it reads "no effect" on rejoining. It is then a finding of the ingest that put it
+  back, and nothing is published until a reviewer has seen it (decision 7).
+- Between the ingest and the reviewer's look, the drug does read "no effect" in the database the ingest was run on. What
+  waits is the release. A consumer that reads that database directly, without a release, is not held back.
+- A ruling written while an ingest run is open is listed as that run's finding although its reviewer saw a preview: the
+  reviewer is asked to look twice. A finding whose drug stops reading "no effect" holds nothing back; if the drug reads
+  "no effect" again later, the same finding is listed again until it is seen.
+- Each ingest run now reads the coverage of the whole database twice, when it opens and when it finishes: about one
+  second each on a full registry (19,438 drugs, 3,292 pairs reading "no effect").
+- The list is on the command line only, the reviewer's name is typed by whoever runs the command, and the "seen" record
+  is not signed (issue 406). The release archive does not carry the "seen" records, so a replay cannot restore them
+  (issue 405).
 - The Python writer (`record_lab_effect_ruling`) follows the same cover rule but has no preview and no guard. No
   command calls it; a command that ever does must add both.
 

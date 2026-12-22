@@ -37,7 +37,7 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from drugref import signatures, signing, signing_contexts
+from drugref import ingest_no_effect, signatures, signing, signing_contexts
 
 # THE TWO CURATED TARGET KINDS A RELEASE COVERS -- a release is, by definition, a
 # snapshot of drugref's OWN judgements, never of a rebuildable ingest projection (which
@@ -346,6 +346,9 @@ def publish(conn: psycopg.Connection, *, release_tag: str, published_by: str,
     new `manifest_id`. Spec 8's operation, as a function: `drugref publish` is a thin
     CLI wrapper over this.
 
+    REFUSES (`ingest_no_effect.UnseenNoEffect`) before writing anything while an
+    ingest has made a drug read "no effect" and no reviewer has seen it (db/105, #396).
+
     `release_tag` IS STATED BY THE CALLER, NEVER DERIVED -- `ingest_run`'s release tags'
     own discipline (PROJECT-NOTES: "stated, never parsed from a filename"), applied here
     because a manifest's version string is exactly the same kind of fact: a human
@@ -384,6 +387,9 @@ def publish(conn: psycopg.Connection, *, release_tag: str, published_by: str,
     now pins. Both uses read the SAME local, so the bytes and the row can never name
     different contexts.
     """
+    # db/105 (#396): a "no effect" an ingest created, which no ruling preview ever
+    # showed anyone, is not published until a reviewer has seen it.
+    ingest_no_effect.refuse_if_unseen(conn)
     published_at = (published_at if published_at is not None
                     else dt.datetime.now(dt.timezone.utc))
     signed_at = (signed_at if signed_at is not None
