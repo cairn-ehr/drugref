@@ -9486,9 +9486,8 @@ Code map: `db/103_lab_effect_class_no_cover.sql`, `src/drugref/curation_lab_effe
 ### The service previews and guards a class "does not hold" (#321 part 2, 2026-12-20) — no migration, suite unchanged
 
 Part B of three (pull request 393): plan Tasks 4–9 on branch `feat/321-part-b-service`, stacked on
-`feat/321-class-does-not-hold` (part 1, pull request 392: CI green, awaiting the owner's review, **not merged**). It
-does not close the issue. Part C (the reviewer app, plan Tasks 10–13) is built: § "The reviewer app previews "no
-effect" before every ruling".
+`feat/321-class-does-not-hold` (part 1, pull request 392); both merged 2026-12-20. It does not close the issue. Part C
+(the reviewer app, plan Tasks 10–13) is built: § "The reviewer app previews "no effect" before every ruling".
 
 - **Domain (`reviewer-domain/src/no_effect.rs`).** The preview's wire types: `NoEffectPreview` (gains, losses, the
   class standing, `digest`, `counts`, `unchanged`), `NoEffectGain` / `NoEffectLoss`, `RoleRuledOut` with its
@@ -9550,9 +9549,9 @@ Code map: `reviewer-domain/src/no_effect.rs`; `reviewer-service/src/no_effect.rs
 
 ### The reviewer app previews "no effect" before every ruling (#321 part 3, 2026-12-20) — no migration, suite 4477 → 4480
 
-Part C of three: plan Tasks 10–13 on `feat/321-part-c-app`, stacked on part 2 (pull request 393, **not merged**). Its
-pull request is opened after the whole-branch review. **No screen was walked by eye** (§ "Issue 321 across the round"
-holds the owner's two manual checklists).
+Part C of three: plan Tasks 10–13 on `feat/321-part-c-app`, stacked on part 2 (pull request 393); merged 2026-12-20 as
+pull request 398. **No screen was walked by eye** (§ "Issue 321 across the round" holds the owner's two manual
+checklists).
 
 - **Native commands (`reviewer-app/src-tauri/src/lab_effects.rs`).** `preview_lab_effect_ruling` and
   `preview_class_lab_effect_ruling` take `{ input }`, the write's own request body, and POST it to
@@ -9965,9 +9964,8 @@ Code map: `reviewer-service/src/no_effect.rs` (`settle`, `Written`), `no_effect_
 ## Owner rulings on issues 394, 395 and 396 (2026-12-22)
 
 The owner ruled on the three decisions issue 321 left open. Each is its own pull request, stacked in this order on
-the debt round's branch (`chore/321-small-debts`, pull request 401, **not merged and not ruled on yet**: its reworded
-sentence is still the owner's to confirm, and it changes `reviewer-service/src/no_effect.rs`, which issue 395 also
-touches; a branch from `main` would conflict with it in the three state documents).
+the debt round's branch (`chore/321-small-debts`, pull request 401). All four were merged on 2026-12-22 (pull requests
+401, 403, 404 and 407).
 
 - **Issue 394: option 2.** Every class ruling's signature covers a digest of its member list, for "holds" and "does
   not hold" alike. Built: § "A class ruling's signature covers its member list" below.
@@ -10126,9 +10124,9 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
   transaction). When a run OPENS, the trigger `ingest_run_no_effect_before` records every pair that reads "no effect"
   (`ingest_no_effect_before`). When the run FINISHES, the deferred trigger `ingest_run_no_effect_findings` writes one
   `ingest_no_effect_finding` per pair that reads "no effect" and is not in that record. `ingest_no_effect_seen` records
-  that a reviewer has seen a finding. All three tables are insert-only. `lab_effect_no_effect_now`
-  (`lab_effect_coverage.state = 'ruled_no_effect'`) is the one reading of "reads no effect"; the roles are never counted
-  again.
+  that a reviewer has seen a finding. All three tables are insert-only (the "before" table until `db/106`, below).
+  `lab_effect_no_effect_now` (`lab_effect_coverage.state = 'ruled_no_effect'`) is the one reading of "reads no effect";
+  the roles are never counted again.
 - **What publishing waits for: `ingest_no_effect_unseen`**, a finding nobody has seen whose pair still reads "no
   effect". `releases.publish` calls `ingest_no_effect.refuse_if_unseen` before it writes anything (`UnseenNoEffect`);
   `drugref publish` prints the count and the command, exit 1.
@@ -10169,7 +10167,7 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
   `acknowledge` now returns only the findings it recorded, so two reviewers racing on one list do not both read
   "recorded N". Two overlapping runs can both report one pair: if run B's finding is seen and run A finishes later, A
   reports the pair again as its own. That is "look twice" and is left as built. **Issue 408**: the "before" table only
-  grows (one row per "no effect" pair per run opened) and nothing reads a finished run's rows.
+  grows (one row per "no effect" pair per run opened) and nothing reads a finished run's rows. **Done**, next section.
 - **Counts.** Python 4491 → 4524. Rust and vitest unchanged from issue 395 (the service's live set passes on a database
   at `db/105`: 109).
 - **Not checked.** `ingest_no_effect_unseen` was not timed on a full registry with findings in it (no lab database
@@ -10181,6 +10179,33 @@ Code map: `db/105_ingest_no_effect_findings.sql`; `src/drugref/ingest_no_effect.
 `cli_signing_release.py` (`_handle_publish`), `release_archive.py` (`NOT_EXPORTED`); `tests/test_ingest_no_effect.py`,
 `tests/test_cli_audit_no_effect.py`; docs-site decision record "A class "does not hold" covers only the members it was
 previewed for" (decision 7) and the user manual.
+
+
+### A run's "before" record goes when its findings are written (#408, 2026-12-23) — `db/106`, suite 4524 → 4527
+
+- **The change (the issue's option 2).** `record_no_effect_findings()` deletes the run's `ingest_no_effect_before` rows
+  right after comparing against them, in the same transaction. The migration also deletes the rows of runs already
+  finished. The table still refuses UPDATE; DELETE is allowed.
+- **Why DELETE is safe there and nowhere else.** A missing "before" row can only list a pair for a reviewer, never hide
+  one (no record means everything is new). `ingest_no_effect_finding` and `ingest_no_effect_seen` are what a reviewer was
+  shown and saw: the audit trail, still insert-only.
+- **What still stays.** A run that never finishes keeps its rows (about 3,300 on a full registry): nothing tells a
+  crashed run from one still working.
+- **No later finish needs the deleted rows.** `db/056` refuses to clear a written `finished_at`, so a run finishes once.
+- **The migration locks `ingest_run` first.** Without that, a run whose finish commits while `db/106` is being applied
+  keeps its rows for good (reproduced with two sessions in the review of pull request 409).
+- **Not changed, for the owner to confirm:** with two overlapping runs, a pair already seen as run B's finding is listed
+  again as run A's when A finishes later. A test pins it.
+- **Found on the way: two test files passed only because of the order they run in.** Several ingest tests commit, so
+  their rows stay for the next file. `test_schema_interactions.py` reused a class code `test_medrt_run.py`'s fixture
+  commits, and `test_composition_writer.py` read all of `substance_composition` after `test_allergy_read.py` had
+  committed GSRS rows. Both fixed. A new test uses codes no fixture holds and reads only its own rows.
+- **Running the suite in parts.** Eight parallel `uv run pytest` runs over every eighth file take about 90 s, against
+  350 s for one run (each has its own database copy). The suite-count gate skips on a partial run, so add the parts up.
+- **Checked.** Python 4527 in one run; the service's 110 live tests on a scratch copy at `db/106`. No real ingest was
+  run end to end.
+
+Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`.
 
 
 ## The standing open-issue ledger
@@ -10579,7 +10604,9 @@ listed, and publishing waits"; `db/103` not changed); from it
 **[#405](https://github.com/cairn-ehr/drugref/issues/405)** the record that a reviewer saw an ingest's findings is
 not in the release archive, **open, ⇒ OWNER**, and **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
 list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from its final review
-**[#408](https://github.com/cairn-ehr/drugref/issues/408)** the "before" table only grows, **open** · **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
+**[#408](https://github.com/cairn-ehr/drugref/issues/408)** the "before" table only grew, **done 2026-12-23**
+(`db/106`; § "A run's "before" record goes when its findings are written") ·
+**[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
 holding `db/100`'s table-wide lock (about 1.8 s for the 3,626-member class, on top of the 0.9 s coverage read), **done
 2026-12-20** (§ "Lab-effect writes read the record back after commit") · issue 321's deferred review minors: **done
 2026-12-21** (§ "Issue 321's small debts") but for three app items that need the screen, which are
@@ -10673,7 +10700,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4524 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4527 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

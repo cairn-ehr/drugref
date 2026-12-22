@@ -1914,8 +1914,10 @@ every pair that newly does a finding of that run. `drugref audit no-effect` list
 records a reviewer's "seen" against a digest of the list; `drugref publish` refuses while any is unseen and still reads
 "no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4491 → 4524.
 Left for the owner: **issue 405** (the "seen" records are not in the release archive) and **issue 406** (the list is
-command-line only and "seen" is not signed), and **issue 408** (the "before" table only grows). PROJECT-NOTES § "Every
-"no effect" an ingest creates is listed, and publishing waits". This ends the three rulings of 2026-12-22.
+command-line only and "seen" is not signed). **Issue 408 done 2026-12-23** (`db/106`: a run's "before" record is
+deleted once its findings are written, so the table no longer only grows; suite 4524 → 4527). PROJECT-NOTES § "Every
+"no effect" an ingest creates is listed, and publishing waits" and the section after it. This ends the three rulings of
+2026-12-22.
 
 
 ### Slice 6 — HTTP public API
