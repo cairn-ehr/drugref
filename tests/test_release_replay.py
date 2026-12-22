@@ -562,14 +562,22 @@ def test_a_class_lab_effect_ruling_replays_with_its_reach(lab_published):
     assert set(members) == {ids.mint_moiety_uuid(X), ids.mint_moiety_uuid(Y)}
 
 
+# What the release's own entry says once a ruling's member list is not the published
+# one: since db/104 (issue 394) an entry's digest covers that list.
+_LAB_ENTRY_DIFFERS = (
+    f"manifest: curated_lab_effect class/{ids.mint_class_uuid('MED-RT', A)}/potassium/"
+    "high/causes/none/00000000-0000-0000-0000-000000000000 content differs")
+
+
 def test_a_class_lab_ruling_exported_without_its_reach_is_a_difference(lab_published):
     """Every class ruling is snapshotted when made, so a missing reach row is a
-    broken export, not a moiety ruling (#258's audit row would be gone)."""
+    broken export, not a moiety ruling (#258's audit row would be gone). The release
+    entry differs too: it was published over the list."""
     export = archive.curated_export_path(lab_published["root"], TAG)
     _edit(export, lambda b: b["curated_lab_effect_reach"].clear())
     assert _replay(lab_published).differences == [
         f"lab-effect class ruling {lab_published['ruling']}: the export lacks its "
-        "reach row"]
+        "reach row", _LAB_ENTRY_DIFFERS]
 
 
 def test_a_lab_reach_row_whose_ruling_is_not_exported_is_a_difference(lab_published):
@@ -587,4 +595,4 @@ def test_a_lab_effect_reach_the_replay_does_not_rebuild_is_a_difference(lab_publ
     _edit(export, lambda b: b["curated_lab_effect_reach"][0]["members"].pop())
     assert _replay(lab_published).differences == [
         f"lab-effect class ruling {lab_published['ruling']}: reach differs from ruling "
-        "time: 1 added, 0 missing"]
+        "time: 1 added, 0 missing", _LAB_ENTRY_DIFFERS]

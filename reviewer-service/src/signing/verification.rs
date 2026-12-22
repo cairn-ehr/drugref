@@ -19,10 +19,13 @@ use sqlx::{postgres::PgRow, FromRow, PgConnection, PgPool, Postgres, Transaction
 
 use crate::{
     error::AppError,
-    lab_effect_signing::{lab_effect_payload_fields, PAYLOAD_COLUMNS as LAB_EFFECT_COLUMNS},
+    lab_effect_signing::{
+        lab_effect_payload_fields, lab_effect_v1_payload_fields, LabEffectPayloadRow,
+        PAYLOAD_COLUMNS as LAB_EFFECT_COLUMNS,
+    },
     signing::{
-        condition_payload_fields, interaction_payload_fields, CONDITION_PAYLOAD_COLUMNS,
-        INTERACTION_PAYLOAD_COLUMNS,
+        condition_payload_fields, interaction_payload_fields, ConditionPayloadRow,
+        InteractionPayloadRow, CONDITION_PAYLOAD_COLUMNS, INTERACTION_PAYLOAD_COLUMNS,
     },
     signing_core::{format_timestamp, recorded_rejection},
 };
@@ -61,6 +64,23 @@ pub(crate) struct Signed<P> {
 /// the same function the signing challenge uses, so both build identical bytes.
 type Render<P> = fn(&P, &str, &str) -> Vec<CanonicalField>;
 
+/// Every payload context this service can rebuild for one ruling kind, each with the
+/// function that renders it. A signature is checked under the context recorded beside
+/// it, never under today's: a ruling signed before a kind moved to a new version must
+/// keep verifying. A context not listed here is rejected, never trusted unchecked.
+type Renders<P> = &'static [(&'static str, Render<P>)];
+
+pub(super) const INTERACTION: Renders<InteractionPayloadRow> =
+    &[("curated_interaction/v1", interaction_payload_fields)];
+pub(super) const CONDITION: Renders<ConditionPayloadRow> =
+    &[("curated_condition/v1", condition_payload_fields)];
+/// Version one has no member digest (signatures recorded before db/104, issue 394);
+/// version two signs it. Both are read from the same view row.
+pub(super) const LAB_EFFECT: Renders<LabEffectPayloadRow> = &[
+    ("curated_lab_effect/v1", lab_effect_v1_payload_fields),
+    ("curated_lab_effect/v2", lab_effect_payload_fields),
+];
+
 /// Why a recorded signature does NOT confirm the ruling's current content, or `None`
 /// when it does. The payload is rebuilt exactly as at signing, under the signature's
 /// own key and instant. As in `ack_signing::rejection`: `Ok(Some(reason))` is a
@@ -70,21 +90,22 @@ type Render<P> = fn(&P, &str, &str) -> Vec<CanonicalField>;
 fn rejection<P>(
     target_kind: &str,
     row: &Signed<P>,
-    render: Render<P>,
+    renders: Renders<P>,
 ) -> Result<Option<String>, AppError> {
-    // Every ruling kind has exactly one payload context so far: `<kind>/v1`.
-    let context = format!("{target_kind}/v1");
-    if row.payload_context != context {
+    let Some((context, render)) = renders
+        .iter()
+        .find(|(context, _)| *context == row.payload_context)
+    else {
         return Ok(Some(format!(
             "signed under {}, a context this service cannot check",
             row.payload_context
         )));
-    }
+    };
     let signed_at = format_timestamp(row.signed_at);
     let challenge = ReviewSignatureChallenge {
         target_kind: target_kind.into(),
         target_id: row.target_id,
-        payload_context: context,
+        payload_context: (*context).into(),
         fields: render(&row.payload, &row.key_fingerprint, &signed_at),
         payload_digest: String::new(),
         signed_at,
@@ -102,7 +123,7 @@ async fn checked<P>(
     columns: &str,
     join: &str,
     revision_ids: &[i64],
-    render: Render<P>,
+    renders: Renders<P>,
 ) -> Result<HashSet<i64>, AppError>
 where
     P: for<'r> FromRow<'r, PgRow> + Send + Unpin,
@@ -119,7 +140,7 @@ where
     .await?;
     let mut confirmed = HashSet::new();
     for row in &rows {
-        match rejection(target_kind, row, render)? {
+        match rejection(target_kind, row, renders)? {
             None => {
                 confirmed.insert(row.target_id);
             }
@@ -152,20 +173,43 @@ pub(crate) async fn confirmed(
             let join = "JOIN drugref.curated_interaction c \
                         ON c.curated_interaction_id = r.target_id";
             let columns = INTERACTION_PAYLOAD_COLUMNS;
-            let render = interaction_payload_fields;
-            checked(connection, target_kind, columns, join, revision_ids, render).await
+            checked(
+                connection,
+                target_kind,
+                columns,
+                join,
+                revision_ids,
+                INTERACTION,
+            )
+            .await
         }
         "curated_condition" => {
             let join = "JOIN drugref.curated_condition c ON c.curated_condition_id = r.target_id";
             let columns = CONDITION_PAYLOAD_COLUMNS;
-            let render = condition_payload_fields;
-            checked(connection, target_kind, columns, join, revision_ids, render).await
+            checked(
+                connection,
+                target_kind,
+                columns,
+                join,
+                revision_ids,
+                CONDITION,
+            )
+            .await
         }
         "curated_lab_effect" => {
-            let join = "JOIN drugref.curated_lab_effect c ON c.curated_lab_effect_id = r.target_id";
+            // The view of db/104: the ruling row plus its member snapshot's digest.
+            let join = "JOIN drugref.curated_lab_effect_payload c \
+                        ON c.curated_lab_effect_id = r.target_id";
             let columns = LAB_EFFECT_COLUMNS;
-            let render = lab_effect_payload_fields;
-            checked(connection, target_kind, columns, join, revision_ids, render).await
+            checked(
+                connection,
+                target_kind,
+                columns,
+                join,
+                revision_ids,
+                LAB_EFFECT,
+            )
+            .await
         }
         other => Err(AppError::internal(format!("no ruling payload for {other}"))),
     }

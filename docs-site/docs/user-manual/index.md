@@ -102,7 +102,7 @@ offers **Rule on this again**. A withdrawal is signed like any other ruling.
 - **"No reading" is not "no effect".** A pair with no label reading left says only that no
   machine reading is still waiting for a ruling. To say a reading is wrong, rule **does
   not hold**; to say the evidence is not enough, rule **cannot establish**.
-- **Each ruling is signed on its own** (kind `curated_lab_effect/v1`) and appears under
+- **Each ruling is signed on its own** (kind `curated_lab_effect/v2`) and appears under
   **Pending signatures** like any other revision. The reviewer's display name is stored
   with the ruling. Renaming a reviewer leaves existing signatures valid, but saving the
   same ruling again after a rename writes a new revision, which needs its own signature.
@@ -185,7 +185,10 @@ reading on the analyte).
   in from it; after the preview it is recorded again as a new revision. A live ruling
   offers **Revise** the same way.
 - Class rulings and withdrawals are signed like any other ruling, under **Pending
-  signatures**.
+  signatures**. A class ruling's signature also covers the list of members the ruling
+  was made for, so that list cannot be changed afterwards without the signature failing.
+  A class ruling signed before 2026-12-22 keeps its signature, which does not cover the
+  list.
 
 ## Record a clinical revision
 

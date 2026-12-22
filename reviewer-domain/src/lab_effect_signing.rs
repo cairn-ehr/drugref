@@ -1,5 +1,5 @@
-//! Lab-effect signing contracts (#294 step 4): the frozen `curated_lab_effect/v1`
-//! field order and the record a signature returns. Kept apart from `signing.rs` so
+//! Lab-effect signing contracts (#294 step 4): the frozen `curated_lab_effect/v1` and
+//! `/v2` field orders and the record a signature returns. Kept apart from `signing.rs` so
 //! that module stays under the ~500-line cap; `lib.rs` re-exports both names, so
 //! callers keep their `reviewer_domain::` paths.
 
@@ -30,6 +30,37 @@ pub const CURATED_LAB_EFFECT_V1_FIELDS: [&str; 22] = [
     "reviewed_by",
     "reviewed_against",
     "reviewed_at",
+    "signer_key_fingerprint",
+    "signed_at",
+];
+
+/// Frozen field order for a version-two signature (db/104, issue 394): version one,
+/// then `reach_members_sha256` (the digest of a class ruling's member snapshot; null
+/// for a drug ruling), then the two attestation fields. Every new signature is made
+/// under this version; version one is kept so that older signatures still verify. The
+/// Python reference is `CURATED_LAB_EFFECT_V2` in `src/drugref/signing_contexts.py`.
+pub const CURATED_LAB_EFFECT_V2_FIELDS: [&str; 23] = [
+    "subject_class_uuid",
+    "subject_moiety_uuid",
+    "analyte_code",
+    "direction",
+    "role",
+    "co_medication_moiety_uuid",
+    "co_medication_class_uuid",
+    "subject_kind",
+    "subject_uuid",
+    "co_medication_kind",
+    "co_medication_uuid",
+    "verdict",
+    "onset_min_days",
+    "onset_max_days",
+    "method",
+    "question_uuid",
+    "source",
+    "reviewed_by",
+    "reviewed_against",
+    "reviewed_at",
+    "reach_members_sha256",
     "signer_key_fingerprint",
     "signed_at",
 ];
@@ -114,24 +145,37 @@ mod tests {
         ));
     }
 
-    /// Keep the Rust field list identical to the Python reference vector.
+    /// Keep both Rust field lists identical to the Python reference vectors, and
+    /// version two equal to version one plus the member digest.
     #[test]
-    fn lab_effect_field_list_matches_the_published_vector() {
+    fn lab_effect_field_lists_match_the_published_vectors() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/signing_vectors.json"))
                 .expect("signing vectors");
-        let case = fixture["cases"]
-            .as_array()
-            .expect("cases")
-            .iter()
-            .find(|case| case["context"] == "curated_lab_effect/v1")
-            .expect("lab-effect vector");
-        let names: Vec<&str> = case["fields"]
-            .as_array()
-            .expect("fields")
-            .iter()
-            .map(|pair| pair[0].as_str().expect("field name"))
-            .collect();
-        assert_eq!(names, super::CURATED_LAB_EFFECT_V1_FIELDS);
+        let names = |context: &str| -> Vec<String> {
+            let case = fixture["cases"]
+                .as_array()
+                .expect("cases")
+                .iter()
+                .find(|case| case["context"] == context)
+                .expect("lab-effect vector");
+            case["fields"]
+                .as_array()
+                .expect("fields")
+                .iter()
+                .map(|pair| pair[0].as_str().expect("field name").to_string())
+                .collect()
+        };
+        assert_eq!(
+            names("curated_lab_effect/v1"),
+            super::CURATED_LAB_EFFECT_V1_FIELDS
+        );
+        assert_eq!(
+            names("curated_lab_effect/v2"),
+            super::CURATED_LAB_EFFECT_V2_FIELDS
+        );
+        let mut grown = super::CURATED_LAB_EFFECT_V1_FIELDS.to_vec();
+        grown.insert(20, "reach_members_sha256");
+        assert_eq!(grown, super::CURATED_LAB_EFFECT_V2_FIELDS);
     }
 }

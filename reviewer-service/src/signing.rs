@@ -211,7 +211,7 @@ async fn challenge_at(
             },
         ) => (
             "curated_lab_effect",
-            "curated_lab_effect/v1",
+            lab_effect_signing::CURRENT_CONTEXT,
             lab_effect_signing::lab_effect_fields(
                 connection,
                 query.revision_id,
@@ -232,7 +232,7 @@ async fn challenge_at(
             },
         ) => (
             "curated_lab_effect",
-            "curated_lab_effect/v1",
+            lab_effect_signing::CURRENT_CONTEXT,
             class_lab_effect_signing::class_lab_effect_fields(
                 connection,
                 query.revision_id,

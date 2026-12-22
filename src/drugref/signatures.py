@@ -178,10 +178,13 @@ def payload_fields(conn: psycopg.Connection, target_kind: str, target_id: int, *
     deleted.
 
     THE TABLE AND KEY COLUMN COME FROM signature_target_kind -- never from a dict in
-    Python -- regardless of whether `payload_context` overrides the context: one target
-    kind names one table for its whole life, only which FIELD LIST applies to it can
-    change between versions. A fourth target kind is then one INSERT in db/030 rather
-    than an edit here, in the migration and in a CHECK, which is db/006's lesson.
+    Python -- regardless of whether `payload_context` overrides the context. A kind's
+    target relation MAY move (db/104 repointed `curated_lab_effect` from its table to
+    the view `curated_lab_effect_payload`), but only to a relation that still exposes
+    every column of every retired context's field list under the same key, so old
+    signatures keep verifying. Never cache or hard-code the relation per kind. A fourth
+    target kind is then one INSERT in db/030 rather than an edit here, in the migration
+    and in a CHECK, which is db/006's lesson.
 
     The SELECT (inside `_row_content_fields`) is composed with psycopg.sql.Identifier
     over names read from the catalogue. They are drugref's own seed values rather than

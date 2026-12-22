@@ -13,26 +13,26 @@
 
 ## ⇒ NEXT
 
-**Last round (2026-12-21): issue 321's small debts** (PROJECT-NOTES § of that name): the write/preview tail order has
-one home (`no_effect::settle`); no rule changed. **⇒ OWNER:** merge this round's PR; confirm its one changed sentence (a
-preview's revision line before the service answers); confirm issue 321's calls (§ "Issue 321 across the round"); decide
-**issues 394, 395, 396** (unsigned member snapshot, recommended: sign a digest; unmasking writes preview nothing;
-rejoiners are covered unpreviewed); walk both screens (never walked by eye) on a scratch copy of `drugref_items389` at
-`db/103`, judging there the three app debts left (issue 400). **⇒ NEXT (agent):** nothing is ready; all waits on a
-ruling, a trigger or data. **⇒ OWNER: make #124's check required** (branch protection: `pr-body / closing-keywords`), or
-it blocks no merge. **In a PR description a close is meant only alone on its own line; elsewhere write "issue N". A new
-single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins
-`tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits through
-`decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines:
-new service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and a code,
-never text. A field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt
-round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be
-`withdrawn`: it states nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`;
-**a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`.
-Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Owner rulings 2026-12-22 on issues 394, 395, 396** (PROJECT-NOTES § of that name): one PR each, stacked on PR 401,
+which is **not merged (its reworded sentence awaits the owner): do not merge it.** **Issue 394 built** (`db/104`: a
+class ruling signs its member list). **⇒ NEXT (agent): issue 395** (the preview lists the drugs a write unmasks, under
+the digest guard), **then issue 396** (list every "no effect" an ingest creates, hold publishing until a reviewer has
+seen it; **a failing test first**). **⇒ OWNER:** rule on PR 401; confirm issue 394's four calls and decide **issue 402**
+(re-signing class rulings signed before `db/104`); confirm issue 321's calls; walk both screens on a scratch copy of
+`drugref_items389` at `db/104`, judging issue 400 there (never walked by eye). **⇒ OWNER: make #124's check required**
+(branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only
+alone on its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under
+READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write
+in the service commits through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first).
+Service `lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request
+failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the screen says
+"unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
+in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
-when SAVED, not signed. **Live Rust tests need `db/103`+** (service README). **Not done:** biotin rulings; live GUI walk.
+when SAVED, not signed. **Live Rust tests need `db/104`+** (service README). **Not done:** biotin rulings; live GUI walk.
 **⇒ OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name
 (no free search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display
 name (after a rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing
@@ -106,8 +106,8 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #394, #395,
-#396, #400;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #395, #396, #400,
+#402;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
 #223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
 **#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
 every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).

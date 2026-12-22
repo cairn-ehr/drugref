@@ -7627,7 +7627,7 @@ query took **22.8 ms** with four live class roots, including the 3,626-member "C
 [MoA]" (`EXPLAIN ANALYZE` on `drugref_quote294`, final review 2026-12-01).
 
 **Traps.**
-- **The live Rust tests need `db/103` now (`db/095` in this round):** a `drugref_test` copy migrated forward
+- **The live Rust tests need `db/104` now (`db/095` in this round):** a `drugref_test` copy migrated forward
   (`reviewer-service/README.md`; this round used `drugref_review_class_scratch`). Never a lab database.
 - **No live GUI walk against a running service was done** (live mode is Tauri-only). The screens were walked in the
   browser preview with Playwright on a throwaway fixture; the service side is covered by the live Rust tests.
@@ -9701,10 +9701,9 @@ Code map: `reviewer-app/src-tauri/src/lab_effects.rs`, `command_error.rs`; `revi
        wrong: one helper (`requiredCount`).
     5. A refused write may skip a revision number; only previews are gap-free. If wrong: the refusal path needs a
        sequence-free id too.
-    6. The reach snapshot is not under the ruling's signature, though it now decides who is given "no effect":
-       **issue 394**, open for the owner (three options with their consequences; the recommendation is to sign a
-       digest of the member list for every class ruling). If wrong: an edited snapshot changes who reads "no
-       effect" and no signature check notices.
+    6. The reach snapshot was not under the ruling's signature, though it decides who is given "no effect":
+       **issue 394, ruled 2026-12-22 (option 2) and built** (`db/104`: every class ruling signs a digest of its
+       member list; § "A class ruling's signature covers its member list").
     7. The Python writer has no preview and no guard, only the shared rules; no command calls it. If wrong: a
        future command that calls it gives "no effect" unpreviewed (its docstring says it must add both).
     8. Losses are listed but never block a write. If wrong: a reviewer can take "no effect" away without typing a
@@ -9962,6 +9961,94 @@ Code map: `reviewer-service/src/no_effect.rs` (`settle`, `Written`), `no_effect_
 `live_class_seed.rs` (`hold_single_live_lock`); `reviewer-domain/src/lib_tests.rs`;
 `reviewer-app/src/lib/labEffectPreviewData.ts`, `labEffects.ts` (`revisionPendingLine`), `classLabEffects.ts`
 (`extendOffered`); `reviewer-app/src-tauri/src/lab_effects.rs` (`preview_reply`).
+
+## Owner rulings on issues 394, 395 and 396 (2026-12-22)
+
+The owner ruled on the three decisions issue 321 left open. Each is its own pull request, stacked in this order on
+the debt round's branch (`chore/321-small-debts`, pull request 401, **not merged and not ruled on yet**: its reworded
+sentence is still the owner's to confirm, and it changes `reviewer-service/src/no_effect.rs`, which issue 395 also
+touches; a branch from `main` would conflict with it in the three state documents).
+
+- **Issue 394: option 2.** Every class ruling's signature covers a digest of its member list, for "holds" and "does
+  not hold" alike. Built: § "A class ruling's signature covers its member list" below.
+- **Issue 395: option 3.** The preview lists the drugs a write would unmask, and that list goes under the digest
+  guard, so the save is refused if the list has changed. The issue's comment names two more unmasking paths (a class
+  "holds" revised to "does not hold" or withdrawn; a drug's own "holds" or "cannot be established" revised to "does
+  not hold") that the same list must cover.
+- **Issue 396: option 3, wider than the issue words it.** After each ingest, list every (drug, analyte, direction)
+  that newly reads "no effect", and hold publishing until a reviewer has seen the list. Wider than "all four roles
+  newly ruled out", because an ingest can also unmask a drug whose four roles were already ruled out: the label
+  tables are cleared and rebuilt, and a class "holds" follows current members (design spec section 1 mentions the
+  re-ingest case). That route was found by reading the code and has not been run: **check it with a failing test
+  first.** Option 2 is not chosen: in-database membership history was set aside under issue 258.
+
+### A class ruling's signature covers its member list (#394, 2026-12-22) — `db/104`, suite 4480 → 4491
+
+**The defect.** A lab-effect signature covered the ruling row only (`curated_lab_effect/v1`). Since `db/103` the member
+snapshot in `curated_lab_effect_reach` decides who a class "does not hold" covers, so the list that decides which
+drugs read "no effect" was under no signature: an altered snapshot changed the answer and every signature and every
+release still verified.
+
+- **`db/104_lab_effect_reach_signed.sql`.** A view, `curated_lab_effect_payload`: every column of
+  `curated_lab_effect` plus `reach_members_sha256`, the SHA-256 (lowercase hex) of the snapshot's member UUIDs sorted
+  and joined by commas (`printf '%s' 'uuid1,uuid2' | sha256sum`). NULL when the ruling has no snapshot row (every
+  drug ruling, and a class ruling whose snapshot is missing); an EMPTY snapshot digests the empty string, which is
+  not NULL, so the two sign different bytes. The migration then points the kind's `signature_target_kind` row at the
+  view and at `curated_lab_effect/v2`. **This is the first payload version bump in the repository**; it went through
+  the machinery slice 5c.4 built for it, and nothing in that machinery had to change.
+- **Why a view, not a stored digest column.** A column would be a second copy of the list: altering the snapshot
+  would leave the column, and so the signature, intact unless every verifier also compared the two. The view
+  computes the digest on every read, so whoever rebuilds a payload reads the list as it is now. `db/088` is the
+  precedent (the departure-ack payload is a view).
+- **The name.** `reach_members_sha256`, not `reach_digest`: the reviewer service already calls the class form's
+  write guard `reach_digest` (an MD5 over the CURRENT members), which is another thing. A signed field's name is
+  frozen, so it must not collide.
+- **What v2 is.** v1's 20 ruling fields, then `reach_members_sha256`, then the two attestation fields
+  (`signing_contexts.CURATED_LAB_EFFECT_V2`; `reviewer_domain::CURATED_LAB_EFFECT_V2_FIELDS`). The natural key is
+  unchanged. v1 stays in both field tables and is never minted again.
+- **What an altered snapshot does now** (`tests/test_lab_effect_reach_signed.py`; each test switches the reach
+  table's insert-only trigger off inside its own transaction to make the alteration): the ruling's v2 signature
+  reads `BAD_SIGNATURE`, for "holds" and "does not hold"; `verify_release` reports the entry `altered` and the release
+  not intact, even when the ruling itself was never signed (a release's entry digest is built under the current
+  context, so it covers the list too). The stored ORDER of the members does not matter: the digest states a set.
+- **What stays true.** A v1 signature still verifies and still does not cover the list (a test pins both halves). A
+  release published under v1 still verifies (compared under the entry's own context). The replay's own check of a
+  class ruling's reach (#258) is unchanged; an archive whose snapshot was edited now reports the manifest entry as
+  well ("content differs"), so two tests in `tests/test_release_replay.py` expect two differences.
+- **Reviewer service.** `lab_effect_signing.rs` reads the view; `lab_effect_payload_fields` renders v2 and
+  `lab_effect_v1_payload_fields` renders v1 for checking only; `CURRENT_CONTEXT` is the one spelling of the context
+  a challenge is issued under. `signing::verification` no longer assumes `<kind>/v1`: each kind has a table of the
+  contexts the service can rebuild (`INTERACTION`, `CONDITION`, `LAB_EFFECT`), and a signature is checked under the
+  one recorded beside it; an unlisted context is rejected as before.
+- **Reviewer app.** Nothing a reviewer does changes. The browser stand-in's lab-effect payload lists the 23 v2
+  fields (a drug ruling's digest is null).
+- **⇒ OWNER, the builder's calls.** (1) A drug ruling signs under v2 as well, with the digest NULL: one context per
+  table, as the catalog requires. (2) The digest is over the SET of members (sorted in the view), not the stored
+  order. (3) A class ruling with no snapshot row signs NULL, not the empty-list digest. (4) A class ruling signed
+  before `db/104` keeps reading **Signed** and is NOT listed for signing again; its member list stays unproven until
+  someone signs it again (`drugref sign` does, under v2). **Issue 402** holds the three options for that; nobody
+  but testers has signed class rulings today.
+- **Standing.** A new column on `curated_lab_effect` does not appear in the view (`c.*` is expanded when the view is
+  created) and fails `test_the_v2_field_list_accounts_for_every_column`: decide then whether it is signed (a v3) or
+  left out with a reason. A new reader of the rulings through the view counts in
+  `tests/test_lab_effect_reader_contract.py` (its pattern sees `curated_lab_effect_payload` now).
+- **Tests.** Python: 10 new in `tests/test_lab_effect_reach_signed.py` (seen failing before the migration existed);
+  four v2 vectors published (a drug ruling, a class "holds", a class "does not hold", a class withdrawal with an
+  empty list). The lab-effect vector cases moved verbatim to `tests/signing_vectors_lab.py` (the generator would have
+  passed 500 lines); the fixture regenerated byte-identical before the v2 cases were added. Rust: one new unit test
+  (a v2 class signature stops verifying when the digest changes or goes; a v1 one does not) and one new live test (a
+  class ruling signed under v1 still reads signed and is not pending; removing v1 from `LAB_EFFECT` makes it fail);
+  the live class signing helper now checks the challenge's digest against one computed from the snapshot row.
+- **Counts.** Python 4480 → 4491. `reviewer-service` 41 → 42 database-free, live 99 → 101 (**the live tests need
+  `db/104`**); `reviewer-domain` 55; `src-tauri` 22; vitest 223 → 224.
+- **Not checked.** No screen was walked. The live tests ran on a scratch copy (`drugref_sign394`, dropped); no lab
+  database carries `db/104`.
+
+Code map: `db/104_lab_effect_reach_signed.sql`; `src/drugref/signing_contexts.py` (`CURATED_LAB_EFFECT_V2`);
+`tests/test_lab_effect_reach_signed.py`, `tests/signing_vectors_lab.py`; `reviewer-domain/src/lab_effect_signing.rs`
+(`CURATED_LAB_EFFECT_V2_FIELDS`); `reviewer-service/src/lab_effect_signing.rs`, `signing/verification.rs`
+(`Renders`, `LAB_EFFECT`); docs-site decision records "A class "does not hold" covers only the members it was
+previewed for" (decision 5) and "Signing the curated overlay".
 
 ## The standing open-issue ledger
 
@@ -10346,9 +10433,10 @@ with a preview naming the members it would give "no effect" (§ "Lab effects: cl
 (§ "Issue 321: a class "does not hold" from the reviewer app"): part 1 (`db/103` and the Python writer, pull request
 392), part 2 (the service, pull request 393) and part 3 (the reviewer app, pull request 398), all merged, the issue
 closed. From it: **[#394](https://github.com/cairn-ehr/drugref/issues/394)** a class lab-effect ruling's member
-snapshot is not under the signature, and now decides who gets "no effect" (design §7 call 6), **open, ⇒ OWNER**: three
-options with their consequences in the issue; the recommendation is to sign a digest of the member list for every
-class ruling · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
+snapshot was not under the signature, though it decides who gets "no effect" (design §7 call 6), **done 2026-12-22**
+(owner ruling: option 2; `db/104`; § "A class ruling's signature covers its member list"); from it
+**[#402](https://github.com/cairn-ehr/drugref/issues/402)** a class ruling signed before `db/104` is not offered
+for signing again, so its member list stays unproven, **open, ⇒ OWNER** · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
 (takes back the "holds" or "cannot be established", or answers the last label reading, that masked a drug whose four
 roles are ruled out) previews nothing for it, **open, ⇒ OWNER** (the screens' wording was fixed by the final review's
 fix wave) · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
@@ -10447,7 +10535,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4480 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4491 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -10726,7 +10814,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (223 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (224 tests).
 npm run check
 npm test
 npm run build
@@ -10735,7 +10823,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/103 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/104 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.

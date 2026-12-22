@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   formToRequest,
   liveRevisionFor,
+  previewLabEffectSignatureFields,
   onsetLabel,
   onsetProblem,
   repeatsLiveRuling,
@@ -255,5 +256,27 @@ describe("liveRevisionFor", () => {
   it("tells a moiety co-medication from a class with the same uuid", () => {
     const rulings = [ruling({ coMedication: { kind: "class", uuid: "x" } })];
     expect(liveRevisionFor({ rulings }, { ...key, coMedication: { kind: "moiety", uuid: "x" } })).toBeNull();
+  });
+});
+
+describe("previewLabEffectSignatureFields", () => {
+  it("lists the version-two fields: a drug ruling signs no member list (issue 394)", () => {
+    const fields = previewLabEffectSignatureFields(
+      {
+        kind: "lab_effect",
+        targetKey: "LABEFFECT:8d1f6a43-7c20-5b9e-a4d5-0e3b7c92f168:potassium",
+        revisionId: 2,
+        keyFingerprint: "f".repeat(64),
+      },
+      "2026-12-22T00:00:00.000000Z",
+    );
+    expect(fields).toHaveLength(23);
+    expect(fields.slice(19).map((field) => field.name)).toEqual([
+      "reviewed_at",
+      "reach_members_sha256",
+      "signer_key_fingerprint",
+      "signed_at",
+    ]);
+    expect(fields[20].value).toBeNull();
   });
 });

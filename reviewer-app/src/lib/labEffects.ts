@@ -397,7 +397,10 @@ export function markPreviewLabEffectSigned(query: ReviewSignatureQuery): LabEffe
   return structuredClone(record);
 }
 
-/** The 22 `curated_lab_effect/v1` fields of one browser-preview ruling, in frozen order. */
+/**
+ * The 23 `curated_lab_effect/v2` fields of one browser-preview ruling, in frozen order.
+ * `reach_members_sha256` (issue 394) is null: a drug ruling has no member list to sign.
+ */
 export function previewLabEffectSignatureFields(
   query: ReviewSignatureQuery,
   signedAt: string,
@@ -429,6 +432,7 @@ export function previewLabEffectSignatureFields(
     ["reviewed_by", ruling.reviewedBy],
     ["reviewed_against", ruling.reviewedAgainst],
     ["reviewed_at", ruling.reviewedAt],
+    ["reach_members_sha256", null],
     ["signer_key_fingerprint", query.keyFingerprint],
     ["signed_at", signedAt],
   ];

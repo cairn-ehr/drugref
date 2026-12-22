@@ -1,5 +1,6 @@
-//! Signing class-subject lab-effect rulings (#294) under the same `curated_lab_effect/v1`
-//! context as drug rulings.
+//! Signing class-subject lab-effect rulings (#294) under the same `curated_lab_effect/v2`
+//! context as drug rulings. For a class ruling that version's `reach_members_sha256`
+//! is set: the signature covers the member snapshot written beside the ruling (issue 394).
 //!
 //! Here are the two things that differ from the drug arm in `lab_effect_signing`: the
 //! `signing::pending` worklist arm and the row read, both keyed
@@ -43,7 +44,7 @@ pub(crate) async fn class_lab_effect_fields(
     signed_at: &str,
 ) -> Result<Vec<CanonicalField>, AppError> {
     let row = sqlx::query_as::<_, LabEffectPayloadRow>(&format!(
-        "SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect c \
+        "SELECT {PAYLOAD_COLUMNS} FROM drugref.curated_lab_effect_payload c \
          WHERE curated_lab_effect_id = $1 AND subject_class_uuid = $2 \
            AND analyte_code = $3 AND superseded_by IS NULL"
     ))
