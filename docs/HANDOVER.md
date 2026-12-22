@@ -19,18 +19,18 @@ after each ingest**). **Issue 408 built 2026-12-23** (`db/106`), pull request op
 every other open issue waits on the owner or a trigger. **⇒ OWNER:** review issue 408's pull request (rows may now be
 deleted from one bookkeeping table; PROJECT-NOTES § "A run's "before" record goes when its findings are written");
 confirm the builder's calls of issues 394–396 and 321; decide **issues 402** (re-sign pre-`db/104` class rulings),
-**405** ("seen" is not archived), **406** (the list is CLI-only, "seen" unsigned); walk both screens (never walked by
-eye) on a scratch copy of `drugref_items389` migrated to `db/106`, judging issue 400. **⇒ OWNER: make #124's check required** (branch protection:
-`pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on its own line;
-elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ COMMITTED; a new
-CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in the service commits
-through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first). Service `lib.rs` is near
-500 lines: new service code goes in a child module. A screen that branches on why a request failed: `invokeChecked`, and
-a code, never text. A field an older service may not send: an `Option`, and the screen says "unavailable".** **Standing
-(§ Debt round 3):** a new reader of `curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row
-may be `withdrawn`: it states nothing); a new authenticated route in one of the three lists in
-`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a
-test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**405** ("seen" is not archived), **406** (the list is CLI-only, "seen" unsigned); walk both screens on a scratch copy
+of `drugref_items389` migrated to `db/106`, judging issue 400. **⇒ OWNER: make #124's check required** (branch
+protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on
+its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ
+COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in
+the service commits through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first). Service
+`lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:
+`invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the screen says
+"unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
+in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
+a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/104`+** (service README). **Not done:** biotin rulings; live GUI walk.

@@ -297,6 +297,23 @@ def test_a_finished_run_drops_its_own_before_record(world):
     assert _before_runs(conn) == [] and _unseen(conn) == []
 
 
+def test_a_pair_seen_as_one_runs_finding_is_listed_again_by_an_overlapping_run(world):
+    """Two overlapping runs, one pair (issue 408): B's finding is seen, then A, opened
+    before B, finishes. A lists the pair again as its own: a second look, not a miss."""
+    conn, r, a, _kp = world
+    run_a = w.run(conn)
+    _an_ingest_unmasks(conn, r, a)               # run B opens, unmasks, finishes
+    ingest_no_effect.acknowledge(
+        conn, seen_by="Dr X", expected_digest=ingest_no_effect.digest(_unseen(conn)))
+    assert _unseen(conn) == []
+    _finish(conn, run_a)
+    assert [(f.moiety_uuid, f.ingest_run_id) for f in _unseen(conn)] == [(a, run_a)]
+
+
+def _db_106() -> str:
+    return (db.migration_dir() / "106_no_effect_before_pruned.sql").read_text()
+
+
 def test_the_migration_drops_the_records_of_runs_already_finished(world):
     """A database that ran ingests at db/105 holds finished runs' records: db/106 drops
     them, and leaves the record of a run that is open while it is applied."""
@@ -307,8 +324,26 @@ def test_the_migration_drops_the_records_of_runs_already_finished(world):
                  "VALUES (%s, %s, 'potassium', 'high')", (finished, a))
     # DDL refuses while deferred trigger events are queued: fire them first.
     conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
-    conn.execute((db.migration_dir() / "106_no_effect_before_pruned.sql").read_text())
+    # Back to db/105's guard, which refuses DELETE: the migration must lift it first.
+    conn.execute("DROP TRIGGER ingest_no_effect_before_no_update "
+                 "ON drugref.ingest_no_effect_before")
+    conn.execute("CREATE TRIGGER ingest_no_effect_before_insert_only "
+                 "BEFORE UPDATE OR DELETE ON drugref.ingest_no_effect_before "
+                 "FOR EACH ROW EXECUTE FUNCTION drugref.forbid_any_rewrite()")
+    conn.execute(_db_106())
     assert _before_runs(conn) == [still_open]
+
+
+def test_the_migration_waits_for_a_run_that_is_being_stamped_finished(conn, _migrated):
+    """A finish not yet committed is invisible to the migration's DELETE, and would then
+    commit through db/105's function: its record would stay for good. So the migration
+    locks ingest_run first. An UPDATE of no rows takes the same table lock as a stamp."""
+    conn.execute("UPDATE drugref.ingest_run SET finished_at = finished_at WHERE false")
+    with psycopg.connect(_migrated) as migrating:
+        migrating.execute("SET LOCAL lock_timeout = '300ms'")
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            migrating.execute(_db_106())
+        migrating.rollback()
 
 
 @pytest.mark.parametrize("table, column, verb", [

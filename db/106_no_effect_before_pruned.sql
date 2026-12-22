@@ -11,14 +11,20 @@
 -- WHY DELETE MAY BE ALLOWED HERE. A missing "before" row can only make a pair a finding
 -- that a reviewer must look at; it can never hide one (db/105: no record means
 -- everything is new). UPDATE stays refused: moving a row to another pair could hide
--- that pair. An operator who clears finished_at and stamps it again (db/056's backfill)
--- finds no record either, and so gets every pair listed again. What a reviewer is shown and has seen (ingest_no_effect_finding,
--- ingest_no_effect_seen) is the audit trail, and both stay insert-only.
+-- that pair. A run finishes once (db/056 refuses to clear a written finished_at), so no
+-- later finish needs the deleted rows. What a reviewer is shown and has seen
+-- (ingest_no_effect_finding, ingest_no_effect_seen) is the audit trail, and both stay
+-- insert-only.
 --
 -- shortcut: a run that never finishes keeps its rows, because nothing here can tell a
 -- crashed run from one still working; revisit if crashed runs pile up.
 --
 -- What changes for existing data: the rows of runs already finished are deleted.
+
+-- First, wait for any run being stamped finished right now. Uncommitted, it is invisible
+-- to the DELETE at the end of this file, and it would commit through db/105's function,
+-- which deletes nothing: its rows would stay for good.
+LOCK TABLE drugref.ingest_run IN SHARE MODE;
 
 DROP TRIGGER IF EXISTS ingest_no_effect_before_insert_only
     ON drugref.ingest_no_effect_before;

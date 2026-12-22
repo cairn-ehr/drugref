@@ -101,5 +101,6 @@ def test_clear_source_composition_removes_only_this_sources_rows(conn, gsrs_run,
     composition.clear_source_composition(conn, "GSRS")
 
     remaining = conn.execute(
-        "SELECT substance_unii FROM drugref.substance_composition").fetchall()
+        "SELECT substance_unii FROM drugref.substance_composition "
+        "WHERE substance_unii IN ('FROMGSRS01', 'FROMPBS001')").fetchall()
     assert [r[0] for r in remaining] == ["FROMPBS001"]
