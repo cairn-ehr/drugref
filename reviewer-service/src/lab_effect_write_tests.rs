@@ -272,6 +272,98 @@ async fn live_a_gain_masked_by_cannot_establish_is_reported() {
     assert!(shown.gains[0].label_read);
 }
 
+/// All four roles, in the fixed order.
+const ROLES: [LabEffectRole; 4] = [
+    LabEffectRole::Causes,
+    LabEffectRole::MoreDangerous,
+    LabEffectRole::Monitoring,
+    LabEffectRole::Interferes,
+];
+
+/// How the reading member reads for (potassium, high) now, as the coverage view says.
+async fn state(pool: &PgPool, seed: &ClassSeed) -> String {
+    sqlx::query_scalar(
+        "SELECT state FROM drugref.lab_effect_coverage \
+         WHERE moiety_uuid = $1 AND analyte_code = 'potassium' AND direction = 'high'",
+    )
+    .bind(seed.reading_member)
+    .fetch_one(pool)
+    .await
+    .expect("coverage state")
+}
+
+/// Issue 395: a write that gains nothing but UNMASKS a drug (its four roles were ruled
+/// out already, under the label reading this "no" answers) is guarded like a gain: it
+/// needs the digest its preview returned, and the preview names the drug as unmasked.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_a_write_that_unmasks_needs_the_previewed_digest() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    class_nos(&pool, &seed, &ROLES).await;
+    assert_eq!(state(&pool, &seed).await, "stated", "the reading masks it");
+    let mut input = no(&reading_key(&seed), LabEffectRole::Causes);
+    for sent in [None, Some(EMPTY_DIGEST.to_string())] {
+        input.expected_no_effect_digest = sent;
+        let error = create(&pool, &input, "tester")
+            .await
+            .expect_err("an unmasking without its digest");
+        assert_eq!(error.status(), StatusCode::CONFLICT);
+        assert_eq!(error.code(), Some(ApiErrorCode::NoEffectChanged));
+        assert_eq!(state(&pool, &seed).await, "stated", "nothing was written");
+    }
+
+    let shown = preview(&pool, &input, "tester").await.expect("preview");
+    assert!(shown.gains.is_empty(), "the four roles stood before");
+    let unmasked = shown.unmasked.expect("this service lists them");
+    assert_eq!(unmasked.len(), 1);
+    assert_eq!(unmasked[0].moiety_uuid, seed.reading_member);
+    assert_eq!(unmasked[0].state_after, CoverageState::RuledNoEffect);
+    input.expected_no_effect_digest = Some(shown.digest);
+    create(&pool, &input, "tester")
+        .await
+        .expect("guarded write");
+    assert_eq!(state(&pool, &seed).await, "ruled_no_effect");
+}
+
+/// The unmasked list is under the guard in both directions: a drug that would be
+/// unmasked at write time but was not in the preview refuses the write. Two things mask
+/// the drug here (its label reading and its own "cannot be established"), so the previewed
+/// "no" unmasks nothing; then the second mask is taken back, and the same write would.
+#[tokio::test]
+#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
+async fn live_an_unmasking_that_appears_after_the_preview_refuses_the_write() {
+    let pool = pool().await;
+    let seed = seed_class(&pool).await;
+    class_nos(&pool, &seed, &ROLES).await;
+    let mut mask = no(&reading_key(&seed), LabEffectRole::Monitoring);
+    mask.direction = LabEffectDirection::Unspecified;
+    mask.verdict = LabEffectVerdict::CannotEstablish;
+    let record = create(&pool, &mask, "tester").await.expect("second mask");
+    let live = record
+        .rulings
+        .iter()
+        .find(|r| r.verdict == LabEffectVerdict::CannotEstablish)
+        .expect("the mask is live");
+
+    let mut input = no(&reading_key(&seed), LabEffectRole::Causes);
+    let shown = preview(&pool, &input, "tester").await.expect("preview");
+    assert_eq!(shown.unmasked, Some(Vec::new()), "the second mask stands");
+    assert_eq!(shown.digest, EMPTY_DIGEST);
+
+    // The second mask goes. That write unmasks nothing either: the reading still masks.
+    mask.verdict = LabEffectVerdict::Withdrawn;
+    mask.expected_revision_id = Some(live.revision_id);
+    create(&pool, &mask, "tester").await.expect("withdrawal");
+
+    input.expected_no_effect_digest = Some(shown.digest);
+    let error = create(&pool, &input, "tester")
+        .await
+        .expect_err("an unmasking the reviewer never saw");
+    assert_eq!(error.code(), Some(ApiErrorCode::NoEffectChanged));
+    assert_eq!(state(&pool, &seed).await, "stated", "nothing was written");
+}
+
 /// The idempotent repeat writes nothing, so its preview is `unchanged`, with no gains.
 #[tokio::test]
 #[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]

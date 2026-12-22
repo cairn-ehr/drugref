@@ -75,6 +75,12 @@ export interface NoEffectPreview {
   standing: ClassStanding[] | null;
   /** Drugs the write newly leaves ruled out. */
   gains: NoEffectGain[];
+  /**
+   * Drugs whose four roles were ALREADY ruled out and which the write leaves reading "no effect"
+   * by taking away what masked them (#395). A (drug, direction) pair is never also in `gains`,
+   * but one drug can be, once per direction. Null from an older service, which cannot list them.
+   */
+  unmasked: NoEffectGain[] | null;
   /** Drugs that stop being "no effect". */
   losses: NoEffectLoss[];
   /** Digest the write must echo back as `expectedNoEffectDigest`. */

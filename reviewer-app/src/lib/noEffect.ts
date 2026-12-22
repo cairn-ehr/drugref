@@ -11,7 +11,7 @@ import type { CreateClassLabEffectRulingRequest } from "./classLabEffectTypes";
 import { invokeChecked } from "./commandError";
 import { LAB_EFFECT_ROLES, revisionPendingLine } from "./labEffects";
 import type { CreateLabEffectRulingRequest, LabEffectDirection, LabEffectVerdict } from "./labEffectTypes";
-import type { CoverageState, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
+import type { CoverageState, NoEffectGain, NoEffectPreview, RoleRuledOut } from "./noEffectTypes";
 import { wireLabel } from "./presentation";
 
 /** True inside the native shell; false in the browser stand-in, which has no service to ask. */
@@ -63,13 +63,10 @@ function roleEntryKey({ role, source }: RoleRuledOut): string {
       : `${role}|class|${source.revisionId}|${source.classUuid}`;
 }
 
-/**
- * Gains grouped per drug (see `GainedDrug`), split into drugs given "no effect" at once and
- * drugs masked by something that still states an effect; each in name order.
- */
-export function gainGroups(preview: NoEffectPreview): { atOnce: GainedDrug[]; masked: GainedDrug[] } {
+/** Listed drugs grouped per drug (see `GainedDrug`), in name order. */
+function grouped(listed: NoEffectGain[]): GainedDrug[] {
   const groups = new Map<string, GainedDrug>();
-  for (const gain of preview.gains) {
+  for (const gain of listed) {
     const masked = gain.stateAfter !== "ruled_no_effect";
     const key = [gain.moietyUuid, gain.stateAfter, gain.labelRead, ...gain.roles.map(roleEntryKey)].join("/");
     const group = groups.get(key);
@@ -89,7 +86,22 @@ export function gainGroups(preview: NoEffectPreview): { atOnce: GainedDrug[]; ma
     a.displayName.localeCompare(b.displayName) || a.moietyUuid.localeCompare(b.moietyUuid) || a.directions[0].localeCompare(b.directions[0]);
   const sorted = [...groups.values()].sort(byName);
   for (const group of sorted) group.directions.sort(); // alphabetical is the wanted order: "high" before "low"
-  return { atOnce: sorted.filter((d): boolean => !d.masked), masked: sorted.filter((d): boolean => d.masked) };
+  return sorted;
+}
+
+/**
+ * The drugs a preview lists, grouped per drug, each group in name order: gains given "no
+ * effect" at once; gains masked by something that still states an effect; and `unmasked`, drugs
+ * whose four roles were already ruled out and which this write leaves reading "no effect"
+ * (#395; empty when an older service sent no such list).
+ */
+export function gainGroups(preview: NoEffectPreview): { atOnce: GainedDrug[]; masked: GainedDrug[]; unmasked: GainedDrug[] } {
+  const gains = grouped(preview.gains);
+  return {
+    atOnce: gains.filter((d): boolean => !d.masked),
+    masked: gains.filter((d): boolean => d.masked),
+    unmasked: grouped(preview.unmasked ?? []),
+  };
 }
 
 /** Capitalise the first letter ("high" becomes "High"). */
@@ -131,15 +143,29 @@ export function roleSourceText(role: RoleRuledOut, ownClassUuid: string | null):
   return `${wireLabel(role.role)}: ${from}`;
 }
 
+/** The number of distinct drugs in a list of the preview (a drug on two directions counts once). */
+function drugCount(listed: NoEffectGain[]): number {
+  return new Set(listed.map((gain): string => gain.moietyUuid)).size;
+}
+
 /**
- * The number the reviewer must type before recording: the number of distinct gained drugs
- * (masked ones too; a drug on two directions counts once). With no gains, the member count when
- * it is above the usual threshold, else null. With no preview (an older service) only the
- * member-count rule applies.
+ * Every drug the preview lists: the gains and the unmasked drugs. The service never puts one
+ * (drug, direction) pair in both, but one drug can be in both, once per direction, so count
+ * drugs by `moietyUuid` (as `drugCount` does), never by entry.
+ */
+function listedDrugs(preview: NoEffectPreview): NoEffectGain[] {
+  return [...preview.gains, ...(preview.unmasked ?? [])];
+}
+
+/**
+ * The number the reviewer must type before recording: the number of distinct drugs the preview
+ * lists, gained (masked ones too) or unmasked; a drug on two directions counts once. With none,
+ * the member count when it is above the usual threshold, else null. With no preview (an older
+ * service) only the member-count rule applies.
  */
 export function requiredCount(preview: NoEffectPreview | null, memberCount: number): number | null {
-  const drugs = new Set(preview?.gains.map((gain): string => gain.moietyUuid));
-  if (drugs.size > 0) return drugs.size;
+  const listed = preview ? drugCount(listedDrugs(preview)) : 0;
+  if (listed > 0) return listed;
   return memberCount > COUNT_CONFIRMATION_THRESHOLD ? memberCount : null;
 }
 
@@ -172,17 +198,18 @@ export function withdrawCopy(liveVerdict: LabEffectVerdict): string {
   return liveVerdict === "does_not_hold"
     ? 'Members lose this class-level "does not hold"; any "no effect" it completed is lost (the list follows). ' +
         "The withdrawal does not touch members' own rulings or label readings."
-    : // Taking back a "holds" can unmask a member's "no effect"; the dry run lists only role changes.
+    : // Taking back a "holds" can unmask a member's "no effect"; the check lists such members (#395).
       "Members lose this class ruling. The withdrawal does not touch members' own rulings or label readings. " +
       "A member whose four roles are ruled out, for which this ruling was all that stated an effect and which has " +
       'no "cannot be established" ruling of its own, will read "no effect" afterwards; ' +
-      "this preview does not list such members, so check the members after recording.";
+      "the check below names every such member.";
 }
 
 /**
  * The drug form's withdrawal paragraph. Taking back the drug's own ruling can unmask a
- * "no effect" (other rulings already rule out all four roles); the dry run lists only role
- * changes, so the sentence says so instead of claiming what the drug will read.
+ * "no effect" (other rulings already rule out all four roles); the check below it names the
+ * drug when it does (#395), so the sentence points there instead of claiming what the drug
+ * will read.
  */
 export function drugWithdrawCopy(revisionId: number): string {
   return (
@@ -190,7 +217,7 @@ export function drugWithdrawCopy(revisionId: number): string {
     "role and co-medication; what it reads then follows the other rulings and label readings on it. " +
     "If other rulings still rule out all four roles, nothing states an effect and no " +
     '"cannot be established" ruling of its own stands, it will read "no effect": ' +
-    "this preview does not list that case, so check the drug's record after recording. " +
+    "the check below says so when that is the case. " +
     "Label readings the ruling had answered go back on the worklist."
   );
 }
@@ -221,11 +248,6 @@ export function maskReason(drug: GainedDrug): string | null {
   return 'a label reading or a "holds" ruling states an effect; it reads "no effect" only once nothing states one';
 }
 
-/** The number of distinct drugs among the gains (a drug on two directions counts once). */
-function gainedDrugCount(preview: NoEffectPreview): number {
-  return new Set(preview.gains.map((gain): string => gain.moietyUuid)).size;
-}
-
 /** The number of distinct drugs in one group of `gainGroups` (a drug may have a row per direction). */
 export function distinctDrugCount(group: GainedDrug[]): number {
   return new Set(group.map((drug): string => drug.moietyUuid)).size;
@@ -244,6 +266,8 @@ export interface PreviewCopy {
   coMedication: string | null;
   /** How many drugs are ruled out on all four roles (or that none is, for a counting "no"). */
   gains: string | null;
+  /** How many drugs already ruled out on all four roles newly read "no effect" (or that an older service cannot say). */
+  unmasked: string | null;
   /** The heading of the losses list. */
   losses: string | null;
   /** Which members a class "no" covers. */
@@ -261,9 +285,20 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
   if (preview === null) {
     const base = 'The check of which drugs this would give "no effect" is unavailable: this review service is older than the app.';
     const blocked = isClass && no ? ' A class "does not hold" cannot be recorded until the service is updated.' : "";
-    return { unavailable: base + blocked, coMedication: null, gains: null, losses: null, cover: null };
+    return { unavailable: base + blocked, coMedication: null, gains: null, unmasked: null, losses: null, cover: null };
   }
-  const count = gainedDrugCount(preview);
+  const count = drugCount(preview.gains);
+  const unmaskedCount = drugCount(preview.unmasked ?? []);
+  const unmasked =
+    preview.unmasked === null
+      ? preview.unchanged
+        ? null
+        : "This review service is older than the app: it cannot list a drug whose four roles are already ruled out " +
+          'and which this ruling would leave reading "no effect". Check the record after recording.'
+      : unmaskedCount > 0
+        ? `This ruling leaves ${drugs(unmaskedCount)} reading "no effect" whose four roles were already ruled out: ` +
+          "it takes away what still stated an effect, or said the effect cannot be established."
+        : null;
   const gains =
     count > 0
       ? `This ruling rules out all four roles for ${drugs(count)}.`
@@ -274,6 +309,7 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
     unavailable: null,
     coMedication: no && !preview.counts ? 'This "no" is for a co-medication, so it never counts toward "no effect".' : null,
     gains,
+    unmasked,
     losses: preview.losses.length > 0 ? "These drugs are no longer ruled out on all four roles:" : null,
     cover:
       isClass && no
@@ -291,8 +327,10 @@ export function previewCopy(preview: NoEffectPreview | null, verdict: LabEffectV
 export function countPrompt(preview: NoEffectPreview | null, memberCount: number, action: string): string | null {
   const required = requiredCount(preview, memberCount);
   if (required === null) return null;
-  if (preview !== null && gainedDrugCount(preview) > 0)
-    return `This ruling leaves ${drugs(required)} ruled out on all four roles (listed above). Type ${required} to enable "${action}".`;
+  if (preview !== null && drugCount(listedDrugs(preview)) > 0) {
+    const what = preview.unmasked?.length ? 'ruled out on all four roles or newly reading "no effect"' : "ruled out on all four roles";
+    return `This ruling leaves ${drugs(required)} ${what} (listed above). Type ${required} to enable "${action}".`;
+  }
   return `This class has more than ${COUNT_CONFIRMATION_THRESHOLD} members. Type the member count (${required}) to enable "${action}".`;
 }
 
@@ -344,13 +382,15 @@ export const STALE_PREVIEW_TEXT = "The record changed since this preview; previe
  * Whether the drug form shows the "no effect" block (spec §5.4, "Drug form": only when the dry
  * run reports a change). It shows while the service checks, against an older service (to say
  * the check is unavailable), after a refused write (to say why nothing was recorded), and when
- * the drug gains or loses "no effect". `answer` is the current answer, or null.
+ * the drug gains, loses or newly reads "no effect" (#395: an unmasked drug; a service too old to
+ * list one says so, unless nothing is written). `answer` is the current answer, or null.
  */
 export function drugBlockShown(answer: PreviewAnswer<unknown> | null, checking: boolean, changed: boolean): boolean {
   if (checking) return true;
   if (answer === null) return false;
   const { preview } = answer;
-  return changed || preview === null || preview.gains.length > 0 || preview.losses.length > 0;
+  if (changed || preview === null || preview.gains.length > 0 || preview.losses.length > 0) return true;
+  return preview.unmasked === null ? !preview.unchanged : preview.unmasked.length > 0;
 }
 
 /**

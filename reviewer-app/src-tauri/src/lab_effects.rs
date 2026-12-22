@@ -205,9 +205,10 @@ mod tests {
         assert_eq!(unknown.message, "unknown class");
         let stale = reply(409, r#"{"error":"changed","code":"stale_form"}"#).expect_err("409");
         assert_eq!(stale.code, Some(reviewer_domain::ApiErrorCode::StaleForm));
-        let body = r#"{"counts":true,"unchanged":false,"standing":null,"gains":[],"losses":[],
+        let body = r#"{"counts":true,"unchanged":false,"standing":null,"gains":[],"unmasked":[],"losses":[],
                       "digest":"d41d8cd98f00b204e9800998ecf8427e"}"#;
         let shown = reply(200, body).expect("a preview").expect("some");
         assert!(shown.counts && shown.gains.is_empty());
+        assert_eq!(shown.unmasked, Some(Vec::new()));
     }
 }

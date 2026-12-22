@@ -9,7 +9,7 @@ use reviewer_domain::{CoverageState, LabEffectDirection, LabEffectRole, NoEffect
 use uuid::Uuid;
 
 use super::tests::{class_causes_no, no, pool, EMPTY_DIGEST};
-use super::{change, role_sources, ruled_out_pairs, throwaway_id, Pair};
+use super::{change, read_before, role_sources, throwaway_id, Pair};
 use crate::{
     lab_effect_rows::{insert_ruling, supersede, RulingSubject},
     live_class_seed::seed_class,
@@ -57,11 +57,11 @@ async fn live_no_effect_change_reports_a_loss() {
         }
     }
     let concerned = [drug];
-    let before = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let before = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("before");
     let ruled_out: BTreeSet<Pair> = [(drug, HIGH)].into();
-    assert_eq!(before, ruled_out);
+    assert_eq!(before.ruled_out, ruled_out);
 
     // The write: the `causes` "no" becomes a `holds`.
     let mut holds = no(HIGH, LabEffectRole::Causes);
@@ -110,10 +110,10 @@ async fn live_no_effect_change_reports_a_masked_gain() {
         own_no(&mut tx, drug, HIGH, role, None).await;
     }
     let concerned = [drug];
-    let before = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let before = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("before");
-    assert!(before.is_empty());
+    assert!(before.ruled_out.is_empty());
     let new_id = throwaway_id();
     own_no(&mut tx, drug, HIGH, LabEffectRole::Monitoring, Some(new_id)).await;
 

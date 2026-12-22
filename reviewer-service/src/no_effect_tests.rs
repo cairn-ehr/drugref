@@ -12,7 +12,7 @@ use reviewer_domain::{
 use sqlx::{postgres::PgPoolOptions, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{change, digest_of_pairs, guard, ruled_out_pairs, throwaway_id, Pair};
+use super::{change, digest_of_pairs, guard, read_before, throwaway_id, Pair};
 use crate::{
     decision_targets::run_deferred_checks,
     lab_effect_rows::{insert_ruling, RulingSubject, RulingValues},
@@ -37,6 +37,7 @@ fn preview(gains: usize, digest: &str) -> NoEffectPreview {
         unchanged: false,
         standing: None,
         gains: vec![gain; gains],
+        unmasked: Some(Vec::new()),
         losses: Vec::new(),
         digest: digest.into(),
     }
@@ -159,7 +160,7 @@ async fn live_no_effect_four_unspecified_nos_rule_out_both_directions() {
         .expect("ruling");
     }
     let concerned = [drug, seed.reading_member];
-    let pairs = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let pairs = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("pairs");
     let expected: BTreeSet<Pair> = [
@@ -167,51 +168,12 @@ async fn live_no_effect_four_unspecified_nos_rule_out_both_directions() {
         (drug, LabEffectDirection::Low),
     ]
     .into();
-    assert_eq!(pairs, expected);
+    assert_eq!(pairs.ruled_out, expected);
     // Another analyte is not ruled out.
-    let sodium = ruled_out_pairs(&mut tx, &concerned, "sodium")
+    let sodium = read_before(&mut tx, &concerned, "sodium")
         .await
         .expect("pairs");
-    assert!(sodium.is_empty());
-}
-
-/// One digest spelling, pinned: md5 of the sorted `uuid:direction` pairs joined by `,`.
-#[tokio::test]
-#[ignore = "requires a Drugref PostgreSQL database migrated to db/103"]
-async fn live_no_effect_digest_is_order_free_and_changes_with_the_pairs() {
-    let pool = pool().await;
-    let mut connection = pool.acquire().await.expect("connection");
-    let one: Uuid = "00000000-0000-0000-0000-000000000001".parse().unwrap();
-    let two: Uuid = "00000000-0000-0000-0000-000000000002".parse().unwrap();
-    let pairs = [
-        (two, LabEffectDirection::Low),
-        (one, LabEffectDirection::Low),
-        (one, LabEffectDirection::High),
-    ];
-    let forward: BTreeSet<Pair> = pairs.into_iter().collect();
-    let backward: BTreeSet<Pair> = pairs.into_iter().rev().collect();
-    let digest = digest_of_pairs(&mut connection, &forward)
-        .await
-        .expect("digest");
-    assert_eq!(digest, "e594a657af860261e3c822904f6adb22");
-    assert_eq!(
-        digest_of_pairs(&mut connection, &backward)
-            .await
-            .expect("digest"),
-        digest
-    );
-    let mut fewer = forward.clone();
-    fewer.remove(&(one, LabEffectDirection::Low));
-    assert_ne!(
-        digest_of_pairs(&mut connection, &fewer)
-            .await
-            .expect("digest"),
-        digest
-    );
-    let none = digest_of_pairs(&mut connection, &BTreeSet::new())
-        .await
-        .expect("digest");
-    assert_eq!(none, EMPTY_DIGEST);
+    assert!(sodium.ruled_out.is_empty());
 }
 
 #[tokio::test]
@@ -267,10 +229,10 @@ async fn live_no_effect_change_reports_a_gain_with_its_sources_and_standing() {
         own.push(id);
     }
     let concerned = [drug, seed.reading_member];
-    let before = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let before = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("before");
-    assert!(before.is_empty());
+    assert!(before.ruled_out.is_empty());
     let new_id = throwaway_id();
     let values = no(LabEffectDirection::High, LabEffectRole::Monitoring);
     insert_ruling(
@@ -339,7 +301,9 @@ async fn live_no_effect_change_reports_a_gain_with_its_sources_and_standing() {
     let gained: BTreeSet<Pair> = [(drug, LabEffectDirection::High)].into();
     assert_eq!(
         preview.digest,
-        digest_of_pairs(&mut tx, &gained).await.expect("digest")
+        digest_of_pairs(&mut tx, &gained, &BTreeSet::new())
+            .await
+            .expect("digest")
     );
     let standing = preview.standing.expect("class standing");
     assert_eq!(standing.len(), 2);
@@ -348,13 +312,16 @@ async fn live_no_effect_change_reports_a_gain_with_its_sources_and_standing() {
     assert_eq!(standing[1].direction, LabEffectDirection::Low);
     assert!(standing[1].ruled_out_roles.is_empty());
     // Read against the "after" set as "before", the same pair is now a loss-free no-op.
-    let after = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let after = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("after");
+    assert!(after.no_effect.contains(&(drug, LabEffectDirection::High)));
     let again = change(&mut tx, &after, &concerned, "potassium", new_id, None, true)
         .await
         .expect("change");
     assert!(again.gains.is_empty() && again.losses.is_empty() && again.standing.is_none());
+    // It already read "no effect" before, so it is not listed as unmasked either.
+    assert_eq!(again.unmasked, Some(Vec::new()));
     assert_eq!(again.digest, EMPTY_DIGEST);
 }
 
@@ -427,10 +394,10 @@ async fn live_no_effect_a_role_with_two_sources_is_listed_once_per_ruling() {
         own.push(id);
     }
     let concerned = [drug];
-    let before = ruled_out_pairs(&mut tx, &concerned, "potassium")
+    let before = read_before(&mut tx, &concerned, "potassium")
         .await
         .expect("before");
-    assert!(before.is_empty());
+    assert!(before.ruled_out.is_empty());
     let new_id = throwaway_id();
     let values = no(high, LabEffectRole::Monitoring);
     insert_ruling(

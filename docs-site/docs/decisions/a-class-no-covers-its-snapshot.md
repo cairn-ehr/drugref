@@ -1,7 +1,7 @@
 # A class "does not hold" covers only the members it was previewed for
 
 **Status:** Active
-**Last reviewed:** 2026-12-22 (issue 394: the member list is signed)
+**Last reviewed:** 2026-12-22 (issue 394: the member list is signed; issue 395: previews list unmasked drugs)
 **Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `db/103`, `db/104`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
 **Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
 
@@ -62,6 +62,17 @@ deleted, then fails the ruling's signature and fails release verification, where
 for the whole table was chosen over signing the list only for "does not hold": one rule is simpler for every
 verifier to get right. A drug ruling has no member list and signs "none".
 
+**6. A preview also lists the drugs a write unmasks, and the digest covers that list** (owner ruling, 2026-12-22, issue
+395). Decision 3 lists a masked drug when its fourth role is ruled out. The other half is the write that later takes the
+mask away: a "holds" or a "cannot be established" taken back or revised to "does not hold" (the drug's own, or a class
+"holds" that was all that stated an effect for a member), or the drug's own "does not hold" that answers its last open
+label reading. Such a write changes no role, so it gained nothing, yet the drug reads "no effect" the moment it is
+saved. The preview now lists every such drug as "unmasked": all four roles ruled out before and after the write, reading
+"no effect" after it and not before. A drug and direction are never in both lists (one drug can be, once per direction:
+gained on one, unmasked on the other). The digest of decision 4 covers the unmasked list too, with its own spelling, so
+a write that would unmask a different set of drugs than its preview showed is refused in the same way, and a write that
+unmasks any drug must carry a digest. On the class form the unmasked drugs count toward the typed number.
+
 ## Consequences
 
 - Lab-effect ruling commits queue behind the write's last reads, which run under the table-wide lock: one coverage
@@ -81,10 +92,11 @@ verifier to get right. A drug ruling has no member list and signs "none".
   the reviewer app does not yet list these rulings for signing again (issue 402).
 - A release published before `db/104` is still checked as it was published, without the member lists. A release
   published after it covers every class ruling's member list, signed or not.
-- A write that unmasks a drug previews nothing for that drug: one that takes back the "holds" or "cannot be
-  established", or answers the last label reading, that kept a drug whose four roles are already ruled out from
-  reading "no effect". The dry run lists changes to the four roles only; a withdrawal's preview says so. Whether
-  previews should list such drugs is an open owner decision (issue 395).
+- A write that unmasks a drug names it too (owner ruling 2026-12-22, issue 395): one that takes back or revises to "does
+  not hold" the "holds" or "cannot be established", or answers the last label reading, that kept a drug whose four roles
+  are already ruled out from reading "no effect". The preview lists such drugs apart from the gains, the digest covers
+  both lists, and the write is refused when either differs from what was previewed. On the class form they count toward
+  the typed number. A review service older than this cannot list them, and the app then says so.
 - A drug that leaves a class and rejoins it is covered again without a new preview. If other rulings ruled out its
   remaining roles while it was away, it reads "no effect" on rejoining and no preview named it. Whether to change
   that is an open owner decision (issue 396).

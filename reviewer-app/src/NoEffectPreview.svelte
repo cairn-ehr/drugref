@@ -3,12 +3,14 @@
    * The "no effect" block of a ruling preview (#321), shared by the class form and the drug
    * form. A drug reads "no effect" only when all four roles are ruled out, so before any write
    * the service runs a dry run and names every drug the write would leave ruled out on all four
-   * roles (a "gain") or no longer ruled out (a "loss"). This block shows that answer, in this
-   * order: where the class stands; the co-medication line; the drugs ruled out, in two groups;
-   * the drugs no longer ruled out; which members a class "no" covers.
+   * roles (a "gain") or no longer ruled out (a "loss"), and every drug already ruled out on all
+   * four that the write leaves reading "no effect" by taking away what masked it ("unmasked",
+   * #395). This block shows that answer, in this order: where the class stands; the
+   * co-medication line; the drugs ruled out, in two groups; the unmasked drugs; the drugs no
+   * longer ruled out; which members a class "no" covers.
    *
    * It holds no request logic and decides nothing itself: every sentence comes from
-   * `previewCopy` and the other helpers in `lib/noEffect.ts`. The gain lists are never cut
+   * `previewCopy` and the other helpers in `lib/noEffect.ts`. The drug lists are never cut
    * short: every drug's name is rendered, and each list scrolls inside a fixed-height box.
    */
 
@@ -52,7 +54,7 @@
 
   let copy = $derived(previewCopy(preview, verdict, memberCount));
   let standing = $derived(preview ? standingLines(preview) : []);
-  let groups = $derived(preview ? gainGroups(preview) : { atOnce: [], masked: [] });
+  let groups = $derived(preview ? gainGroups(preview) : { atOnce: [], masked: [], unmasked: [] });
 </script>
 
 {#snippet drugList(drugs: GainedDrug[])}
@@ -86,6 +88,8 @@
     <p>Not yet: something still states an effect, or the effect cannot be established ({distinctDrugCount(groups.masked)}):</p>
     {@render drugList(groups.masked)}
   {/if}
+  {#if copy.unmasked}<p><strong class="lab-preview-line">{copy.unmasked}</strong></p>{/if}
+  {#if groups.unmasked.length}{@render drugList(groups.unmasked)}{/if}
   {#if copy.losses && preview}
     <p><strong class="lab-preview-line">{copy.losses}</strong></p>
     <ul class="no-effect-list">

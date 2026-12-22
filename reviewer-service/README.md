@@ -59,8 +59,12 @@ the members changed since the record was read.
 Both ruling writes have a dry run: `POST /v1/lab-effect-rulings/preview` and
 `POST /v1/lab-effect-class-rulings/preview` take the same body, perform the write in a
 transaction that is always rolled back, and answer which drugs it would rule out on all
-four roles ("no effect") or stop ruling out. A write whose gains differ from the preview's
-`expectedNoEffectDigest` (or that sends none while it has gains) answers 409
+four roles ("no effect") or stop ruling out. It also lists, as `unmasked`, every drug
+whose four roles were already ruled out and which the write would leave reading "no
+effect" by taking away what masked it (a "holds" or "cannot be established" taken back or
+revised to "does not hold", or the last open label reading answered; issue 395). The
+digest covers both lists. A write whose gains or unmasked drugs differ from the preview's
+`expectedNoEffectDigest` (or that sends none while it has either) answers 409
 `no_effect_changed` and writes nothing (issue 321).
 
 A ruling write refused because someone else ruled first answers 409 with the code
@@ -157,7 +161,8 @@ The lab-effect tests are every `#[ignore]` test in `src/lab_effects_tests.rs`,
 where a class "no" is listed), `src/class_lab_effect_write_tests.rs` (class rulings and
 withdrawals), `src/class_lab_effect_signing_tests.rs` (with the drug arm's
 `live_lab_effect_revision_of_another_pair_is_refused`), `src/no_effect_tests.rs`,
-`src/no_effect_change_tests.rs`, `src/lab_effect_write_tests.rs`,
+`src/no_effect_change_tests.rs`, `src/no_effect_unmask_tests.rs` (issue 395's unmasked
+list), `src/lab_effect_write_tests.rs`,
 `src/class_no_effect_tests.rs` and its child `src/no_effect_race_tests.rs` (the "no
 effect" dry run of issue 321, and the drug and class writes' previews, guards and
 overlapping-writes race), plus

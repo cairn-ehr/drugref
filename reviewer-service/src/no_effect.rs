@@ -7,7 +7,7 @@
 //! write is refused if those "gains" differ from what was previewed (design spec
 //! 2026-12-19-drugref-class-no-effect-design.md, 5.2 and 5.3).
 //!
-//! The dry run runs the real write in a transaction: read [`ruled_out_pairs`] (before),
+//! The dry run runs the real write in a transaction: read [`read_before`] (before),
 //! insert the ruling (in a preview with a [`throwaway_id`]), then [`settle`]: read
 //! [`change`] (after) and, on a write, check it with [`guard`]. The caller then rolls
 //! back (preview) or commits (write). The rules "who a ruling covers" and "four means
@@ -18,11 +18,10 @@
 //! transaction (READ COMMITTED, the target lock held), so the reads see its uncommitted
 //! ruling.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use reviewer_domain::{
-    ClassStanding, CoverageState, LabEffectDirection, LabEffectRole, NoEffectGain, NoEffectLoss,
-    NoEffectPreview, RoleRuledOut, RoleSource,
+    CoverageState, LabEffectDirection, NoEffectGain, NoEffectLoss, NoEffectPreview, RoleRuledOut,
 };
 use sqlx::{
     postgres::{PgArguments, PgConnection},
@@ -33,13 +32,17 @@ use uuid::Uuid;
 
 use crate::{decision_targets::run_deferred_checks, lab_effects::direction, AppError};
 
+mod sources;
+use sources::role_sources;
+pub(crate) use sources::standing;
+
 /// Whether a ruling write is a dry run or the real, guarded write.
 #[derive(Clone, Copy)]
 pub(crate) enum Mode<'a> {
     /// Run every step, report the consequence, then roll back. Nothing is kept.
     Preview,
-    /// Write and commit, but only if the gains match `expected_digest`, the digest of
-    /// the preview the reviewer saw (`expectedNoEffectDigest` on the request).
+    /// Write and commit, but only if the gains and unmasked drugs match `expected_digest`,
+    /// the digest of the preview the reviewer saw (`expectedNoEffectDigest` on the request).
     Write {
         /// The digest sent with the request; `None` when the client sent none.
         expected_digest: Option<&'a str>,
@@ -95,41 +98,68 @@ fn has_all_four_roles(roles: &[RoleRuledOut]) -> bool {
     roles.iter().map(|r| r.role).collect::<BTreeSet<_>>().len() == 4
 }
 
+/// What stood for the drugs concerned before a write, read by [`read_before`].
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Before {
+    /// The pairs ruled out on all four roles, masked or not.
+    pub ruled_out: BTreeSet<Pair>,
+    /// Of those, the pairs that READ "no effect" (`ruled_no_effect`): nothing masks them.
+    pub no_effect: BTreeSet<Pair>,
+}
+
 /// The (drug, direction) pairs of `moieties` whose `all_roles_ruled_out` is true on the
 /// analyte, read from `lab_effect_coverage` (masked drugs, whose state is `stated` or
-/// `cannot_establish`, included: design spec 7, call 10). One query for all the drugs.
-pub(crate) async fn ruled_out_pairs(
+/// `cannot_establish`, included: design spec 7, call 10), and which of them read "no
+/// effect" already. One query for all the drugs.
+pub(crate) async fn read_before(
     connection: &mut PgConnection,
     moieties: &[Uuid],
     analyte_code: &str,
-) -> Result<BTreeSet<Pair>, AppError> {
+) -> Result<Before, AppError> {
     let sql = format!(
-        "SELECT moiety_uuid, direction FROM drugref.lab_effect_coverage \
+        "SELECT moiety_uuid, direction, state = 'ruled_no_effect' \
+         FROM drugref.lab_effect_coverage \
          WHERE {} AND analyte_code = $2 AND all_roles_ruled_out",
         drug_predicate("moiety_uuid", moieties)
     );
-    let rows: Vec<(Uuid, String)> = bind_drugs(sqlx::query_as(&sql), moieties)
+    let rows: Vec<(Uuid, String, bool)> = bind_drugs(sqlx::query_as(&sql), moieties)
         .bind(analyte_code)
         .fetch_all(connection)
         .await?;
-    rows.into_iter()
-        .map(|(moiety, text)| Ok((moiety, direction(&text)?)))
-        .collect()
+    let mut before = Before::default();
+    for (moiety, text, reads_no_effect) in rows {
+        let pair = (moiety, direction(&text)?);
+        before.ruled_out.insert(pair);
+        if reads_no_effect {
+            before.no_effect.insert(pair);
+        }
+    }
+    Ok(before)
 }
 
-/// md5 of the sorted "uuid:direction" pairs joined by ',' (computed in SQL, as
-/// `class_lab_effects::digest_of` computes the reach digest). No pair gives the md5 of
-/// the empty string, `d41d8cd9...`. The sort is done in SQL under the "C" collation, so
-/// neither the caller's order nor the database's locale can change the digest. The ONE
-/// spelling of the no-effect digest: the preview shows it and the guarded write compares
-/// against it.
+/// md5 of the sorted entries joined by ',' (computed in SQL, as
+/// `class_lab_effects::digest_of` computes the reach digest): "uuid:direction" for each
+/// gained pair and "uuid:direction:unmasked" for each unmasked pair (issue 395), so a
+/// pair listed as a gain and the same pair listed as unmasked never digest alike. No
+/// pair gives the md5 of the empty string, `d41d8cd9...`, and a write that unmasks
+/// nothing digests as it did before that list existed. The sort is done in SQL under the
+/// "C" collation, so neither the caller's order nor the database's locale can change the
+/// digest. The ONE spelling of the no-effect digest: the preview shows it and the guarded
+/// write compares against it.
 pub(crate) async fn digest_of_pairs(
     connection: &mut PgConnection,
-    pairs: &BTreeSet<Pair>,
+    gained: &BTreeSet<Pair>,
+    unmasked: &BTreeSet<Pair>,
 ) -> Result<String, AppError> {
-    let spelled: Vec<String> = pairs
+    let spell = |(moiety, direction): &Pair| format!("{moiety}:{}", direction.as_str());
+    let spelled: Vec<String> = gained
         .iter()
-        .map(|(moiety, direction)| format!("{moiety}:{}", direction.as_str()))
+        .map(spell)
+        .chain(
+            unmasked
+                .iter()
+                .map(|pair| format!("{}:unmasked", spell(pair))),
+        )
         .collect();
     Ok(sqlx::query_scalar(
         "SELECT md5(array_to_string( \
@@ -140,21 +170,24 @@ pub(crate) async fn digest_of_pairs(
     .await?)
 }
 
-/// Gains, losses and (for a class) standing after the write, read inside the transaction.
+/// Gains, unmasked drugs, losses and (for a class) standing after the write, read inside
+/// the transaction.
 ///
 /// Call it after the ruling `new_id` is inserted (and the old row superseded, and for a
 /// class the reach snapshot written), on the same transaction, with `before` read by
-/// [`ruled_out_pairs`] on the same `moieties` before the insert. A gain is a pair ruled
-/// out on all four roles now and not in `before`; a loss is the reverse. Every gain is
-/// returned (no limit: a class of thousands can gain thousands), sorted by display name,
-/// then direction. Each gain names the ruling behind each role; `new_id` is
-/// [`RoleSource::ThisRuling`]. `class` is the class of a class ruling: its standing (the
+/// [`read_before`] on the same `moieties` before the insert. A gain is a pair ruled
+/// out on all four roles now and not before; a loss is the reverse. A pair ruled out
+/// on all four roles before AND now is "unmasked" when it reads "no effect" now and did
+/// not before: the write removed what masked it (issue 395). Every gain and unmasked
+/// pair is returned (no limit: a class of thousands can gain thousands), sorted by
+/// display name, then direction. Each names the ruling behind each role; `new_id` is
+/// `RoleSource::ThisRuling`. `class` is the class of a class ruling: its standing (the
 /// roles its own live rulings rule out, high then low) is read; `None` for a drug ruling.
 /// `counts` is passed through: whether this ruling can count toward "no effect".
 /// One query per view, never one per drug.
 pub(crate) async fn change(
     connection: &mut PgConnection,
-    before: &BTreeSet<Pair>,
+    before: &Before,
     moieties: &[Uuid],
     analyte_code: &str,
     new_id: i64,
@@ -176,19 +209,30 @@ pub(crate) async fn change(
             .fetch_all(&mut *connection)
             .await?;
     let mut gains = Vec::new();
+    let mut unmasked = Vec::new();
     let mut losses = Vec::new();
     for (moiety_uuid, direction_text, state, all_roles, display_name, label_read) in rows {
         let direction = direction(&direction_text)?;
-        let was = before.contains(&(moiety_uuid, direction));
-        if all_roles && !was {
-            gains.push(NoEffectGain {
+        let pair = (moiety_uuid, direction);
+        let was = before.ruled_out.contains(&pair);
+        let state_after = coverage_state(&state)?;
+        // Ruled out before and now, reads "no effect" now, did not before.
+        let newly_reads =
+            state_after == CoverageState::RuledNoEffect && was && !before.no_effect.contains(&pair);
+        if all_roles && (!was || newly_reads) {
+            let listed = NoEffectGain {
                 moiety_uuid,
                 display_name,
                 direction,
-                state_after: coverage_state(&state)?,
+                state_after,
                 label_read,
                 roles: Vec::new(),
-            });
+            };
+            if was {
+                unmasked.push(listed);
+            } else {
+                gains.push(listed);
+            }
         } else if !all_roles && was {
             losses.push(NoEffectLoss {
                 moiety_uuid,
@@ -197,13 +241,15 @@ pub(crate) async fn change(
             });
         }
     }
-    gains.sort_by(|a, b| {
+    let by_name = |a: &NoEffectGain, b: &NoEffectGain| {
         (&a.display_name, a.direction, a.moiety_uuid).cmp(&(
             &b.display_name,
             b.direction,
             b.moiety_uuid,
         ))
-    });
+    };
+    gains.sort_by(by_name);
+    unmasked.sort_by(by_name);
     losses.sort_by(|a, b| {
         (&a.display_name, a.direction, a.moiety_uuid).cmp(&(
             &b.display_name,
@@ -212,19 +258,21 @@ pub(crate) async fn change(
         ))
     });
 
-    // 2. The ruling behind each role of each gained drug.
-    let mut sources = role_sources(connection, &gains, analyte_code, new_id).await?;
-    for gain in &mut gains {
-        // A gain has all four roles ruled out, but this is a separate statement from the
-        // coverage read above and, under READ COMMITTED, sees a newer snapshot: in a
-        // preview (not under db/100's lock) a rival commit in between could leave zero to
-        // three. A gain must never be shown with fewer than four roles.
+    // 2. The ruling behind each role of each gained and each unmasked drug (one read).
+    let listed: Vec<NoEffectGain> = gains.iter().chain(&unmasked).cloned().collect();
+    let mut sources = role_sources(connection, &listed, analyte_code, new_id).await?;
+    for gain in gains.iter_mut().chain(&mut unmasked) {
+        // A listed drug has all four roles ruled out, but this is a separate statement
+        // from the coverage read above and, under READ COMMITTED, sees a newer snapshot:
+        // in a preview (not under db/100's lock) a rival commit in between could leave
+        // zero to three. A drug must never be shown with fewer than four roles.
         gain.roles = sources
             .remove(&(gain.moiety_uuid, gain.direction))
             .filter(|roles| has_all_four_roles(roles))
             .ok_or_else(|| {
                 AppError::internal(format!(
-                    "{} gained \"no effect\" without all four roles ruled out; preview it again",
+                    "{} is listed as reading \"no effect\" without all four roles ruled out; \
+                     preview it again",
                     gain.display_name
                 ))
             })?;
@@ -236,22 +284,26 @@ pub(crate) async fn change(
         None => None,
     };
 
-    let gained: BTreeSet<Pair> = gains.iter().map(|g| (g.moiety_uuid, g.direction)).collect();
+    let pairs = |list: &[NoEffectGain]| -> BTreeSet<Pair> {
+        list.iter().map(|g| (g.moiety_uuid, g.direction)).collect()
+    };
+    let digest = digest_of_pairs(connection, &pairs(&gains), &pairs(&unmasked)).await?;
     Ok(NoEffectPreview {
         counts,
         unchanged: false,
         standing,
         gains,
+        unmasked: Some(unmasked),
         losses,
-        digest: digest_of_pairs(connection, &gained).await?,
+        digest,
     })
 }
 
 /// What a ruling write has just done, for [`settle`] to read its consequence: the
 /// arguments of [`change`] (see there for each).
 pub(crate) struct Written<'a> {
-    /// [`ruled_out_pairs`] of `moieties`, read before the insert.
-    pub before: &'a BTreeSet<Pair>,
+    /// [`read_before`] of `moieties`, read before the insert.
+    pub before: &'a Before,
     /// The drugs concerned: the one drug, or the class's members.
     pub moieties: &'a [Uuid],
     pub analyte_code: &'a str,
@@ -327,22 +379,24 @@ pub(crate) async fn settle(
     }
 }
 
-/// Refuse a write whose gains are not the ones previewed (409,
+/// Refuse a write whose gains and unmasked drugs are not the ones previewed (409,
 /// `ApiErrorCode::NoEffectChanged`); nothing is written then, as the caller has not
 /// committed.
 ///
 /// `preview` is what [`change`] read in the write's own transaction; `expected_digest` is
-/// the digest the client sent. A write that gains nothing and was sent no digest passes
-/// (an app older than the service sends none). Otherwise the sent digest must equal the
-/// gains' digest: with gains, so that the set of drugs a write gives "no effect" is always
-/// one a preview showed (spec 5.3); without gains too, because the reviewer was then
-/// shown drugs that are no longer gained and should look again. Losses are never guarded.
+/// the digest the client sent. A write that gains and unmasks nothing and was sent no
+/// digest passes (an app older than the service sends none). Otherwise the sent digest
+/// must equal the preview's: with gains or unmasked drugs, so that the set of drugs a
+/// write gives "no effect" is always one a preview showed (spec 5.3; issue 395 for the
+/// unmasked ones); without any too, because the reviewer was then shown drugs that are
+/// no longer listed and should look again. Losses are never guarded.
 pub(crate) fn guard(
     preview: &NoEffectPreview,
     expected_digest: Option<&str>,
 ) -> Result<(), AppError> {
+    let unmasks_none = preview.unmasked.as_ref().is_none_or(Vec::is_empty);
     match expected_digest {
-        None if preview.gains.is_empty() => Ok(()),
+        None if preview.gains.is_empty() && unmasks_none => Ok(()),
         Some(sent) if sent == preview.digest => Ok(()),
         _ => Err(AppError::no_effect_changed(
             "the drugs this ruling gives \"no effect\" changed since the preview; \
@@ -367,115 +421,6 @@ fn coverage_state(value: &str) -> Result<CoverageState, AppError> {
     })
 }
 
-/// Parse a role read from a `db/103` view; an unknown spelling is a 500.
-fn role(value: &str) -> Result<LabEffectRole, AppError> {
-    LabEffectRole::parse(value).ok_or_else(|| AppError::internal(format!("unknown role {value}")))
-}
-
-/// One `lab_effect_role_ruled_out` row: drug, query direction, role, ruling id, the class
-/// it came through (`None` for the drug's own ruling) and that class's name.
-type SourceRow = (Uuid, String, String, i64, Option<Uuid>, Option<String>);
-
-/// The ruled-out roles of the gained drugs, from `lab_effect_role_ruled_out` (the drug
-/// grain), keyed by pair. One entry per (role, ruling), so a role two rulings rule out is
-/// listed twice and every source is named. Order (the `NoEffectGain.roles` contract): by
-/// role (causes, more dangerous, monitoring, interferes), then this ruling, then the
-/// drug's own rulings, then class rulings, then by revision id. Only the directions some
-/// drug gained on are read (a class "no" on `high` never reads its members' `low` rows).
-async fn role_sources(
-    connection: &mut PgConnection,
-    gains: &[NoEffectGain],
-    analyte_code: &str,
-    new_id: i64,
-) -> Result<BTreeMap<Pair, Vec<RoleRuledOut>>, AppError> {
-    let mut by_pair: BTreeMap<Pair, Vec<RoleRuledOut>> = BTreeMap::new();
-    if gains.is_empty() {
-        return Ok(by_pair);
-    }
-    // A drug gaining on both directions is listed twice; bind it once.
-    let drugs: Vec<Uuid> = gains
-        .iter()
-        .map(|g| g.moiety_uuid)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let sql = format!(
-        "SELECT o.moiety_uuid, o.query_direction, o.role, o.curated_lab_effect_id, \
-                o.via_class_uuid, sc.class_name \
-         FROM drugref.lab_effect_role_ruled_out o \
-         LEFT JOIN drugref.substance_class sc ON sc.class_uuid = o.via_class_uuid \
-         WHERE {} AND o.analyte_code = $2 AND o.query_direction = ANY($4) \
-         ORDER BY array_position( \
-                    ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'], o.role), \
-                  o.curated_lab_effect_id <> $3, o.via_class_uuid IS NOT NULL, \
-                  o.curated_lab_effect_id",
-        drug_predicate("o.moiety_uuid", &drugs)
-    );
-    let directions: BTreeSet<&str> = gains.iter().map(|g| g.direction.as_str()).collect();
-    let rows: Vec<SourceRow> = bind_drugs(sqlx::query_as(&sql), &drugs)
-        .bind(analyte_code)
-        .bind(new_id)
-        .bind(directions.into_iter().collect::<Vec<_>>())
-        .fetch_all(connection)
-        .await?;
-    for (moiety, direction_text, role_text, revision_id, via_class, class_name) in rows {
-        let source = match via_class {
-            _ if revision_id == new_id => RoleSource::ThisRuling,
-            None => RoleSource::OwnRuling { revision_id },
-            Some(class_uuid) => RoleSource::ClassRuling {
-                revision_id,
-                class_uuid,
-                class_name: class_name
-                    .ok_or_else(|| AppError::internal(format!("class {class_uuid} has no name")))?,
-            },
-        };
-        by_pair
-            .entry((moiety, direction(&direction_text)?))
-            .or_default()
-            .push(RoleRuledOut {
-                role: role(&role_text)?,
-                source,
-            });
-    }
-    Ok(by_pair)
-}
-
-/// The roles a class's own live rulings rule out on the analyte, for `High` then `Low`,
-/// from `lab_effect_role_ruled_out_by_ruling` (the ruling grain), in the fixed role order.
-/// [`change`] reads it after a class write; the class write's idempotent path reads it
-/// directly (nothing written, so "after" is "now"). The one home of this query.
-pub(crate) async fn standing(
-    connection: &mut PgConnection,
-    class_uuid: Uuid,
-    analyte_code: &str,
-) -> Result<Vec<ClassStanding>, AppError> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT query_direction, role FROM drugref.lab_effect_role_ruled_out_by_ruling \
-         WHERE subject_kind = 'class' AND subject_uuid = $1 AND analyte_code = $2 \
-         GROUP BY query_direction, role \
-         ORDER BY array_position( \
-                    ARRAY['causes', 'more_dangerous', 'monitoring', 'interferes'], role)",
-    )
-    .bind(class_uuid)
-    .bind(analyte_code)
-    .fetch_all(connection)
-    .await?;
-    let mut result = Vec::new();
-    for wanted in [LabEffectDirection::High, LabEffectDirection::Low] {
-        let mut ruled_out_roles = Vec::new();
-        for (direction_text, role_text) in &rows {
-            if direction(direction_text)? == wanted {
-                ruled_out_roles.push(role(role_text)?);
-            }
-        }
-        result.push(ClassStanding {
-            direction: wanted,
-            ruled_out_roles,
-        });
-    }
-    Ok(result)
-}
-
 #[cfg(test)]
 #[path = "no_effect_tests.rs"]
 mod tests;
@@ -487,3 +432,7 @@ mod unit_tests;
 #[cfg(test)]
 #[path = "no_effect_change_tests.rs"]
 mod change_tests;
+
+#[cfg(test)]
+#[path = "no_effect_unmask_tests.rs"]
+mod unmask_tests;
