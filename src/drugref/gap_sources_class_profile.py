@@ -37,8 +37,9 @@ CLASS_PROFILE_GAP_SOURCES = {
             "Answering does not change prescribing alerts.'"),
     },
     # Gap kind 20. The view lists only machine-read STRENGTH levels no curator has ruled
-    # on; a `holds` ruling on (drug, interacts_with, class) is the only way the reading
-    # becomes a class property -- nothing machine-read promotes itself.
+    # on, or ruled "no" on when the labels read weaker (db/107, #222). A `holds` ruling
+    # on (drug, interacts_with, class) is the only way the reading becomes a class
+    # property -- nothing machine-read promotes itself.
     "unconfirmed_label_class_statement": {
         "view": "gap_unconfirmed_label_class_statement",
         # One question per (drug, class) pair, the same pair a ruling is keyed on.
@@ -57,7 +58,19 @@ CLASS_PROFILE_GAP_SOURCES = {
             "strongest_level_labels || ' of ' || label_count || ' label(s) for ' || "
             "(SELECT display_name FROM drugref.substance_moiety "
             "WHERE moiety_uuid = " + _L + ".moiety_uuid) || ' say ' || "
-            "replace(strongest_level, '_', ' ') || ' (machine-read, not confirmed). "
+            "replace(strongest_level, '_', ' ') || "
+            "' (machine-read, not confirmed). ' || "
+            # #222: why a question a curator already answered is back.
+            "CASE WHEN ruled_verdict IS NULL THEN '' ELSE "
+            "'A reviewer ruled \"' || CASE ruled_verdict WHEN 'does_not_hold' "
+            "THEN 'does not hold' ELSE 'cannot be established' END || "
+            "'\" when ' || CASE WHEN EXISTS ("
+            "SELECT 1 FROM drugref.spl_advice_level l "
+            "WHERE l.level = label_level_at_ruling AND l.strength_rank IS NOT NULL) "
+            "THEN 'the labels read ' || replace(label_level_at_ruling, '_', ' ') "
+            "ELSE 'no label advice strength was on record' END || "
+            "'; they now read stronger, and that ruling stands until you rule again. ' "
+            "END || '"
             "Answer: holds, does not hold, or cannot be established. "
             "Answering does not change prescribing alerts.'"),
     },

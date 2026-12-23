@@ -3,6 +3,7 @@
 A machine-read label statement about a (drug, class) pair becomes a curator question;
 only a curator's `holds` ruling promotes it (to class_asserted_property).
 """
+import psycopg
 import pytest
 
 from drugref import spl_evidence
@@ -149,3 +150,112 @@ def test_priority_rank_follows_the_reading_on_re_derivation(conn, world):  # noq
                  "advice_rule = 'avoid.x' WHERE class_uuid = %s", (k,))
     questions.register_from_gaps(conn, r)
     assert conn.execute(rank, (KIND, key)).fetchone() == (2,)
+
+
+# ---- #222: a ruling made against a weaker label reading is asked again --------
+
+
+def _read_as(conn, k, level):
+    """The labels' reading of class `k` becomes `level`, as a later release's would."""
+    conn.execute("UPDATE drugref.spl_class_occurrence SET advice_level = %s, "
+                 "advice_rule = CASE WHEN %s = 'not_read' THEN NULL ELSE %s || '.x' END "
+                 "WHERE class_uuid = %s", (level, level, level, k))
+
+
+def _asked(conn, a, k):
+    """(strongest level now, ruled verdict, level at ruling), or None: not asked."""
+    return conn.execute(
+        "SELECT strongest_level, ruled_verdict, label_level_at_ruling "
+        "FROM drugref.gap_unconfirmed_label_class_statement "
+        "WHERE moiety_uuid = %s AND class_uuid = %s", (a, k)).fetchone()
+
+
+@pytest.mark.parametrize("verdict", ["does_not_hold", "cannot_establish"])
+def test_a_negative_ruling_is_asked_again_when_labels_read_stronger(
+        conn, world, verdict):  # noqa: F811
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    question = _registered(conn, r, a, k)[0]
+    _rule(conn, a, k, verdict, question_uuid=question)
+    assert _asked(conn, a, k) is None
+    _read_as(conn, k, "contraindicated")
+    assert _asked(conn, a, k) == ("contraindicated", verdict, "monitor")
+    # Same question id, and the text says why it is back.
+    back, text, _key = _registered(conn, r, a, k)
+    assert back == question
+    assert conn.execute("SELECT is_current FROM drugref.open_question "
+                        "WHERE question_uuid = %s", (back,)).fetchone() == (True,)
+    said = {"does_not_hold": "does not hold",
+            "cannot_establish": "cannot be established"}[verdict]
+    assert f'ruled "{said}" when the labels read monitor' in text
+    assert "safe" not in text.lower()
+
+
+@pytest.mark.parametrize("now", ["avoid", "adjust_dose", "monitor", "not_read"])
+def test_a_ruling_stands_while_labels_read_no_stronger(conn, world, now):  # noqa: F811
+    r, k, a, _b = world
+    _occ(conn, r, k, level="avoid")
+    _label(conn, r, a, "S1")
+    _rule(conn, a, k, "does_not_hold")
+    _read_as(conn, k, now)
+    assert _asked(conn, a, k) is None
+
+
+def test_a_holds_ruling_is_never_asked_again(conn, world):  # noqa: F811
+    """`holds` already confirms the interaction; stronger wording contradicts nothing."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    _rule(conn, a, k, "holds")
+    _read_as(conn, k, "contraindicated")
+    assert _asked(conn, a, k) is None
+
+
+@pytest.mark.parametrize("before", [None, "not_read"])
+def test_a_ruling_made_before_any_strength_was_read_is_asked_once_one_is(
+        conn, world, before):  # noqa: F811
+    r, k, a, _b = world
+    _occ(conn, r, k, level=before or "monitor", rule=None if before else "monitor.x")
+    if before:
+        _label(conn, r, a, "S1")
+    _rule(conn, a, k, "does_not_hold")
+    if not before:
+        _label(conn, r, a, "S1")
+    _read_as(conn, k, "monitor")
+    assert _asked(conn, a, k) == ("monitor", "does_not_hold", before)
+    text = _registered(conn, r, a, k)[1]
+    assert 'ruled "does not hold" when no label advice strength was on record' in text
+
+
+def test_ruling_again_closes_it_but_repeating_the_old_ruling_does_not(
+        conn, world):  # noqa: F811
+    """A re-run of an old curation file has the old `reviewed_against`: nobody looked
+    again, so it must not close the question."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    first, _ = _rule(conn, a, k, "does_not_hold")
+    _read_as(conn, k, "avoid")
+    assert _rule(conn, a, k, "does_not_hold") == (first, False)
+    assert _asked(conn, a, k) is not None
+    second, written = curation_property.record_property_ruling(
+        conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
+        object_uuid=k, verdict="does_not_hold", reviewed_by="t",
+        reviewed_against="next release")
+    assert written and _asked(conn, a, k) is None
+    assert conn.execute(
+        "SELECT curated_property_ruling_id, label_level_at_ruling "
+        "FROM drugref.curated_property_ruling ORDER BY 1").fetchall() == [
+        (first, "monitor"), (second, "avoid")]
+
+
+def test_only_a_drug_class_interaction_may_carry_a_label_level(conn, world):  # noqa: F811
+    _r, k, a, b = world
+    with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+        conn.execute(
+            "INSERT INTO drugref.curated_property_ruling (subject_moiety_uuid, "
+            "object_moiety_uuid, relationship, verdict, source, reviewed_by, "
+            "reviewed_against, label_level_at_ruling) VALUES "
+            "(least(%(a)s, %(b)s), greatest(%(a)s, %(b)s), 'interacts_with', 'holds', "
+            "'DRUGREF', 't', 't', 'avoid')", {"a": a, "b": b})
