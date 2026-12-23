@@ -50,6 +50,11 @@ _EXPORT_TABLES = {
     # them) and loads the second (`replay_loader`).
     "graded_pair_observation": "observation_id",
     "graded_pair_departure_ack": "ack_id",
+    # What each ingest newly made read "no effect", and who had seen it before the
+    # release went out (db/105, #405). A replay's own runs write the findings; each
+    # "seen" record is loaded onto the replayed one (`restore_seen`).
+    "ingest_no_effect_finding": "finding_id",
+    "ingest_no_effect_seen": "finding_id",
     # Who vouched for what (#270, owner ruling 2026-11-21). A profile carries a
     # reviewer's name and bio into the archive: decide before archives are shared.
     "reviewer_account": "reviewer_uuid",
@@ -105,12 +110,7 @@ NOT_EXPORTED = {
     # Bookkeeping the replay produces for itself.
     "schema_migration": "the migration ledger: a replay migrates its target first",
     "ingest_run": "one row per run: the replay writes its own as it re-runs each",
-    # db/105 (#396): what each ingest newly made read "no effect".
     "ingest_no_effect_before": "written by db/105's trigger as the replay opens a run",
-    "ingest_no_effect_finding": "written by db/105's trigger as the replay ends a run",
-    "ingest_no_effect_seen":
-        "a reviewer's act, NOT YET EXPORTED: a replay cannot restore who saw which "
-        "finding (#405)",
     # Publish's own bookkeeping: the release record carries the manifest, and the
     # replay compares against it rather than restoring it.
     "release_manifest": "written by publish; the release record carries it",
