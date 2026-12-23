@@ -1920,6 +1920,16 @@ deleted once its findings are written, so the table no longer only grows; suite 
 2026-12-22.
 
 
+### Three owner rulings of 2026-12-23 (#222, #402, #405) ✅ BUILT (2026-12-23) — `db/107`; #204 DESIGNED
+**#222:** a "does not hold" or "cannot be established" on a label's class statement is asked again when a later release
+reads stronger than when the ruling was made. **#402:** `drugref publish` refuses, and names the rulings, while a signed
+class lab-effect ruling's member list is covered by no valid signature. **#405:** the release archive carries who had
+seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4550. **#204** is ruled ("yes" raises an
+ungraded alert, "no" never silences one) and has a draft design
+(`superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md`). It waits on the owner: does an answer
+about a class alert for every member? PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+
+
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
 co-located Cairn reaches the schema directly meanwhile.

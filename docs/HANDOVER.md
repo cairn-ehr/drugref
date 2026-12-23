@@ -13,24 +13,27 @@
 
 ## ⇒ NEXT
 
-**Pull requests 401, 403, 404, 407 merged** (2026-12-22): the rulings on issues 394 (`db/104`), 395 and 396 (`db/105`:
-`drugref publish` refuses until a reviewer has seen every "no effect" an ingest created: **run `drugref audit no-effect`
-after each ingest**). **Issue 408 built 2026-12-23** (`db/106`), pull request open. **⇒ NEXT (agent): nothing queued**;
-every other open issue waits on the owner or a trigger. **⇒ OWNER:** review issue 408's pull request (rows may now be
-deleted from one bookkeeping table; PROJECT-NOTES § "A run's "before" record goes when its findings are written");
-confirm the builder's calls of issues 394–396 and 321; decide **issues 402** (re-sign pre-`db/104` class rulings),
-**405** ("seen" is not archived), **406** (the list is CLI-only, "seen" unsigned); walk both screens on a scratch copy
-of `drugref_items389` migrated to `db/106`, judging issue 400. **⇒ OWNER: make #124's check required** (branch
-protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on
-its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ
-COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in
-the service commits through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first). Service
-`lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:
-`invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the screen says
-"unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
-`tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states nothing); a new authenticated route
-in one of the three lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**;
-a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Pull request 409 merged** (issue 408). **Built 2026-12-23 on the owner's rulings, pull request open:** issues 222
+(`db/107`: a "no" to a label statement is asked again when the labels read stronger), 402 (publish refuses while a
+signed class lab-effect ruling's member list is unproven) and 405 (the archive carries who saw an ingest's "no effect").
+**Run `drugref audit no-effect` after each ingest**: publish refuses until a reviewer has. **⇒ NEXT (agent): build issue
+204 once its design is ruled on**; nothing else is queued. **⇒ OWNER:** (1) **issue 204's
+[design](superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md), §5**: does "drug X interacts with
+class K" alert for every member of K (up to about 141,000 pairs; 28,000 today)? Recommended: drug-with-drug answers
+only, for now. (2) Review the pull request; confirm the builder's calls of issues 394–396, 321 and 222 (a `holds` is
+never asked again). (3) Decide **issue 406** (the "no effect" list is CLI-only, "seen" unsigned). (4) Close issues 97
+and 98: `db/035` fixed both. (5) Walk both screens on a scratch copy of `drugref_items389` at `db/107`, judging issue
+400. (6) **Make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a
+PR description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
+prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
+one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
+screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not
+send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of
+`curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py` (a live row may be `withdrawn`: it states
+nothing); a new authenticated route in one of the three lists in `router_validation_tests.rs`; **a live test seeding an
+admin follows `live_accounts.rs`**; a reviewer-app pure helper, a test in `src/lib/*.test.ts`. Suite total: **only**
+PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect
 when SAVED, not signed. **Live Rust tests need `db/104`+** (service README). **Not done:** biotin rulings; live GUI walk.
@@ -78,14 +81,13 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
      re-admit those levels?
    - Contraindicated reads stronger than the label in 22 of 100 (safe direction; zero read lower). Acceptable?
    - **#220**: withheld readings are stored as `not_read`, so no curator ever sees them. Store the level, and
-     put withheld strength readings on the worklist? (Also decide **#221** and **#222**.)
+     put withheld strength readings on the worklist? (Also decide **#221**.)
    - The reader's two conventions: "Reserve concomitant prescribing ..." reads `avoid` (4,638 spans);
      "separate administration" reads `adjust_dose`. Keep, or change?
    - Wilson lower bounds are below 90% at n = 50 (results record gate table): is a larger sample wanted?
 2. The still-owed **clinical read of the class-profiles results §5** (beta blockers, ACE inhibitors, SSRIs);
    **then** write its docs-site *Design decisions* record (living decisions only).
-3. **Owner design call on #204**: interaction rulings never reach the prescribing-alert path. **Curators must
-   not work `interacts_with` questions until it is decided.**
+3. **#204's design, §5** (see NEXT). **Curators must not work `interacts_with` questions until it is built.**
 4. **Owner design calls on #203** (MED-RT "Unknown ..." catch-all classes; near-universal properties such as
    `CI_with Drug Hypersensitivity`). Whatever is chosen, "not confirmed" stays "not confirmed".
 5. **Owner questions**: should an ASSERTED property passing down to a subclass honour a `class_expansion_policy`
@@ -107,11 +109,11 @@ for any beta-lactam). `unplaced` means "not checked" (30% of prescribable moieti
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #402,
-#405, #406;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups:
-#223, #224.** **Open from class profiles: #203, #204. From class mentions: #220–#222.** **#239**, **#164**, **#169**,
-**#155**, **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run
-every parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #204, #285, #385, #400,
+#406;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
+**Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**, **#102**;
+**#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every parser on
+current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 

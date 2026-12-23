@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import psycopg
 
-from drugref import signatures, signing, signing_contexts
+from drugref import curation_lab_effect, signatures, signing, signing_contexts
 
 TARGET_KIND = "curated_lab_effect"
 _MEMBERS_FIELD = "reach_members_sha256"
@@ -62,11 +62,12 @@ def unproven(conn: psycopg.Connection) -> list[Ruling]:
         "       r.role, r.verdict "
         "FROM drugref.curated_lab_effect r "
         "JOIN drugref.substance_class c ON c.class_uuid = r.subject_class_uuid "
-        "WHERE r.superseded_by IS NULL AND r.verdict <> 'withdrawn' "
+        "WHERE r.superseded_by IS NULL AND r.verdict <> %s "
         "AND EXISTS (SELECT 1 FROM drugref.assertion_signature s "
         "            WHERE s.target_kind = %s "
         "            AND s.target_id = r.curated_lab_effect_id) "
-        "ORDER BY r.curated_lab_effect_id", (TARGET_KIND,))]
+        "ORDER BY r.curated_lab_effect_id",
+        (curation_lab_effect.WITHDRAWN, TARGET_KIND))]
     return [r for r in signed if _is_unproven(conn, r.ruling_id)]
 
 
