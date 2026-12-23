@@ -225,6 +225,7 @@ QUERIES: tuple[tuple[str, str], ...] = (
             (SELECT count(*) FROM (
                SELECT moiety_lo, moiety_hi FROM drugref.spl_ddi_pair
                EXCEPT SELECT moiety_lo, moiety_hi FROM drugref.exact_ddi_pair
+                       WHERE candidate_source <> 'DRUGREF'
                EXCEPT SELECT least(subject_moiety, partner_moiety),
                              greatest(subject_moiety, partner_moiety)
                         FROM drugref.ddi_candidate_pair) n) AS novel"""),

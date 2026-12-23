@@ -376,7 +376,9 @@ def read_pairs(conn: psycopg.Connection, run_id: int) -> tuple[int, int, int]:
     (MED-RT's moiety arm plus DrugCentral) and `ddi_candidate_pair` (the expanded
     class rules) -- which is the same pair of populations the mining measurement
     computed its 88.7% against. Quoting a novelty rate against one of them would
-    be a different number wearing the same name.
+    be a different number wearing the same name. A reviewer's own confirmed pairs
+    (source DRUGREF, #204) are left out: counted as held, each ruling would lower
+    the figure the next ingest's floor is checked against.
 
     `self_pairs` counts what the view excludes: a label naming its own drug is a
     CORRECT reading of the source rather than a malformed row, so it is dropped
@@ -414,6 +416,7 @@ def read_pairs(conn: psycopg.Connection, run_id: int) -> tuple[int, int, int]:
         "SELECT count(*) FROM ("
         "  SELECT moiety_lo, moiety_hi FROM drugref.spl_ddi_pair "
         "  EXCEPT SELECT moiety_lo, moiety_hi FROM drugref.exact_ddi_pair "
+        "          WHERE candidate_source <> 'DRUGREF' "
         "  EXCEPT SELECT least(subject_moiety, partner_moiety), "
         "                greatest(subject_moiety, partner_moiety) "
         "           FROM drugref.ddi_candidate_pair) novel").fetchone()

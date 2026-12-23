@@ -179,7 +179,9 @@ class _RaisingConn:
         return self
 
     def fetchall(self):
-        return [(_KNOWN_TO_THE_STUB,)] if "substance_moiety" in self._last else []
+        # The rulings read (db/108) joins substance_moiety for the names; none here.
+        return ([(_KNOWN_TO_THE_STUB,)] if "substance_moiety" in self._last
+                and "curated_property_ruling" not in self._last else [])
 
     def fetchone(self):
         return ("an_oid",) if "to_regclass" in self._last else (True,)

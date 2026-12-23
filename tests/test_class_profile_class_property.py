@@ -347,12 +347,17 @@ def test_a_class_does_not_hold_neither_suppresses_an_ancestor_nor_an_observation
 
 def test_the_view_comments_carry_the_consumer_contract(conn):
     """The views are the contract (spec section 6): a consumer reading only the schema must
-    learn the four-way lens split and the alert-path limit of interaction rulings."""
+    learn the four-way lens split and which interaction rulings reach an alert (#204)."""
     def comment(v):
         return conn.execute("SELECT obj_description(%s::regclass)",
                             (f"drugref.{v}",)).fetchone()[0]
     for v in ("class_property_member", "class_member_peculiarity"):
         assert "FOUR-WAY" in comment(v) and "MUST render the not_confirmed" in comment(v)
     for v in ("member_property", "class_asserted_property"):
-        assert "do NOT reach the prescribing-alert path" in comment(v) and "#204" in comment(v)
+        assert "#204" in comment(v)
+    assert "a ruling on a drug and a CLASS changes no alert" in comment("member_property")
+    assert ("raises NO prescribing alert for the class's members"
+            in comment("class_asserted_property"))
+    assert "NEVER USE IT TO REMOVE ONE" in comment("ruled_interaction_exception")
+    assert "THRESHOLD ON effective_rank" in comment("exact_ddi_pair")
     assert "only WITHDRAWS" in comment("class_asserted_property")

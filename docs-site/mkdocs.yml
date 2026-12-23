@@ -83,6 +83,7 @@ nav:
       - A reviewed grade never vanishes silently: decisions/a-reviewed-grade-never-vanishes-silently.md
       - Lab effects are keyed to drugref's own analytes: decisions/lab-effects-keyed-to-analytes.md
       - A class "does not hold" covers only the members it was previewed for: decisions/a-class-no-covers-its-snapshot.md
+      - A reviewer's "yes" raises an alert, a "no" never silences one: decisions/interaction-rulings-and-alerts.md
   - Principles: principles/index.md
   - Data sources & licensing: sources/index.md
   - Roadmap: roadmap/index.md

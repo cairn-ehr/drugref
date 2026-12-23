@@ -1,6 +1,7 @@
 # Interaction rulings reach the prescribing alerts: design (issue 204)
 
-**Status:** DRAFT for the owner. Nothing is built. Section 5 lists what must be decided first.
+**Status:** RULED AND BUILT 2026-12-23 (`db/108`). The owner chose option A of section 5 ("for now"). Section 7 records
+what was decided and where the build differs from sections 3 and 4.
 **Figures:** measured 2026-12-23 on `drugref_items389` (`db/102`), read-only.
 
 ## 1. The ruling
@@ -99,3 +100,17 @@ COMMENT. A table that grades drug-with-drug pairs is a separate piece of work.
 4. `cannot_establish`, a superseded ruling and a condition ruling add nothing.
 5. The label ingest's "novel" count is unchanged by a ruling.
 6. A class answer raises no alert, and the help page says so (option A).
+
+## 7. Decided, and what the build changed
+
+**Owner, 2026-12-23:** question 1, **option A for now**: only an answer about two named drugs alerts. Question 2 was not
+asked separately; the build follows the recommendation, and an ungraded alert stays ungraded.
+
+- **3.1** as proposed. `exact_ddi_pair` also gains `effective_rank` (0 where no severity was stated), for every source.
+- **3.2** covers drug-with-drug answers only. A "no" about a class is not spread over its members, because that would put
+  a reassuring note on pairs no reviewer looked at. The view has `alert_fires`, which reads all three alert views.
+- **3.3** as proposed, plus a note beside every class answer that it changes no alert. The note on a class "yes" is left
+  out when an upstream source states the same rule, because that rule does alert.
+- **3.6** changes only the drug-with-drug questions. Under option A the old sentence stays true of class and condition
+  questions, so all 4,966 label questions keep it.
+- **Section 4:** no reach snapshot is needed, because nothing fans out.

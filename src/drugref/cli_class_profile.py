@@ -13,11 +13,13 @@ import uuid
 import psycopg
 
 from drugref import class_profile_read as cpr
-from drugref import curation_property, db
+from drugref import curation_property, db, interaction_rulings
 
 
 def _prop(p: cpr.PropertyLine) -> str:
-    return f"{p.relationship} {p.object_kind} {p.object_name}"
+    # The note says where this page and the prescribing alerts differ (#204).
+    return (f"{p.relationship} {p.object_kind} {p.object_name}"
+            + (f" ({p.alert_note})" if p.alert_note else ""))
 
 
 def render_class_profile(p: cpr.ClassProfile) -> list[str]:
@@ -73,7 +75,9 @@ def _label_lines(s: cpr.LabelStatement) -> list[str]:
     if s.subject_in_class:
         line += "; its own class"
     if s.ruling:
-        line += f"; curator ruled: {s.ruling}"
+        # Always an answer about a whole class, so it never touches an alert (#204).
+        note = interaction_rulings.alert_note("class", s.ruling)
+        line += f"; curator ruled: {s.ruling}" + (f" ({note})" if note else "")
     if s.strongest_level == "not_read":
         return [line]  # nothing was read, so there is no reading to cite
     cite = f"      cited: SPL set {s.cite_set_id} version {s.cite_version}"

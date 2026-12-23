@@ -193,10 +193,12 @@ def test_render_section_lines():
         "    qdrug's label: avoid (1 of 2 label(s))",
         "      cited: SPL set S1 version 3: \"avoid with X\"",
         "    rdrug's label: monitor (1 of 1 label(s)); mixed; name also matches another "
-        "class; its own class; curator ruled: does_not_hold",
+        "class; its own class; curator ruled: does_not_hold (a reviewer's class answer, "
+        "which itself removes no prescribing alert)",
         "      cited: SPL set S1 version 3",
         "    sdrug's label mentions the class; advice not read (4 label(s)); name also "
-        "matches another class; curator ruled: holds",
+        "matches another class; curator ruled: holds (a reviewer's class answer, which "
+        "itself raises no prescribing alert)",
         "    tdrug's label says no meaningful interaction (2 of 2 label(s))",
         "      cited: SPL set S1 version 3"]
 
