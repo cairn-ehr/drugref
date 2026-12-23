@@ -56,6 +56,30 @@ def answerable_questions(moiety, relationship, object_kind, object_uuid):
     return found
 
 
+def label_level(conn, moiety, class_uuid) -> str | None:
+    """What the labels of `moiety` read now about `class_uuid` (its strongest level),
+    or None when no label names the class."""
+    found = conn.execute(
+        "SELECT strongest_level FROM drugref.spl_class_statement "
+        "WHERE subject_moiety = %s AND class_uuid = %s",
+        (moiety, class_uuid)).fetchone()
+    return found[0] if found else None
+
+
+def reopened_by(conn: psycopg.Connection,
+                ruling_id: int) -> tuple[str | None, str] | None:
+    """(label level when ruled, label level now) if the labels read stronger than when
+    this live ruling was made, so its question is on the worklist again; else None."""
+    return conn.execute(
+        "SELECT g.label_level_at_ruling, g.strongest_level "
+        "FROM drugref.curated_property_ruling r "
+        "JOIN drugref.gap_unconfirmed_label_class_statement g "
+        "  ON g.moiety_uuid = r.subject_moiety_uuid "
+        " AND g.class_uuid = r.object_class_uuid "
+        "WHERE r.curated_property_ruling_id = %s AND r.superseded_by IS NULL",
+        (ruling_id,)).fetchone()
+
+
 def record_property_ruling(
         conn: psycopg.Connection, *,
         subject_class_uuid: uuid.UUID | None = None,
@@ -70,8 +94,16 @@ def record_property_ruling(
     returned and nothing is written. Any difference is new provenance worth signing,
     so the new row is INSERTed, supersedes the old one, and (new id, True) is returned.
 
-    A given question_uuid must be a gap-19 question minted from this ruling's own key
-    (either side of a drug pair), else ValueError (#207); a class subject can cite none.
+    A drug -> class ruling also records what the labels read now (db/107, #222), so the
+    label worklist can ask again once they read stronger. That level is NOT compared
+    above: a re-run of an old curation file must not close a question that came back,
+    because nobody looked again. A reviewer who did states a new `reviewed_against` (or
+    a new verdict). A row that changes only question_uuid or reviewed_by is new
+    paperwork on the old review, so it KEEPS the old row's level and the question stays.
+
+    A given question_uuid must be a gap-19 question, or for a drug -> class interaction
+    the label-statement question, minted from this ruling's own key (either side of a
+    drug pair), else ValueError (#207); a class subject can cite none.
     """
     if (subject_class_uuid is None) == (subject_moiety_uuid is None):
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
@@ -90,24 +122,29 @@ def record_property_ruling(
 
     live = conn.execute(
         "SELECT curated_property_ruling_id, verdict, question_uuid, reviewed_by, "
-        "reviewed_against "
+        "reviewed_against, label_level_at_ruling "
         "FROM drugref.curated_property_ruling "
         "WHERE subject_kind = %s AND subject_uuid = %s AND relationship = %s "
         "AND object_kind = %s AND object_uuid = %s AND superseded_by IS NULL",
         key).fetchone()
-    if live is not None and live[1:] == (verdict, question_uuid, reviewed_by,
-                                         reviewed_against):
+    if live is not None and live[1:5] == (verdict, question_uuid, reviewed_by,
+                                          reviewed_against):
         return live[0], False
 
+    if live is not None and (live[1], live[4]) == (verdict, reviewed_against):
+        level = live[5]     # the old review restated: the level it was made against
+    else:
+        level = (label_level(conn, subject_moiety_uuid, object_uuid)
+                 if subject_moiety_uuid and object_kind == "class" else None)
     new_id = conn.execute(
         f"INSERT INTO drugref.curated_property_ruling "
         f"(subject_class_uuid, subject_moiety_uuid, relationship, "
         f" {_OBJECT_COLUMN[object_kind]}, verdict, question_uuid, source, "
-        f" reviewed_by, reviewed_against) "
-        f"VALUES (%s, %s, %s, %s, %s, %s, 'DRUGREF', %s, %s) "
+        f" reviewed_by, reviewed_against, label_level_at_ruling) "
+        f"VALUES (%s, %s, %s, %s, %s, %s, 'DRUGREF', %s, %s, %s) "
         f"RETURNING curated_property_ruling_id",
         (subject_class_uuid, subject_moiety_uuid, relationship, object_uuid, verdict,
-         question_uuid, reviewed_by, reviewed_against)).fetchone()[0]
+         question_uuid, reviewed_by, reviewed_against, level)).fetchone()[0]
     overlay.supersede(conn, "curated_property_ruling", "curated_property_ruling_id",
                       new_id, _KEY, key)
     return new_id, True

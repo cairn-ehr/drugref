@@ -45,7 +45,10 @@ WHAT IT DOES, in order (`replay`):
    - each acknowledgement, loaded onto the replayed episode of its (key, pair)
      open at that moment: none open is a difference, and the ack is skipped --
      unless it closed a second concurrent origin episode the serial replay never
-     opened, which is a WARNING (skipped too).
+     opened, which is a WARNING (skipped too);
+   - each record that a reviewer had seen an ingest-made "no effect" (db/105, #405),
+     put on the replayed run's own finding: a finding that run did not make is a
+     difference, and is restored from the export so the record survives.
 
 A replay with no differences is a verified reproduction (`ReplayReport.reproduced`)
 only when it also has no warnings: other code, or a record from before the
@@ -103,7 +106,7 @@ class ReplayReport:
     """What a finished replay found: `differences` did not reproduce; `warnings`
     are checks the replay could not make, so either one means not `reproduced`.
     `curated_rows` counts every archived timed row loaded (`_TIMED`): rulings, and
-    the accounts, keys, signatures and notes behind them."""
+    the accounts, keys, signatures and notes behind them; and each "seen" record."""
     runs: int = 0
     curated_rows: int = 0
     rulings_checked: int = 0
@@ -260,8 +263,9 @@ def _no_archiving():
             os.environ[archive.ENV_VAR] = saved
 
 
-def _replay_run(conn, root, rec, report) -> None:
-    """Stage one run's blobs under their names, run its orchestrator, check it."""
+def _replay_run(conn, root, rec, report) -> int:
+    """Stage one run's blobs under their names, run its orchestrator, check it.
+    Returns the id the run got in the target."""
     files = _run_files(root, rec["source_checksum"])
     with tempfile.TemporaryDirectory(prefix="drugref-replay-") as tmp:
         staged = []
@@ -270,13 +274,15 @@ def _replay_run(conn, root, rec, report) -> None:
             link.symlink_to(archive.blob_path(root, f.sha256))
             staged.append(link)
         ADAPTERS[rec["writer"]](conn, staged, rec["upstream_release"])
-    got = conn.execute("SELECT source_checksum FROM drugref.ingest_run "
-                       "ORDER BY ingest_run_id DESC LIMIT 1").fetchone()[0]
+    run_id, got = conn.execute(
+        "SELECT ingest_run_id, source_checksum FROM drugref.ingest_run "
+        "ORDER BY ingest_run_id DESC LIMIT 1").fetchone()
     if got != rec["source_checksum"]:
         report.differences.append(
             f"run {rec['ingest_run_id']} ({rec['writer']}) replayed with checksum "
             f"{got}, recorded {rec['source_checksum']}")
     report.runs += 1
+    return run_id
 
 
 def replay(conn: psycopg.Connection, root: pathlib.Path, tag: str, *,
@@ -310,6 +316,7 @@ def replay(conn: psycopg.Connection, root: pathlib.Path, tag: str, *,
     try:
         db.apply_migrations(conn)
         loader = _Loader(conn, export, report)
+        run_ids: dict[int, int] = {}     # the origin's run id -> the target's
         with _no_archiving():
             for i, batch in enumerate(batches):
                 step = (f"loading curated rows before run {i + 1} of {len(runs)}"
@@ -320,7 +327,10 @@ def replay(conn: psycopg.Connection, root: pathlib.Path, tag: str, *,
                 if i < len(runs):
                     step = (f"replaying run {runs[i]['ingest_run_id']} "
                             f"({runs[i]['writer']})")
-                    _replay_run(conn, root, runs[i], report)
+                    run_ids[runs[i]["ingest_run_id"]] = _replay_run(
+                        conn, root, runs[i], report)
+        step = "restoring who saw which finding"
+        loader.restore_seen(run_ids)
         loader.unmatched()
         loader.compare_observations()
         step = "resetting sequences"

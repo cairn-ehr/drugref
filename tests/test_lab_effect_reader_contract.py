@@ -114,6 +114,8 @@ READERS = {
     "src/drugref/questions.py": 1,
     # The replay's reach comparison: one row by id.
     "src/drugref/replay_loader.py": 1,
+    # Signed class rulings to sign again before a publish (#402): live, not `withdrawn`.
+    "src/drugref/unproven_members.py": 1,
     # 1. `own_rulings_by_member`: `verdict <> 'withdrawn'`.
     # 2. `reaching_rows`' carve-out: `does_not_hold`.
     # 3. `reaching_rows`' first arm: class rows that are `holds`.

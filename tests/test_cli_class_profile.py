@@ -5,6 +5,7 @@ import uuid
 from drugref import class_profile_read as cpr
 from drugref import cli, cli_class_profile as ccp
 from tests import class_profile_world as w
+from tests.test_spl_class_schema import _label, _occ, world  # noqa: F401  (fixture)
 
 _U = uuid.UUID(int=1)
 
@@ -198,3 +199,28 @@ def test_render_section_lines():
         "matches another class; curator ruled: holds",
         "    tdrug's label says no meaningful interaction (2 of 2 label(s))",
         "      cited: SPL set S1 version 3"]
+
+
+def test_repeating_a_ruling_the_labels_outgrew_says_the_question_stays_open(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    """#222: "already live (unchanged)" alone would read as answered."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    _wire(conn, monkeypatch)
+    argv = ["--dsn", "x", "profile", "rule", "--moiety", str(a),
+            "--relationship", "interacts_with", "--object-kind", "class",
+            "--object", str(k), "--verdict", "does_not_hold", "--reviewed-by", "t",
+            "--reviewed-against", "2026-08"]
+    assert cli.main(argv) == 0
+    out = capsys.readouterr()
+    assert "the labels read monitor for this pair now" in out.out
+    assert "stays open" not in out.err
+    conn.execute("UPDATE drugref.spl_class_occurrence SET advice_level = 'avoid', "
+                 "advice_rule = 'avoid.x'")
+    assert cli.main(argv) == 0
+    out = capsys.readouterr()
+    assert "already live (unchanged)" in out.out
+    assert "now read avoid, stronger than when it was made (monitor)" in out.err
+    assert cli.main([*argv[:-1], "2026-12"]) == 0
+    assert "stays open" not in capsys.readouterr().err

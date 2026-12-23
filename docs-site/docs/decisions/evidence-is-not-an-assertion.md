@@ -1,7 +1,7 @@
 # A label naming two drugs is evidence, not an assertion that they interact
 
 **Status:** Active
-**Last reviewed:** 2026-11-10
+**Last reviewed:** 2026-12-23
 **Applies to:** `drugref.spl_ddi_evidence`, `drugref.spl_ddi_pair`,
 `drugref.spl_entity_occurrence` and `drugref.exact_ddi_pair` (`db/051`); the class-mention objects
 `drugref.spl_advice_level`, `drugref.spl_class_occurrence`, `drugref.spl_class_statement_evidence`,
@@ -86,6 +86,12 @@ sentence a clinician wants to be reminded of. A mention with no advice cannot do
   `contraindicated` is gated instead on never reading weaker than the label (zero did). A withheld reading
   is stored as `not_read`, so a single label's all-clear never outranks it. The owner's own clinical reading of the
   sample is still owed.
+
+**A curator's "no" is asked again when the labels get stronger** (owner ruling, 2026-12-23, issue 222; `db/107`). A
+ruling of "does not hold" or "cannot be established" records what the labels read when it was made. If a later label
+release reads stronger, the question returns to the worklist and says why. The ruling stays in force until a curator
+rules again. A "holds" is not asked again, because stronger wording agrees with it. Some of these repeat questions will
+come from the reader reading a label as stronger than it is.
 
 The cost is that a machine reading now exists at all, so it has to be measured: the precision sample, the gates
 and the withheld levels are in the [results record](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-08-drugref-spl-class-mentions-results.md),

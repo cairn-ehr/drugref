@@ -1,7 +1,7 @@
 # Release tag as the decision-audit anchor
 
 **Status:** Active
-**Last reviewed:** 2026-11-18
+**Last reviewed:** 2026-12-23
 **Applies to:** the decision audit -- `db/080`, `db/081`, `db/082`, `drugref.current_release`, `DRUGREF_ARCHIVE`, `drugref audit`
 **Full derivation:** the [decision-audit design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-16-drugref-decision-audit-design.md) (with its dated review amendments)
 
@@ -61,7 +61,8 @@ file (issue #260). Not built now.
   It reports any class ruling whose reach at ruling time the rebuild does not reproduce, and any curated manifest
   digest that differs (issue #259). The export also carries the reviewer accounts and profiles (names,
   qualifications and bios), their notes and references, every public signing key (with revocations) and every
-  signature, so a rebuild shows who vouched for what. It never carries passwords or sessions (issue #270).
+  signature, so a rebuild shows who vouched for what, and who had seen each "no effect" an ingest created before the
+  release went out (issue #405). It never carries passwords or sessions (issue #270).
 - A class ruling recorded before `db/080` has only a snapshot taken when the migration ran, not when the curator
   ruled, and `drugref audit class-ruling` says so. No such rulings exist today.
 - `drugref audit class-ruling <id>` shows which drugs a ruling reached then versus now. The same reach record lets

@@ -6047,7 +6047,8 @@ reach the census or a curator (owner call; tied to the gate trade-off) ·
 [#221](https://github.com/cairn-ehr/drugref/issues/221) latent: a sentence NMI ships even when the NEXT sentence
 qualifies it ("Exception: contraindicated ...") ·
 [#222](https://github.com/cairn-ehr/drugref/issues/222) any live ruling suppresses a (drug, class) question even
-after the label evidence strengthens · #214 gained the `effects` head-word candidate.
+after the label evidence strengthens (**FIXED by `db/107`**, § "Three owner rulings of 2026-12-23") · #214 gained
+the `effects` head-word candidate.
 The same review FIXED in-PR: NMI no longer outvotes `not_read` in `spl_class_statement`; a measured class-row
 floor (`MEASURED_CLASS_FLOOR` = 304,682, restated to 299,374 by #214; gated by `--no-pair-floor`);
 `read_official_names` reads strictly (QUOTE_NONE, no `errors="replace"`) and refuses a file yielding 0 official
@@ -10025,8 +10026,9 @@ release still verified.
   table, as the catalog requires. (2) The digest is over the SET of members (sorted in the view), not the stored
   order. (3) A class ruling with no snapshot row signs NULL, not the empty-list digest. (4) A class ruling signed
   before `db/104` keeps reading **Signed** and is NOT listed for signing again; its member list stays unproven until
-  someone signs it again (`drugref sign` does, under v2). **Issue 402** holds the three options for that; nobody
-  but testers has signed class rulings today.
+  someone signs it again (`drugref sign` does, under v2). **Issue 402** held the three options for that (**ruled
+  2026-12-23**, option 3: `drugref publish` refuses until it is signed again; § "Three owner rulings of
+  2026-12-23"); nobody but testers has signed class rulings today.
 - **Standing.** A new column on `curated_lab_effect` does not appear in the view (`c.*` is expanded when the view is
   created) and fails `test_the_v2_field_list_accounts_for_every_column`: decide then whether it is signed (a v3) or
   left out with a reason. A new reader of the rulings through the view counts in
@@ -10149,10 +10151,10 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
   reads `lab_effect_coverage`. A test or migration that drops a view under it (`DROP ... CASCADE` on a class table does)
   must insert its run row first; `tests/test_db.py`'s migration-003 test was reordered for this. The trigger fails
   loudly on purpose: a skipped record would be silent.
-- **Left for the owner, lodged.** Issue 405: `ingest_no_effect_seen` is not in the release archive, so a replay cannot
-  restore who saw which finding (listed in `release_archive.NOT_EXPORTED`; the same question as issue 275, because a
-  finding names a local run id). Issue 406: the list is on the command line only, the reviewer's name is typed by
-  whoever runs the command, and the record is not signed.
+- **Left for the owner, lodged.** Issue 405: `ingest_no_effect_seen` was not in the release archive, so a replay
+  could not restore who saw which finding (**done 2026-12-23**: both tables are exported and
+  `replay_loader.restore_seen` restores the record; § "Three owner rulings of 2026-12-23"). Issue 406: the list is on
+  the command line only, the reviewer's name is typed by whoever runs the command, and the record is not signed.
 - **Builder's calls, for the owner to confirm.** (1) What is held is the release, not the database: the drug reads "no
   effect" in the ingested database until a reviewer acts. (2) "Seen" is recorded for the whole list at once, against a
   digest, by name; it changes no answer. (3) A finding stops holding publishing when its drug stops reading "no effect",
@@ -10206,6 +10208,71 @@ previewed for" (decision 7) and the user manual.
   run end to end.
 
 Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`.
+
+
+### Three owner rulings of 2026-12-23 (#222, #402, #405), and #204's design — `db/107`, suite 4527 → 4557
+
+- **#222: a "no" to a label statement is asked again when the labels read stronger** (`db/107`). A drug → class ruling
+  records what the labels read when it was made (`curated_property_ruling.label_level_at_ruling`, written by
+  `curation_property.record_property_ruling`). It has to be recorded: the SPL tables are cleared and rebuilt by every
+  SPL label ingest, so the old reading exists nowhere afterwards. `gap_unconfirmed_label_class_statement` now also lists a pair
+  whose live ruling is `does_not_hold` or `cannot_establish` and whose labels read stronger than that level. The
+  question keeps its UUID and its text says what was ruled and when the labels read what. The ruling stands until a
+  curator rules again.
+  - **NULL means "no strength on record"**, so any strength read now is stronger (fail closed). No lab database holds
+    such a ruling, so nothing is asked twice today.
+  - **A `holds` is never asked again** (builder's reading of the ruling, which names the two "no" answers).
+  - **Repeating the old ruling does not close the question.** The same verdict, reviewer, question and
+    `--reviewed-against` writes nothing, as before: a re-run of an old curation file is not a second look.
+    `drugref profile rule` then says the question stays open, and why. It also prints what the labels read now, because
+    an ingest may have landed since the curator read the worklist.
+  - **Nor does new paperwork on the old review** (final review of pull request 410). A row that changes only the cited
+    question or the reviewer's name, with the same verdict and `--reviewed-against`, is written (new provenance) but
+    keeps the old row's level, so the question stays. Before the fix it recorded today's level and closed the question
+    with nobody having looked. A new verdict or a new `--reviewed-against` is a new look and records today's level.
+  - **Left for the owner, lodged.** Issue 412: the level recorded is what the database reads when the ruling is
+    written, not what the curator was shown, so an ingest landing in between closes the question unseen. Issue 413: a
+    question a curator `withdrawn` stays off the worklist when its gap reopens, and an `answered` one comes back still
+    reading `answered`.
+  - **The level is not signed** (`deliberately_unsigned` in `tests/test_signing_payload_coverage.py`): it only decides
+    whether a reviewer is asked again. So `curated_property_ruling/v1` and every signature stay as they are.
+- **#402: publish refuses while a signed class lab-effect ruling's member list is unproven** (option 3, no migration).
+  `unproven_members.refuse_if_unproven`, called by `releases.publish` beside the "no effect" check, names each live,
+  not withdrawn class ruling that has a signature but none that both is valid and covers the member list
+  (`reach_members_sha256` in the signature's own context). `drugref publish` prints the rulings and the `drugref sign`
+  command, exit 1. An unsigned ruling holds nothing back. A v2 signature that no longer verifies does not count, so an
+  altered list is caught too: **check the list before signing again**. `SignatureVerdict` gained `payload_context`.
+  - **A ruling none of whose signatures verifies is refused too** (final review of pull request 410). The first build
+    required one valid signature before it looked, so a ruling signed under v2 only, which is every ruling since
+    `db/104`, published with an altered list. **Consequence:** revoking a key as compromised holds publishing until
+    the class rulings it signed are signed again with a live key. `rotated` and `retired` keys keep their signatures.
+- **#405: the archive carries who saw which ingest-made "no effect"** (option 1, no migration).
+  `ingest_no_effect_finding` and `ingest_no_effect_seen` are exported. The replay's own runs write the findings; after
+  the last run `replay_loader.restore_seen` puts each "seen" record on the finding of the same (run, drug, analyte,
+  direction). The run is matched by its place in the replay, never by id or checksum (one input can be ingested twice).
+  - **A finding the replay did not make is a difference, and is restored** so the record of who looked survives. One
+    harmless cause is known: a ruling written while the origin's run was open loads before that run in a replay.
+  - **A finding left unseen in the target is a warning** (final review of pull request 410), so the replay is not
+    "reproduced": the origin could only publish with every finding seen, so the export's record is short or the
+    origin's runs predate `db/105`.
+  - Findings nobody saw are not compared: an origin that ran ingests before `db/105` has none for them.
+  - Every export made before this change is refused as "predates", and is replayed from its own commit, as always.
+  - `seen_by` puts reviewers' names in the archive (with the profiles, issue 270): decide before archives are shared.
+- **#204: ruled, designed, not built.** Owner: a "yes" raises an alert marked "severity not graded"; a "no" never
+  silences one. Draft: `superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md`. **What writing it
+  found:** the 4,966 label questions store the same kind of answer as the 542 the issue counts. If each were a "yes" and
+  reached every class member, about 141,000 pairs would be covered, against 28,000 that alert today. Whether a class
+  answer alerts for each member is the design's question 1. **Curators still hold off interaction questions.**
+- **Test-first.** The label tests and the replay tests were run and seen failing before the code; the publish check's
+  tests were written with it.
+- **Checked.** `db/107` on a scratch copy of `drugref_items389` (dropped since): the worklist held the same 4,966
+  questions before and after; one ruling takes 4 ms. **Not checked:** no real label release was ingested over a ruling,
+  and no real archive was replayed (the tests build small ones).
+
+Code map: `db/107_label_level_at_ruling.sql`; `src/drugref/curation_property.py` (`label_level`, `reopened_by`),
+`gap_sources_class_profile.py`, `cli_class_profile.py`; `unproven_members.py`, `releases.py`,
+`cli_signing_release.py`; `release_archive.py`, `replay_loader.py` (`restore_seen`), `release_replay.py`;
+`tests/test_label_class_worklist.py`, `test_unproven_members.py`, `test_release_replay_no_effect.py`.
 
 
 ## The standing open-issue ledger
@@ -10450,8 +10517,9 @@ subclass-only inheritance: `class_subclass_only_property`) ·
 **[#203](https://github.com/cairn-ehr/drugref/issues/203)** the `unconfirmed_class_property` worklist's composition
 (one object dominates; MED-RT catch-all classes raise questions) ·
 **[#204](https://github.com/cairn-ehr/drugref/issues/204)** (filed by the final review) `curated_property_ruling`
-interaction answers never reach the prescribing-alert path — owner design call, curators hold off interaction
-questions until it is decided · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
+interaction answers never reach the prescribing-alert path — **ruled 2026-12-23** ("yes" alerts, "no" never silences;
+§ "Three owner rulings of 2026-12-23"), design drafted, **open, ⇒ OWNER** (its question 1); curators hold off
+interaction questions until it is built · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
 **[#207](https://github.com/cairn-ehr/drugref/issues/207)** (filed by the pre-merge review) **FIXED by the
 class-profile fixes round, CLOSED (PR #208)** (`db/064`; `questions.require_question_for`). **#210** (filed by PR
 #208's review: rows written before #207 may still miscite) **FIXED by `citation_audit.miscited`**, a report-only
@@ -10594,7 +10662,9 @@ closed. From it: **[#394](https://github.com/cairn-ehr/drugref/issues/394)** a c
 snapshot was not under the signature, though it decides who gets "no effect" (design §7 call 6), **done 2026-12-22**
 (owner ruling: option 2; `db/104`; § "A class ruling's signature covers its member list"); from it
 **[#402](https://github.com/cairn-ehr/drugref/issues/402)** a class ruling signed before `db/104` is not offered
-for signing again, so its member list stays unproven, **open, ⇒ OWNER** · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that unmasks a drug's "no effect"
+for signing again, so its member list stays unproven, **done 2026-12-23** (owner ruling: option 3, publish refuses;
+§ "Three owner rulings of 2026-12-23") · **[#395](https://github.com/cairn-ehr/drugref/issues/395)** a write that
+unmasks a drug's "no effect"
 (takes back the "holds" or "cannot be established", or answers the last label reading, that masked a drug whose four
 roles are ruled out) previewed nothing for it, **done 2026-12-22** (owner ruling: option 3; § "The preview lists the
 drugs a write unmasks") · **[#396](https://github.com/cairn-ehr/drugref/issues/396)** a member that leaves a class and rejoins is
@@ -10602,8 +10672,12 @@ covered again by a class "no" with no preview, so it can read "no effect" unseen
 option 3, widened to every "no effect" an ingest creates; `db/105`; § "Every "no effect" an ingest creates is
 listed, and publishing waits"; `db/103` not changed); from it
 **[#405](https://github.com/cairn-ehr/drugref/issues/405)** the record that a reviewer saw an ingest's findings is
-not in the release archive, **open, ⇒ OWNER**, and **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
-list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from its final review
+not in the release archive, **done 2026-12-23** (owner ruling: option 1; same section), and
+**[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
+list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from the final review of pull request
+410, **[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
+time, not the level the curator was shown, and **[#413](https://github.com/cairn-ehr/drugref/issues/413)** a withdrawn
+or answered question that comes back is not on the worklist as open, **both open, ⇒ OWNER**; from #396's final review
 **[#408](https://github.com/cairn-ehr/drugref/issues/408)** the "before" table only grew, **done 2026-12-23**
 (`db/106`; § "A run's "before" record goes when its findings are written") ·
 **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
@@ -10700,7 +10774,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4527 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4557 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

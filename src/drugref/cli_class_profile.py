@@ -149,6 +149,11 @@ def _handle_rule(conn, args) -> int:
             relationship=args.relationship, object_kind=args.object_kind,
             object_uuid=args.object, verdict=args.verdict, reviewed_by=args.reviewed_by,
             reviewed_against=args.reviewed_against, question_uuid=args.question)
+        # Only a drug -> class ruling has a label reading behind it (#222).
+        on_label = args.moiety and args.object_kind == "class"
+        level = (curation_property.label_level(conn, args.moiety, args.object)
+                 if on_label else None)
+        reopened = curation_property.reopened_by(conn, rid) if on_label else None
         conn.commit()  # the writer never commits; the CLI owns the transaction
     except ValueError as exc:
         conn.rollback()
@@ -166,6 +171,17 @@ def _handle_rule(conn, args) -> int:
             print(f"drugref: that constraint is {definition}", file=sys.stderr)
         return 2
     print(f"ruling {rid} " + ("recorded" if written else "already live (unchanged)"))
+    if level and not reopened:
+        # A later ingest may have raised it since the curator read the worklist.
+        print(f"the labels read {level} for this pair now")
+    if reopened:
+        # The review was not redone: the ruling is unchanged, or it restates the old
+        # one (same verdict and --reviewed-against), so it kept the old level (#222).
+        then, now = reopened
+        print(f"drugref: note: its question stays open: the labels now read {now}, "
+              f"stronger than when it was made ({then or 'nothing on record'}). To "
+              "rule again, state in --reviewed-against what you have reviewed now",
+              file=sys.stderr)
     if args.klass and args.verdict == "does_not_hold":
         # db/062's class_asserted_property COMMENT: not a negation. Say so where the
         # curator is, or they will believe they refuted an observed property.

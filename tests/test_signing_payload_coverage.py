@@ -54,6 +54,10 @@ def test_the_frozen_field_list_accounts_for_every_column(conn, context, table, p
         "WHERE table_schema = 'drugref' AND table_name = %s", (table,)).fetchall()}
     signed = set(signing_contexts.FIELD_LISTS[context]) - set(signing_contexts.ATTESTATION_FIELDS)
     deliberately_unsigned = {pk, "superseded_by"}
+    if table == "curated_property_ruling":
+        # db/107 (#222). A machine reading noted beside the ruling, not part of the
+        # judgement: it only decides whether a reviewer is asked again.
+        deliberately_unsigned |= {"label_level_at_ruling"}
     assert live == signed | deliberately_unsigned, (
         f"drugref.{table}'s columns and {context}'s frozen field list disagree. "
         f"Only in the table: {sorted(live - signed - deliberately_unsigned)}. "

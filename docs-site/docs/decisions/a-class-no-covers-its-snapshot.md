@@ -1,7 +1,7 @@
 # A class "does not hold" covers only the members it was previewed for
 
 **Status:** Active
-**Last reviewed:** 2026-12-22 (issue 394: the member list is signed; issue 395: previews list unmasked drugs; issue 396: what an ingest makes read "no effect" is listed, and publishing waits)
+**Last reviewed:** 2026-12-23 (issue 402: publishing waits until an older signature is renewed; issue 405: the archive carries who saw an ingest's "no effect")
 **Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `ingest_no_effect_finding`, `ingest_no_effect_seen`, `ingest_no_effect_unseen`, `db/103`, `db/104`, `db/105`, `drugref audit no-effect`, `drugref publish`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
 **Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
 
@@ -102,8 +102,12 @@ leaves was not chosen, because it needs the in-database membership history that 
   effect"; a service older than the app has no preview route, and the app then cannot record a class "does not
   hold" at all.
 - A class ruling signed before `db/104` keeps its version-one signature and still reads signed, but that signature
-  does not cover the member list. The list of such a ruling is proven only once a reviewer signs the ruling again;
-  the reviewer app does not yet list these rulings for signing again (issue 402).
+  does not cover the member list. `drugref publish` refuses while such a ruling is live, and names each one, until a
+  reviewer has signed it again with `drugref sign` (owner ruling, 2026-12-23, issue 402). The reviewer app does not
+  list them. A ruling nobody signed holds nothing back, because signing is optional for each ruling.
+- The same refusal covers a signed class ruling none of whose signatures verifies any more: its member list was
+  altered after it was signed, or its signing key has since been revoked as compromised. A reviewer checks the list
+  and signs again with a live key.
 - A release published before `db/104` is still checked as it was published, without the member lists. A release
   published after it covers every class ruling's member list, signed or not.
 - A write that unmasks a drug names it too (owner ruling 2026-12-22, issue 395): one that takes back or revises to "does
@@ -122,8 +126,11 @@ leaves was not chosen, because it needs the in-database membership history that 
 - Each ingest run now reads the coverage of the whole database twice, when it opens and when it finishes: about one
   second each on a full registry (19,438 drugs, 3,292 pairs reading "no effect").
 - The list is on the command line only, the reviewer's name is typed by whoever runs the command, and the "seen" record
-  is not signed (issue 406). The release archive does not carry the "seen" records, so a replay cannot restore them
-  (issue 405).
+  is not signed (issue 406).
+- The release archive carries the findings and the "seen" records (owner ruling, 2026-12-23, issue 405), so a rebuilt
+  release shows who had looked, and when. The rebuild's own ingests write the findings, and each record is put on the
+  finding of the same run, drug, analyte and direction. A finding the rebuild did not make itself is reported as a
+  difference, and is restored so that its record is not lost.
 - The Python writer (`record_lab_effect_ruling`) follows the same cover rule but has no preview and no guard. No
   command calls it; a command that ever does must add both.
 
