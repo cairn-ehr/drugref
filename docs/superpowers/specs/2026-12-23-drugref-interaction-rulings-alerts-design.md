@@ -64,7 +64,9 @@ this is built the old sentence is true, and curators still hold off the interact
 
 - `ingest/spl_checks.py` counts "novel" label pairs against `exact_ddi_pair`. A reviewer's own rows must be left out
   there, or each ruling moves an ingest floor.
-- `exact_ddi_pair`'s COMMENT says "some upstream authority asserts" and "does not expand class rules".
+- `member_property_record` (`db/059`) reads `exact_ddi_pair` for both drugs of a pair. A reviewer's own rows must be
+  left out there too, or a ruling becomes an "observed" source record on the class profile whose question it answered.
+- `exact_ddi_pair`'s COMMENT says "some upstream authority asserts" and that it does not expand class rules.
 - If class answers fan out (question 1), record whom each ruling reached when it was made, as `db/080` does for class
   rules, and compare it on replay (issue 258).
 - Rulings are already signed, in the release manifest and in the archive. No new payload version is needed.

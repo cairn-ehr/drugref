@@ -40,9 +40,10 @@ CLASS_PROFILE_GAP_SOURCES = {
             "ELSE 'Answering does not change prescribing alerts.' END"),
     },
     # Gap kind 20. The view lists only machine-read STRENGTH levels no curator has ruled
-    # on, or ruled "no" on when the labels read weaker (db/107, #222). A `holds` ruling
-    # on (drug, interacts_with, class) is the only way the reading becomes a class
-    # property -- nothing machine-read promotes itself.
+    # on, or ruled "does not hold" / "cannot be established" on when the labels read
+    # weaker or no strength was on record (db/107, #222). A `holds` ruling on (drug,
+    # interacts_with, class) is the only way the reading becomes a class property --
+    # nothing machine-read promotes itself.
     "unconfirmed_label_class_statement": {
         "view": "gap_unconfirmed_label_class_statement",
         # One question per (drug, class) pair, the same pair a ruling is keyed on.

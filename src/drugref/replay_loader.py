@@ -9,7 +9,7 @@ table constants (`_TIMED`, `_RULINGS`, `_REACH`, `_SNAPSHOT`, `_LAB_RULINGS`,
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from drugref import graded_pairs, overlay, release_archive
+from drugref import graded_pairs, ingest_no_effect, overlay, release_archive
 
 # Exported tables with a timestamp: (primary key, when the row was written). The
 # ORDER is the load order for rows written at one instant (one transaction stamps
@@ -51,7 +51,8 @@ _ACKS = "graded_pair_departure_ack"
 _KEY_PAIR = ("rule_grain", "subject_key", "object_class_uuid", "relationship",
              "subject_moiety", "partner_moiety")
 # Which ingest-made "no effect" a reviewer had seen (db/105, #405). The replay's own
-# runs write the findings, so only the "seen" records load (`restore_seen`).
+# runs write the findings; a "seen" record loads onto the replayed finding, and an
+# exported finding is written only when the replay did not make it (`restore_seen`).
 _FINDINGS = "ingest_no_effect_finding"
 _SEEN = "ingest_no_effect_seen"
 assert (set(_TIMED) | {_REACH, _SNAPSHOT, _LAB_REACH, _OBSERVATIONS, _FINDINGS, _SEEN}
@@ -231,8 +232,12 @@ class _Loader:
         A finding this replay did not make itself is one difference, and is written
         from the export so that the record of who looked is not lost. The known harmless
         cause: a ruling written while the origin's run was open loads BEFORE that run
-        here (`schedule`), so the pair already read "no effect" when it opened. Findings
-        nobody saw are not compared: the origin may have run ingests before db/105."""
+        here (`schedule`), so the pair already read "no effect" when it opened.
+
+        Findings nobody saw are not compared one by one, because the origin may have run
+        ingests before db/105. But the origin could only publish with every finding
+        seen (#396), so any left unseen here is a warning: the record of who looked did
+        not come across whole."""
         for seen in self.seen:
             f = self.findings.get(seen["finding_id"])
             run = runs.get(f["ingest_run_id"]) if f else None
@@ -257,6 +262,12 @@ class _Loader:
                 "WHERE (ingest_run_id, moiety_uuid, analyte_code, direction) "
                 "= (%s, %s::uuid, %s, %s)", (seen["seen_by"], seen["seen_at"], *key))
             self.report.curated_rows += 1
+        left = len(ingest_no_effect.unseen(self.conn))
+        if left:
+            self.report.warnings.append(
+                f'{left} "no effect" finding(s) are seen by nobody in the replay: the '
+                "export's record of who saw them is short, or the origin's runs "
+                "predate db/105")
 
     def _compare_seeded(self, table, row) -> None:
         """A row a migration already seeded is not re-inserted: report it when the

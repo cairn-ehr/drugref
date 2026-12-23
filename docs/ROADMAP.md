@@ -1892,7 +1892,8 @@ moves the kind to `curated_lab_effect/v2`, the repository's first payload versio
 and "does not hold" alike, signs the digest; an altered snapshot now fails the ruling's signature and release
 verification; v1 signatures and releases still verify. The reviewer service issues challenges under v2 and checks a
 signature under whichever version it was recorded with. Suite 4480 → 4491. Left for the owner: **issue 402** (a class
-ruling signed before `db/104` is not offered for signing again). **Issue 395** (the preview lists unmasked drugs,
+ruling signed before `db/104` is not offered for signing again; **done 2026-12-23**, publish refuses, § "Three owner
+rulings of 2026-12-23" below). **Issue 395** (the preview lists unmasked drugs,
 under the digest guard) and **issue 396** (list every "no effect" an ingest creates, and hold publishing until a
 reviewer has seen it) follow.
 
@@ -1913,8 +1914,9 @@ stops reaching a drug). `db/105` records who reads "no effect" when an ingest ru
 every pair that newly does a finding of that run. `drugref audit no-effect` lists the findings no reviewer has seen and
 records a reviewer's "seen" against a digest of the list; `drugref publish` refuses while any is unseen and still reads
 "no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4491 → 4524.
-Left for the owner: **issue 405** (the "seen" records are not in the release archive) and **issue 406** (the list is
-command-line only and "seen" is not signed). **Issue 408 done 2026-12-23** (`db/106`: a run's "before" record is
+Left for the owner: **issue 405** (the "seen" records are not in the release archive; **done 2026-12-23**, exported
+and restored by a replay, § "Three owner rulings of 2026-12-23" below) and **issue 406** (the list is command-line
+only and "seen" is not signed). **Issue 408 done 2026-12-23** (`db/106`: a run's "before" record is
 deleted once its findings are written, so the table no longer only grows; suite 4524 → 4527). PROJECT-NOTES § "Every
 "no effect" an ingest creates is listed, and publishing waits" and the section after it. This ends the three rulings of
 2026-12-22.
@@ -1924,15 +1926,18 @@ deleted once its findings are written, so the table no longer only grows; suite 
 **#222:** a "does not hold" or "cannot be established" on a label's class statement is asked again when a later release
 reads stronger than when the ruling was made. **#402:** `drugref publish` refuses, and names the rulings, while a signed
 class lab-effect ruling's member list is covered by no valid signature. **#405:** the release archive carries who had
-seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4550.
-PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Left for the owner from the final
+review: **issue 412** (which label level a "no" records) and **issue 413** (a withdrawn question that comes back stays
+hidden). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
 
 ### Interaction rulings reach the prescribing alerts (#204) ✅ BUILT (2026-12-23) — `db/108`
 A reviewer's "yes" on two named drugs raises an alert with no severity. A "no" never removes an alert; it is shown
-beside it. An answer about a whole class changes no alert, and the help page says so (owner: option A "for now").
-Suite 4550 → 4577. **Possible later step (option C, not scheduled):** a reviewer confirms, seeing the member list, that a
-class "yes" is meant for every member; needs a new field on the ruling and so a new signature version. PROJECT-NOTES
-§ "Interaction rulings reach the prescribing alerts".
+beside it. An answer about a whole class changes no alert, and the help page says so (owner: option A "for now"). Suite
+4557 → 4597. Left for the owner from the final review: **issue 414** (a class "no" hides an upstream class interaction
+on the help page while its alerts still fire) and **issue 415** (the new alert rows show no signature status).
+**Possible later step (option C, not scheduled):** a reviewer confirms, seeing the member list, that a class "yes" is
+meant for every member; needs a new field on the ruling and so a new signature version. PROJECT-NOTES § "Interaction
+rulings reach the prescribing alerts".
 
 
 ### Slice 6 — HTTP public API

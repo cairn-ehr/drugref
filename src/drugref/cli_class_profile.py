@@ -188,7 +188,8 @@ def _handle_rule(conn, args) -> int:
         # A later ingest may have raised it since the curator read the worklist.
         print(f"the labels read {level} for this pair now")
     if reopened:
-        # Only an unchanged ruling gets here: a new one records today's reading (#222).
+        # The review was not redone: the ruling is unchanged, or it restates the old
+        # one (same verdict and --reviewed-against), so it kept the old level (#222).
         then, now = reopened
         print(f"drugref: note: its question stays open: the labels now read {now}, "
               f"stronger than when it was made ({then or 'nothing on record'}). To "

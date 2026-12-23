@@ -199,7 +199,8 @@ reading on the analyte).
   signatures**. A class ruling's signature also covers the list of members the ruling
   was made for, so that list cannot be changed afterwards without the signature failing.
   A class ruling signed before 2026-12-22 keeps its signature, which does not cover the
-  list.
+  list. No release is published until such a ruling is signed again; the app does not
+  list them, so the operator signs with `drugref sign`.
 
 ## Record a clinical revision
 

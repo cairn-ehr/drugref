@@ -97,10 +97,13 @@ def record_property_ruling(
     A drug -> class ruling also records what the labels read now (db/107, #222), so the
     label worklist can ask again once they read stronger. That level is NOT compared
     above: a re-run of an old curation file must not close a question that came back,
-    because nobody looked again. A reviewer who did states a new `reviewed_against`.
+    because nobody looked again. A reviewer who did states a new `reviewed_against` (or
+    a new verdict). A row that changes only question_uuid or reviewed_by is new
+    paperwork on the old review, so it KEEPS the old row's level and the question stays.
 
-    A given question_uuid must be a gap-19 question minted from this ruling's own key
-    (either side of a drug pair), else ValueError (#207); a class subject can cite none.
+    A given question_uuid must be a gap-19 question, or for a drug -> class interaction
+    the label-statement question, minted from this ruling's own key (either side of a
+    drug pair), else ValueError (#207); a class subject can cite none.
     """
     if (subject_class_uuid is None) == (subject_moiety_uuid is None):
         raise ValueError("give exactly one of subject_class_uuid / subject_moiety_uuid")
@@ -119,16 +122,19 @@ def record_property_ruling(
 
     live = conn.execute(
         "SELECT curated_property_ruling_id, verdict, question_uuid, reviewed_by, "
-        "reviewed_against "
+        "reviewed_against, label_level_at_ruling "
         "FROM drugref.curated_property_ruling "
         "WHERE subject_kind = %s AND subject_uuid = %s AND relationship = %s "
         "AND object_kind = %s AND object_uuid = %s AND superseded_by IS NULL",
         key).fetchone()
-    if live is not None and live[1:] == (verdict, question_uuid, reviewed_by,
-                                         reviewed_against):
+    if live is not None and live[1:5] == (verdict, question_uuid, reviewed_by,
+                                          reviewed_against):
         return live[0], False
 
-    level_now = (label_level(conn, subject_moiety_uuid, object_uuid)
+    if live is not None and (live[1], live[4]) == (verdict, reviewed_against):
+        level = live[5]     # the old review restated: the level it was made against
+    else:
+        level = (label_level(conn, subject_moiety_uuid, object_uuid)
                  if subject_moiety_uuid and object_kind == "class" else None)
     new_id = conn.execute(
         f"INSERT INTO drugref.curated_property_ruling "
@@ -138,7 +144,7 @@ def record_property_ruling(
         f"VALUES (%s, %s, %s, %s, %s, %s, 'DRUGREF', %s, %s, %s) "
         f"RETURNING curated_property_ruling_id",
         (subject_class_uuid, subject_moiety_uuid, relationship, object_uuid, verdict,
-         question_uuid, reviewed_by, reviewed_against, level_now)).fetchone()[0]
+         question_uuid, reviewed_by, reviewed_against, level)).fetchone()[0]
     overlay.supersede(conn, "curated_property_ruling", "curated_property_ruling_id",
                       new_id, _KEY, key)
     return new_id, True

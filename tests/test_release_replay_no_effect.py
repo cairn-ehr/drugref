@@ -5,8 +5,9 @@ The origin: run 1 files X in class A; a reviewer rules X's four roles out and cl
 written (db/105's route 3), and a reviewer records having seen that. A crashed run in
 between makes the origin's run ids differ from the replay's, so nothing can match by id.
 
-The export carries the findings and the "seen" records. Findings are not loaded: the
-replay's own runs write them, and each "seen" record goes onto the replayed one.
+The export carries the findings and the "seen" records. Findings are normally not
+loaded: the replay's own runs write them, and each "seen" record goes onto the replayed
+one. A finding the replay did not make is written from the export and reported.
 """
 import json
 
@@ -30,7 +31,9 @@ def _rule(c, **kw):
 
 
 @pytest.fixture
-def seen(databases, tmp_path, monkeypatch):  # noqa: F811
+def seen(databases, tmp_path, monkeypatch, request):  # noqa: F811
+    """The origin described above. With `indirect` param True, X then rejoins class A
+    and leaves again, so the same pair is found a second time and Dr Z sees that one."""
     origin, target = databases
     root = tmp_path / "archive"
     monkeypatch.setenv(archive.ENV_VAR, str(root))
@@ -59,6 +62,13 @@ def seen(databases, tmp_path, monkeypatch):  # noqa: F811
         ingest_no_effect.acknowledge(c, seen_by="Dr Y",
                                      expected_digest=ingest_no_effect.digest(found))
         c.commit()
+        if getattr(request, "param", False):
+            _fake_ingest(c, [one / "members.txt"], "r3")
+            _fake_ingest(c, [two / "members.txt"], "r4")
+            ingest_no_effect.acknowledge(
+                c, seen_by="Dr Z",
+                expected_digest=ingest_no_effect.digest(ingest_no_effect.unseen(c)))
+            c.commit()
         release_archive.publish_archived(
             c, root=root, release_tag=TAG, published_by="op",
             private_key=kp.private_key, key_fingerprint=signing.fingerprint(kp.public_key))
@@ -83,6 +93,19 @@ def test_a_replay_restores_who_saw_the_finding_and_when(seen):
     assert unseen == []
 
 
+@pytest.mark.parametrize("seen", [True], indirect=True)
+def test_two_findings_of_one_pair_each_keep_their_own_reviewer(seen):
+    """The run is part of the match. Runs r2 and r4 read the same input file, so their
+    checksums are equal too: only the run's place in the replay tells them apart."""
+    by_run = ("SELECT r.upstream_release, s.seen_by FROM drugref.ingest_no_effect_seen s "
+              "JOIN drugref.ingest_no_effect_finding f USING (finding_id) "
+              "JOIN drugref.ingest_run r USING (ingest_run_id) ORDER BY 1")
+    report = _replay(seen)
+    assert report.reproduced, (report.differences, report.warnings)
+    with psycopg.connect(seen["target"]) as c:
+        assert c.execute(by_run).fetchall() == [("r2", "Dr Y"), ("r4", "Dr Z")]
+
+
 def test_a_finding_the_replay_did_not_make_is_a_difference_and_keeps_its_record(seen):
     """E.g. a ruling written while the run was open. Who looked must not be lost."""
     y = str(ids.mint_moiety_uuid(Y))
@@ -98,6 +121,17 @@ def test_a_seen_record_whose_finding_is_not_exported_is_a_difference(seen):
     (line,) = _replay(seen).differences
     assert "seen by Dr Y: the export lacks it or its run" in line
     assert _restored(seen)[0] == []
+
+
+def test_a_finding_left_unseen_in_the_target_is_a_warning(seen):
+    """The origin could only publish with every finding seen (#396). An export whose
+    record of that is short must not replay as "reproduced"."""
+    _edit(seen["export"], lambda b: b["ingest_no_effect_seen"].clear())
+    report = _replay(seen)
+    assert report.differences == [] and not report.reproduced
+    (line,) = report.warnings
+    assert line.startswith('1 "no effect" finding(s) are seen by nobody')
+    assert len(_restored(seen)[1]) == 1
 
 
 def test_the_export_carries_the_finding_and_the_record(seen):
