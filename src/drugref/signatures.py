@@ -290,6 +290,8 @@ class SignatureVerdict:
     key_fingerprint: str
     holder: str | None
     signed_at: dt.datetime
+    # Which fields the signature covers: the context it was made under, not today's.
+    payload_context: str
     verdict: str
 
 
@@ -420,6 +422,7 @@ def verify_target(conn: psycopg.Connection, target_kind: str,
             key_fingerprint=key_fingerprint,
             holder=key.holder if key else None,
             signed_at=signed_at,
+            payload_context=payload_context,
             verdict=signing.verdict(
                 status, signature_ok=signature_ok, signed_at=signed_at)))
     return verdicts

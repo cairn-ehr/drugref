@@ -22,7 +22,7 @@ import psycopg
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from drugref import (archive, ingest_no_effect, keys, release_archive,
-                     release_verification, signatures, signing)
+                     release_verification, signatures, signing, unproven_members)
 from drugref.cli_signing import _BlankArgumentError, _reject_blank, _write
 
 # THE ONE TARGET KIND NEITHER `sign` NOR `verify --target-kind` CAN SERVE. It is a real
@@ -356,6 +356,16 @@ def _handle_publish(conn, args) -> int:
         # db/105 (#396). Nothing was written: `releases.publish` refuses first.
         print(f"drugref: not published: {exc}. Run `drugref audit no-effect`",
               file=sys.stderr)
+        return 1
+    except unproven_members.UnprovenMembers as exc:
+        # #402. Nothing was written, as above.
+        print(f"drugref: not published: {exc}:", file=sys.stderr)
+        for r in exc.rulings:
+            print(f"  ruling {r.ruling_id}: {r.class_name}, {r.analyte_code} "
+                  f"{r.direction}, {r.role}: {r.verdict}", file=sys.stderr)
+        print("A reviewer must check each ruling's member list, then sign it again: "
+              "drugref sign --target-kind curated_lab_effect --target-id <ruling> "
+              "--key <private key file>", file=sys.stderr)
         return 1
     if manifest_id is None:
         return 2

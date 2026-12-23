@@ -37,7 +37,8 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from drugref import ingest_no_effect, signatures, signing, signing_contexts
+from drugref import (ingest_no_effect, signatures, signing, signing_contexts,
+                     unproven_members)
 
 # THE TWO CURATED TARGET KINDS A RELEASE COVERS -- a release is, by definition, a
 # snapshot of drugref's OWN judgements, never of a rebuildable ingest projection (which
@@ -347,7 +348,9 @@ def publish(conn: psycopg.Connection, *, release_tag: str, published_by: str,
     CLI wrapper over this.
 
     REFUSES (`ingest_no_effect.UnseenNoEffect`) before writing anything while an
-    ingest has made a drug read "no effect" and no reviewer has seen it (db/105, #396).
+    ingest has made a drug read "no effect" and no reviewer has seen it (db/105, #396),
+    or (`unproven_members.UnprovenMembers`) while a signed class lab-effect ruling has a
+    member list no valid signature covers (#402).
 
     `release_tag` IS STATED BY THE CALLER, NEVER DERIVED -- `ingest_run`'s release tags'
     own discipline (PROJECT-NOTES: "stated, never parsed from a filename"), applied here
@@ -390,6 +393,9 @@ def publish(conn: psycopg.Connection, *, release_tag: str, published_by: str,
     # db/105 (#396): a "no effect" an ingest created, which no ruling preview ever
     # showed anyone, is not published until a reviewer has seen it.
     ingest_no_effect.refuse_if_unseen(conn)
+    # #402: a signed class lab-effect ruling whose signature predates db/104 would go
+    # out reading "signed" with a member list nothing vouches for.
+    unproven_members.refuse_if_unproven(conn)
     published_at = (published_at if published_at is not None
                     else dt.datetime.now(dt.timezone.utc))
     signed_at = (signed_at if signed_at is not None
