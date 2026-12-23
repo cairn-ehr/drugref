@@ -21,10 +21,10 @@ OWNER:** (1) **issue 204's [design](superpowers/specs/2026-12-23-drugref-interac
 does "drug X interacts with class K" alert for every member of K (up to about 141,000 pairs; 28,000 today)? Recommended:
 drug-with-drug answers only, for now. **Curators must not work `interacts_with` questions until it is built.** (2)
 Review the pull request; confirm the builder's calls of issues 394–396, 321 and 222 (a `holds` is never asked again).
-(3) Decide **issue 406** (the "no effect" list is CLI-only, "seen" unsigned). (4) Close issues 97 and 98: `db/035` fixed
-both. (5) Walk both screens on a scratch copy of `drugref_items389` at `db/107`, judging issue 400. (6) **Make #124's
-check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close
-is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+(3) Decide **issues 406** (the "no effect" list is CLI-only, "seen" unsigned), **412** and **413**. (4) Close issues 97
+and 98: `db/035` fixed both. (5) Walk both screens on a scratch copy of `drugref_items389` at `db/107`, judging issue
+400. (6) **Make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a
+PR description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
 `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
 prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
 one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
@@ -107,11 +107,11 @@ clinically reviewed, and the read says so.
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #204, #285, #385, #400,
-#406;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
-**Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**, **#102**;
-**#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every parser on
-current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #204, #285, #385, #400, #406,
+#412, #413;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223,
+#224.** **Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**,
+**#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
+parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).
 
 ## Current DSN
 

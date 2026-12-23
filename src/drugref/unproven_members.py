@@ -1,5 +1,5 @@
 # src/drugref/unproven_members.py
-"""Signed class lab-effect rulings whose member list no signature covers (#402).
+"""Signed class lab-effect rulings whose member list no valid signature covers (#402).
 
 WHY. A class ruling carries the list of drugs it was made for. That list decides which
 drugs a class "does not hold" gives "no effect" (db/103). Signatures cover it only since
@@ -9,6 +9,12 @@ db/104 (`curated_lab_effect/v2`). One made earlier is genuine and the ruling rea
 Owner ruling, 2026-12-23 (issue 402, option 3): `releases.publish` refuses and names
 these rulings until each is signed again. The reviewer app does not list them. An
 UNSIGNED ruling is not one of them: signing is optional per ruling. Read-only.
+
+The same refusal covers a signed ruling none of whose signatures verifies any more: a
+list altered after a v2 signature, or a signing key since revoked as compromised.
+Nothing vouches for that list either. Revoking a key that way therefore holds publishing
+until its class rulings are signed again with a live key (a `rotated` or `retired` key
+keeps the signatures it made).
 """
 from dataclasses import dataclass
 
@@ -47,11 +53,13 @@ def _covers_members(payload_context: str) -> bool:
 
 
 def _is_unproven(conn, ruling_id: int) -> bool:
-    """A valid signature on the ruling, and none that is valid AND covers the list."""
-    valid = [v.payload_context
-             for v in signatures.verify_target(conn, TARGET_KIND, ruling_id)
-             if v.verdict == signing.VALID]
-    return bool(valid) and not any(map(_covers_members, valid))
+    """No signature on this signed ruling is both valid AND covers the list.
+
+    A signature that fails to verify counts for nothing. So a ruling whose ONLY
+    signature is bad (the list was altered after a v2 signature) or was made by a key
+    since revoked as compromised is unproven too, not waved through as if unsigned."""
+    return not any(v.verdict == signing.VALID and _covers_members(v.payload_context)
+                   for v in signatures.verify_target(conn, TARGET_KIND, ruling_id))
 
 
 def unproven(conn: psycopg.Connection) -> list[Ruling]:

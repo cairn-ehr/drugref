@@ -9,7 +9,7 @@ import argparse
 
 import pytest
 
-from drugref import cli_signing_release, releases, signing, unproven_members
+from drugref import cli_signing_release, keys, releases, signing, unproven_members
 from tests.test_lab_effect_reach_signed import (  # noqa: F401  (world is a fixture)
     V1, V2, _alter_snapshot, _rule, _sign, world)
 
@@ -71,6 +71,29 @@ def test_a_v2_signature_that_does_not_verify_proves_nothing(world):  # noqa: F81
     assert _listed(conn) == [rid]
 
 
+def test_an_altered_list_holds_publishing_when_no_signature_verifies(world):  # noqa: F811
+    """Signed under v2 only, as every ruling since db/104 is: once the list is altered
+    its one signature is bad, and a ruling nobody can vouch for must not publish."""
+    conn, a, _b, p, kp = world
+    rid = _rule(conn, subject_class_uuid=p)
+    _sign(conn, kp, rid, V2)
+    assert _listed(conn) == []
+    _alter_snapshot(conn, rid, [a])
+    assert _listed(conn) == [rid]
+    with pytest.raises(unproven_members.UnprovenMembers):
+        _publish(conn, kp)
+
+
+def test_a_signature_by_a_compromised_key_proves_nothing(world):  # noqa: F811
+    """Revoking the key must not be a way to lift the refusal."""
+    conn, _a, _b, p, kp = world
+    rid = _rule(conn, subject_class_uuid=p)
+    _sign(conn, kp, rid, V2)
+    keys.revoke(conn, key_fingerprint=signing.fingerprint(kp.public_key),
+                status="compromised", revoked_by="an operator")
+    assert _listed(conn) == [rid]
+
+
 def test_the_publish_command_names_the_ruling_and_the_fix(
         world, tmp_path, monkeypatch, capsys):  # noqa: F811
     conn, _a, _b, p, kp = world
@@ -81,6 +104,8 @@ def test_the_publish_command_names_the_ruling_and_the_fix(
     key.write_bytes(kp.private_key)
     args = argparse.Namespace(release_tag="v-402", published_by="op", key=str(key))
     assert cli_signing_release._handle_publish(conn, args) == 1
+    assert conn.execute("SELECT count(*) FROM drugref.release_manifest "
+                        "WHERE release_tag = 'v-402'").fetchone() == (0,)
     err = capsys.readouterr().err
     assert "not published: 1 signed class lab-effect ruling(s)" in err
     assert f"ruling {rid}: ClassP, potassium high, causes: does_not_hold" in err

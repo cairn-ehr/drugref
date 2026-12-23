@@ -179,13 +179,15 @@ def test_a_negative_ruling_is_asked_again_when_labels_read_stronger(
     question = _registered(conn, r, a, k)[0]
     _rule(conn, a, k, verdict, question_uuid=question)
     assert _asked(conn, a, k) is None
+    current = "SELECT is_current FROM drugref.open_question WHERE question_uuid = %s"
+    _registered(conn, r, a, k)     # the registry runs while the ruling stands
+    assert conn.execute(current, (question,)).fetchone() == (False,)
     _read_as(conn, k, "contraindicated")
     assert _asked(conn, a, k) == ("contraindicated", verdict, "monitor")
     # Same question id, and the text says why it is back.
     back, text, _key = _registered(conn, r, a, k)
     assert back == question
-    assert conn.execute("SELECT is_current FROM drugref.open_question "
-                        "WHERE question_uuid = %s", (back,)).fetchone() == (True,)
+    assert conn.execute(current, (back,)).fetchone() == (True,)
     said = {"does_not_hold": "does not hold",
             "cannot_establish": "cannot be established"}[verdict]
     assert f'ruled "{said}" when the labels read monitor' in text
@@ -248,6 +250,39 @@ def test_ruling_again_closes_it_but_repeating_the_old_ruling_does_not(
         "SELECT curated_property_ruling_id, label_level_at_ruling "
         "FROM drugref.curated_property_ruling ORDER BY 1").fetchall() == [
         (first, "monitor"), (second, "avoid")]
+
+
+@pytest.mark.parametrize("changed", ["question_uuid", "reviewed_by"])
+def test_new_paperwork_on_the_old_review_does_not_close_it(
+        conn, world, changed):  # noqa: F811
+    """Citing the question, or another name, on the same verdict and the same
+    `reviewed_against` is a new row (new provenance) but not a new look at the labels:
+    the row keeps the level the review was made against, so the question stays."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    question = _registered(conn, r, a, k)[0]
+    first, _ = _rule(conn, a, k, "does_not_hold")
+    _read_as(conn, k, "avoid")
+    paperwork = {"question_uuid": {"question_uuid": question, "reviewed_by": "t"},
+                 "reviewed_by": {"reviewed_by": "someone else"}}[changed]
+    second, written = curation_property.record_property_ruling(
+        conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
+        object_uuid=k, verdict="does_not_hold", reviewed_against="t", **paperwork)
+    assert written and second != first
+    assert _asked(conn, a, k) == ("avoid", "does_not_hold", "monitor")
+    assert curation_property.reopened_by(conn, second) == ("monitor", "avoid")
+
+
+def test_a_changed_verdict_is_a_new_look_and_records_todays_reading(
+        conn, world):  # noqa: F811
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    _rule(conn, a, k, "does_not_hold")
+    _read_as(conn, k, "avoid")
+    _rule(conn, a, k, "cannot_establish")
+    assert _asked(conn, a, k) is None
 
 
 def test_only_a_drug_class_interaction_may_carry_a_label_level(conn, world):  # noqa: F811

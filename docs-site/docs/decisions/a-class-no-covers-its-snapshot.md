@@ -105,6 +105,9 @@ leaves was not chosen, because it needs the in-database membership history that 
   does not cover the member list. `drugref publish` refuses while such a ruling is live, and names each one, until a
   reviewer has signed it again with `drugref sign` (owner ruling, 2026-12-23, issue 402). The reviewer app does not
   list them. A ruling nobody signed holds nothing back, because signing is optional for each ruling.
+- The same refusal covers a signed class ruling none of whose signatures verifies any more: its member list was
+  altered after it was signed, or its signing key has since been revoked as compromised. A reviewer checks the list
+  and signs again with a live key.
 - A release published before `db/104` is still checked as it was published, without the member lists. A release
   published after it covers every class ruling's member list, signed or not.
 - A write that unmasks a drug names it too (owner ruling 2026-12-22, issue 395): one that takes back or revises to "does
