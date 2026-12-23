@@ -114,3 +114,6 @@ history is never lost — it remains in the git log and in the dated design spec
   than a prediction in the app; why "no effect" is said only when all four roles are ruled out, and a write that would
   rule them out for drugs its preview did not show is refused; and why every "no effect" an ingest creates is listed,
   with publishing held until a reviewer has seen the list.
+- [A reviewer's "yes" raises an alert; a "no" never silences one](interaction-rulings-and-alerts.md) — why a confirmed
+  interaction between two named drugs alerts without a severity, why a rejected one is shown beside its alert instead
+  of removing it, and why an answer about a whole class changes no alert.

@@ -5918,11 +5918,10 @@ not here.** What the next round inherits:
   `class_property_member`, `class_member_peculiarity`, the gap view). What still runs in full on a filtered
   read: `member_property` (~30 ms) and the recursive `class_subtree` (~15 ms). Figures: results record §6
   addendum. Re-measure with `tools/class_profile_census.sql`.
-- **Interaction rulings never reach the prescribing-alert path**
-  ([#204](https://github.com/cairn-ehr/drugref/issues/204)): a `curated_property_ruling` *interacts_with*
-  answer changes the class-profile views only. Owner design call; **curators should not work interaction
-  questions until it is decided** (the question text and the view COMMENTs say answering does not change
-  alerts).
+- **Which interaction rulings reach the prescribing alerts**
+  ([#204](https://github.com/cairn-ehr/drugref/issues/204), `db/108`): a `holds` on two named drugs alerts, ungraded;
+  a `does_not_hold` never removes an alert; an answer about a class changes no alert. § "Interaction rulings reach the
+  prescribing alerts".
 - **A drug-to-drug ruling is stored lower-uuid-first** (`db/063`'s CHECK; `curation_property` swaps the
   pair). Interactions are symmetric, so this makes (X, Y) and (Y, X) one natural key: a correction recorded
   from the other side supersedes instead of standing beside the old row and losing to its `does_not_hold`.
@@ -6393,7 +6392,7 @@ questions of kind 20 came in an order unrelated to strength.
   on every worklist read.
 - **Not done here.** No listing surface reads the worklist yet (the reviewer GUI queue covers only
   interaction/condition kinds, and no CLI lists questions), so a consumer must restate the ORDER BY, as db/008
-  already requires. Curators still should not work this kind until #204 is decided. No ingest was re-run and no
+  already requires. (#204, which held curators off this kind, was built 2026-12-23.) No ingest was re-run and no
   named database migrated: existing rows read NULL until their next ingest re-derives the register.
 
 **Tests (+3).** `test_label_class_worklist.py` +2 (contraindicated listed before monitor with ranks 1 and 4; a
@@ -10210,7 +10209,7 @@ previewed for" (decision 7) and the user manual.
 Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`.
 
 
-### Three owner rulings of 2026-12-23 (#222, #402, #405), and #204's design — `db/107`, suite 4527 → 4557
+### Three owner rulings of 2026-12-23 (#222, #402, #405) — `db/107`, suite 4527 → 4557
 
 - **#222: a "no" to a label statement is asked again when the labels read stronger** (`db/107`). A drug → class ruling
   records what the labels read when it was made (`curated_property_ruling.label_level_at_ruling`, written by
@@ -10221,7 +10220,7 @@ Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`
   curator rules again.
   - **NULL means "no strength on record"**, so any strength read now is stronger (fail closed). No lab database holds
     such a ruling, so nothing is asked twice today.
-  - **A `holds` is never asked again** (builder's reading of the ruling, which names the two "no" answers).
+  - **A `holds` is never asked again** (confirmed by the owner, 2026-12-23: stronger labels only add support to it).
   - **Repeating the old ruling does not close the question.** The same verdict, reviewer, question and
     `--reviewed-against` writes nothing, as before: a re-run of an old curation file is not a second look.
     `drugref profile rule` then says the question stays open, and why. It also prints what the labels read now, because
@@ -10258,11 +10257,6 @@ Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`
   - Findings nobody saw are not compared: an origin that ran ingests before `db/105` has none for them.
   - Every export made before this change is refused as "predates", and is replayed from its own commit, as always.
   - `seen_by` puts reviewers' names in the archive (with the profiles, issue 270): decide before archives are shared.
-- **#204: ruled, designed, not built.** Owner: a "yes" raises an alert marked "severity not graded"; a "no" never
-  silences one. Draft: `superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md`. **What writing it
-  found:** the 4,966 label questions store the same kind of answer as the 542 the issue counts. If each were a "yes" and
-  reached every class member, about 141,000 pairs would be covered, against 28,000 that alert today. Whether a class
-  answer alerts for each member is the design's question 1. **Curators still hold off interaction questions.**
 - **Test-first.** The label tests and the replay tests were run and seen failing before the code; the publish check's
   tests were written with it.
 - **Checked.** `db/107` on a scratch copy of `drugref_items389` (dropped since): the worklist held the same 4,966
@@ -10273,6 +10267,56 @@ Code map: `db/107_label_level_at_ruling.sql`; `src/drugref/curation_property.py`
 `gap_sources_class_profile.py`, `cli_class_profile.py`; `unproven_members.py`, `releases.py`,
 `cli_signing_release.py`; `release_archive.py`, `replay_loader.py` (`restore_seen`), `release_replay.py`;
 `tests/test_label_class_worklist.py`, `test_unproven_members.py`, `test_release_replay_no_effect.py`.
+
+
+### Interaction rulings reach the prescribing alerts (#204, 2026-12-23) — `db/108`, suite 4557 → 4597
+
+Owner rulings: a "yes" alerts, marked "severity not graded"; a "no" never silences an alert; an answer about a whole
+class changes no alert, "for now". Design and what the build changed:
+`superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md` (§7). **Curators may now work the
+interaction questions**, on a database that has `db/108`.
+
+- **`exact_ddi_pair` has a third arm**: `candidate_source = 'DRUGREF'` is a live `holds` on two named drugs. TRAP: **a
+  count of what UPSTREAM sources hold must leave that source out**, as `spl_checks.read_pairs`,
+  `tools/spl_class_census.py` and `tools/spl_registry.py` do. Otherwise each ruling lowers the "novel" figure the next
+  label ingest's floor is checked against. `member_property_record` (`db/059`) also reads the view and now returns the
+  reviewer's row; that is harmless, because `member_property` already added the same row and counts each source once.
+- **`exact_ddi_pair.effective_rank`** (appended) is 0 where no severity was stated. `severity_rank <= n` is NULL for such
+  a pair and drops it in silence. 0 means "not graded", never "most severe". TRAP: the formula is `db/038`'s but the
+  meaning is not (there 0 is a severity the schema cannot rank, and sorts first on purpose). Picking one row per pair
+  with `ORDER BY effective_rank` would let an ungraded row hide a stated grade.
+- **`ruled_interaction_exception`** is a reviewer's "no" on two named drugs. Join it, never subtract it. `alert_fires`
+  reads all three alert views; `curated_ddi_pair` is needed because class x class rules alert through it alone.
+- **A class "no" gives no exceptions** (builder's call): a reassuring note must not land on a pair nobody looked at.
+- **The help page says where it and the alerts differ** (`PropertyLine.alert_note`; the words live only in
+  `interaction_rulings.py`). A class answer carries its note also when an upstream rule states the same, because
+  that rule alerts only for members filed on its own axis (`ddi_candidate_pair`); the label-statement line always
+  carried it. A rejected drug pair that still alerts is listed on both drugs' pages ("ruled out by a reviewer" where
+  no other line shows it).
+- **`drugref interactions`** prints reviewers' answers in both the one-drug and the pair form, after the "INCOMPLETE"
+  banners, because without `db/108` this read aborts the command. A pair a reviewer ruled on is never an "ABSENT RULE".
+  A "no" that no alert contradicts reads "one reviewer's reading, not a safety finding". The command lists curated
+  grades only, so the alert a "no" disagrees with may not itself be printed.
+- **`drugref profile rule` says what the answer does to the alerts** (stderr), because a "holds" on two drugs alerts
+  from that commit on.
+- **Only the drug-with-drug question text changed.** `db/108` rewrites the questions already on the worklist (question
+  text is stored; without that they would say "does not change prescribing alerts" until the next ingest). A test runs
+  the migration's own UPDATE against the registry's sentence, so the two cannot drift.
+- **A reviewer's own "yes" stops alerting when another answer replaces it.** That is the one alert an answer removes.
+- **From the final review of pull request 411:** the first build left the class-"yes" note out wherever an upstream
+  rule existed (its own test had no alert firing), showed a rejected pair only where a class line survived, and
+  printed any verdict but `holds` as a "no" (safe only through a filter elsewhere; now refused). **Left for the owner,
+  lodged:** issue 414 (a class "no" removes an upstream class interaction from the class's and members' pages while its
+  alerts still fire) and issue 415 (neither new view shows whether the ruling is signed). **Not measured:** whether
+  `alert_fires` is computed for every live "no" on each page read, as the reviewer suspected from the query's shape.
+- **Checked** on a scratch copy of `drugref_items389` (dropped since): `member_property` is identical before and after;
+  "yes" to all 506 drug questions adds 506 rows (464 pairs that did not alert before); "no" to all of them removes none
+  and marks 42 as still alerting; the notes add about 10 ms to a page. **Not checked:** no real ingest was run after a
+  ruling.
+
+Code map: `db/108_interaction_ruling_alerts.sql`; `src/drugref/interaction_rulings.py`, `class_profile_read.py`,
+`cli_class_profile.py`, `cli_interactions.py`, `gap_sources_class_profile.py`, `ingest/spl_checks.py`;
+`tests/test_interaction_ruling_alerts.py`.
 
 
 ## The standing open-issue ledger
@@ -10517,9 +10561,11 @@ subclass-only inheritance: `class_subclass_only_property`) ·
 **[#203](https://github.com/cairn-ehr/drugref/issues/203)** the `unconfirmed_class_property` worklist's composition
 (one object dominates; MED-RT catch-all classes raise questions) ·
 **[#204](https://github.com/cairn-ehr/drugref/issues/204)** (filed by the final review) `curated_property_ruling`
-interaction answers never reach the prescribing-alert path — **ruled 2026-12-23** ("yes" alerts, "no" never silences;
-§ "Three owner rulings of 2026-12-23"), design drafted, **open, ⇒ OWNER** (its question 1); curators hold off
-interaction questions until it is built · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
+interaction answers never reach the prescribing-alert path — **FIXED by `db/108`** (2026-12-23; § "Interaction rulings
+reach the prescribing alerts"); from its final review **[#414](https://github.com/cairn-ehr/drugref/issues/414)** a
+class "does not hold" removes an upstream class interaction from the help page while its alerts still fire, and
+**[#415](https://github.com/cairn-ehr/drugref/issues/415)** a reviewer's answer reaches the alert path with no
+signature status, **both open, ⇒ OWNER** · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
 **[#207](https://github.com/cairn-ehr/drugref/issues/207)** (filed by the pre-merge review) **FIXED by the
 class-profile fixes round, CLOSED (PR #208)** (`db/064`; `questions.require_question_for`). **#210** (filed by PR
 #208's review: rows written before #207 may still miscite) **FIXED by `citation_audit.miscited`**, a report-only
@@ -10774,7 +10820,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4557 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4597 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

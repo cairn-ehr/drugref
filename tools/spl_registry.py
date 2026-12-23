@@ -129,7 +129,9 @@ def load_registry(
             for value, moiety_uuid in cur:
                 unii_to_moiety[value] = str(moiety_uuid)
 
-            cur.execute("SELECT moiety_lo, moiety_hi FROM drugref.exact_ddi_pair")
+            # Upstream pairs only: a reviewer's own (#204) would skew "novel".
+            cur.execute("SELECT moiety_lo, moiety_hi FROM drugref.exact_ddi_pair "
+                        "WHERE candidate_source <> 'DRUGREF'")
             for lo, hi in cur:
                 held_exact.add((str(lo), str(hi)))
 

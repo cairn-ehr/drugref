@@ -3,7 +3,8 @@
 The SQL views (db/059-db/066; db/062, db/064 and db/065 replace class_property,
 db/063 class_property_member) are the consumer contract -- a prescribing front end reads
 them directly. This module only turns their rows into frozen dataclasses with NAMES
-instead of UUIDs so the `drugref profile` command can print them. All SQL lives here.
+instead of UUIDs so the `drugref profile` command can print them. All SQL lives here,
+except the read of what a ruling does to the alerts (`interaction_rulings`).
 
 Every tuple is sorted so output and tests are stable: properties by name, then
 relationship; label statements strongest level first (then the all-clear, then
@@ -11,9 +12,11 @@ not_read), then label count descending, then name.
 """
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import psycopg
+
+from drugref import interaction_rulings
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,9 @@ class PropertyLine:
     object_kind: str          # 'condition' | 'moiety' | 'class'
     object_uuid: uuid.UUID
     object_name: str
+    # Where this page and the prescribing alerts differ (#204): interaction_rulings'
+    # words, "" where they agree.
+    alert_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -34,7 +40,7 @@ class ClassProperty:
     carriers: int
     members: int
     not_confirmed: tuple[str, ...]     # drug names
-    confirmed_exceptions: tuple[str, ...]
+    confirmed_exceptions: tuple[str, ...]  # drug names, each with its alert note
 
 
 @dataclass(frozen=True)
@@ -110,6 +116,9 @@ class DrugProfile:
     class_tags: tuple[tuple[uuid.UUID, str], ...]
     lenses: tuple[DrugLens, ...]
     own_properties: tuple[PropertyLine, ...]  # filled only for a drug with no class tag
+    # Interactions a reviewer ruled out that still alert and that no line above shows:
+    # the "no" removed the property, so without this the page would be silent (#204).
+    ruled_out: tuple[PropertyLine, ...] = ()
 
 
 def _names(conn: psycopg.Connection, uuids) -> dict[uuid.UUID, str]:
@@ -126,6 +135,16 @@ def _names(conn: psycopg.Connection, uuids) -> dict[uuid.UUID, str]:
 
 def _line(names, rel, kind, obj) -> PropertyLine:
     return PropertyLine(rel, kind, obj, names.get(obj, str(obj)))
+
+
+def _asserted_note(rel, kind, asserted_by) -> str:
+    """The note for a property ASSERTED on a class. DRUGREF asserts a class "interacts
+    with drug X" only when X itself was ruled to interact with that class, and such an
+    answer alerts for no member. The note stays when an upstream source states the same
+    rule: that rule alerts only for members filed on its own axis."""
+    if (rel, kind) == ("interacts_with", "moiety") and "DRUGREF" in asserted_by:
+        return interaction_rulings.CLASS_YES
+    return ""
 
 
 def _sorted_lines(lines) -> tuple[PropertyLine, ...]:
@@ -196,16 +215,25 @@ def class_profile(conn: psycopg.Connection, class_uuid: uuid.UUID) -> ClassProfi
         (class_uuid,)).fetchall()
     ids |= {s[0] for s in stmts}
     names = _names(conn, ids)
+    notes = interaction_rulings.alert_notes(
+        conn, set(members) | {p[0] for p in pec} | {s[0] for s in sub})
+
+    def noted(mo, rel, kind, obj) -> PropertyLine:
+        return replace(_line(names, rel, kind, obj),
+                       alert_note=notes.get((mo, obj), ""))
 
     by_prop: dict[tuple, dict[str, list[str]]] = {}
     for rel, kind, obj, mo, st in standing:
-        by_prop.setdefault((rel, kind, obj), {}).setdefault(st, []).append(names[mo])
+        note = notes.get((mo, obj)) if st == "confirmed_exception" else None
+        by_prop.setdefault((rel, kind, obj), {}).setdefault(st, []).append(
+            names[mo] + (f" ({note})" if note else ""))
 
     out = []
     for rel, kind, obj, asserted, via, by, observed, carriers, n in props:
         st = by_prop.get((rel, kind, obj), {})
         out.append(ClassProperty(
-            _line(names, rel, kind, obj), asserted,
+            replace(_line(names, rel, kind, obj),
+                    alert_note=_asserted_note(rel, kind, by)), asserted,
             tuple(sorted(names[c] for c in via)), tuple(sorted(by)), observed,
             carriers, n, tuple(sorted(st.get("not_confirmed", ()))),
             tuple(sorted(st.get("confirmed_exception", ())))))
@@ -214,7 +242,7 @@ def class_profile(conn: psycopg.Connection, class_uuid: uuid.UUID) -> ClassProfi
     by_route: dict[tuple, dict[str, list[PropertyLine]]] = {}
     for mo, via, rel, kind, obj, st in inherited:
         by_route.setdefault((mo, via), {}).setdefault(st, []).append(
-            _line(names, rel, kind, obj))
+            noted(mo, rel, kind, obj))
     subclass_only = []
     for mo, via in sub:            # every route, including one that inherits nothing
         st = by_route.get((mo, via), {})
@@ -233,7 +261,7 @@ def class_profile(conn: psycopg.Connection, class_uuid: uuid.UUID) -> ClassProfi
 
     pecs: dict[str, list[PropertyLine]] = {}
     for mo, rel, kind, obj in pec:
-        pecs.setdefault(names[mo], []).append(_line(names, rel, kind, obj))
+        pecs.setdefault(names[mo], []).append(noted(mo, rel, kind, obj))
     return ClassProfile(
         class_uuid, head[0], head[1], head[2], tuple(sorted(names[m] for m in members)),
         tuple(out), {k: _sorted_lines(v) for k, v in sorted(pecs.items())},
@@ -265,7 +293,8 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
     cus = [t[0] for t in chosen]
     standing_rows = conn.execute(
         "SELECT pm.class_uuid, pm.relationship, pm.object_kind, pm.object_uuid, "
-        "pm.standing, cp.asserted_via FROM drugref.class_property_member pm "
+        "pm.standing, cp.asserted_via, cp.asserted_by "
+        "FROM drugref.class_property_member pm "
         "JOIN drugref.class_property cp USING (class_uuid, relationship, "
         "object_kind, object_uuid) "
         "WHERE pm.class_uuid = ANY(%s) AND pm.moiety_uuid = %s",
@@ -279,24 +308,34 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
     own_rows = [] if tags else conn.execute(
         "SELECT relationship, object_kind, object_uuid FROM drugref.member_property "
         "WHERE moiety_uuid = %s", (moiety_uuid,)).fetchall()
-    names = _names(conn, {r[3] for r in standing_rows} | {r[3] for r in pec_rows}
-                   | {a for r in standing_rows for a in r[5]}
-                   | {r[2] for r in own_rows})
+    notes = interaction_rulings.alert_notes(conn, [moiety_uuid])
+    shown = ({r[3] for r in standing_rows} | {r[3] for r in pec_rows}
+             | {r[2] for r in own_rows})
+    hidden = sorted(obj for (_m, obj), note in notes.items()
+                    if note == interaction_rulings.ALERT_STILL_FIRES
+                    and obj not in shown)
+    names = _names(conn, shown | {a for r in standing_rows for a in r[5]}
+                   | set(hidden))
+
+    def noted(rel, kind, obj) -> PropertyLine:
+        return replace(_line(names, rel, kind, obj),
+                       alert_note=notes.get((moiety_uuid, obj), ""))
 
     groups = {cu: {"shared": [], "peculiar": [], "not_confirmed": [],
                    "confirmed_exception": []} for cu in cus}
-    for cu, rel, kind, obj, st, via in standing_rows:
-        line = _line(names, rel, kind, obj)
+    for cu, rel, kind, obj, st, via, by in standing_rows:
+        line = noted(rel, kind, obj)
         if st == "carries":                # its own record: never "via" anything
             groups[cu]["shared"].append((line, st))
         elif st == "inherits":
+            line = replace(line, alert_note=_asserted_note(rel, kind, by))
             if cu not in via:              # asserted only on ancestors
                 st = f"{st} via {', '.join(sorted(names[a] for a in via))}"
             groups[cu]["shared"].append((line, st))
         else:
             groups[cu][st].append(line)
     for cu, *prop in pec_rows:
-        groups[cu]["peculiar"].append(_line(names, *prop))
+        groups[cu]["peculiar"].append(noted(*prop))
 
     lenses = []
     for cu, cname in chosen:
@@ -307,4 +346,6 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
                                _sorted_lines(g["not_confirmed"]),
                                _sorted_lines(g["confirmed_exception"])))
     return DrugProfile(moiety_uuid, row[0], tuple(tags), tuple(lenses),
-                       _sorted_lines(_line(names, *r) for r in own_rows))
+                       _sorted_lines(noted(*r) for r in own_rows),
+                       _sorted_lines(noted("interacts_with", "moiety", obj)
+                                     for obj in hidden))

@@ -46,8 +46,8 @@ import sys
 import uuid
 
 from drugref import (class_grain_read, class_ruling_reach, cli_departures,
-                     curated_read, curation, graded_pairs, migration_guard,
-                     registry_read, release_state)
+                     curated_read, curation, graded_pairs, interaction_rulings,
+                     migration_guard, registry_read, release_state)
 
 
 def _print_grades(grades, heading: str) -> None:
@@ -111,6 +111,31 @@ def _grades_for(conn, subject: uuid.UUID):
             consequence=("drugref cannot answer what a drug interacts with, and an "
                          "unrankable severity would reach a client as a NULL rank")):
         return curated_read.effective_grades_for(conn, subject)
+
+
+def _print_rulings(conn, moiety: uuid.UUID, partner: uuid.UUID | None = None) -> bool:
+    """Print what reviewers ruled about this drug and other NAMED drugs (#204).
+
+    A "yes" alerts with no severity, so `curated_ddi_pair`, which holds grades, never
+    shows it. A "no" removes nothing; where an alert disagrees with it the line says
+    "the prescribing alert still fires". This command lists curated grades only, so an
+    alert from `exact_ddi_pair` or `ddi_candidate_pair` is not itself printed here.
+    ONE LOOKUP ANSWERS BOTH DIRECTIONS (these rulings are symmetric), so the pair form
+    filters it to `partner`. Returns whether it printed: a pair a reviewer has ruled on
+    is not an "ABSENT RULE". Silent when there is nothing, which is the usual case.
+    CALLED AFTER THE "INCOMPLETE" BANNERS: on a database without db/108 the guard below
+    aborts the command, and it must not take those banners with it.
+    """
+    with migration_guard.guarded(
+            conn, relations=(interaction_rulings.EXCEPTION_VIEW,), migration="108",
+            consequence="drugref cannot show what a reviewer ruled about this drug"):
+        ruled = [p for p in interaction_rulings.ruled_partners(conn, moiety)
+                 if partner in (None, p.partner_moiety)]
+    if ruled:
+        print(f"reviewer rulings on {moiety} with another drug: {len(ruled)}")
+        for p in ruled:
+            print(interaction_rulings.render_ruled_partner(p))
+    return bool(ruled)
 
 
 EXIT_INCOMPLETE = cli_departures.EXIT_INCOMPLETE   # defined there (leaf module)
@@ -294,9 +319,10 @@ def _handle_interactions(conn, args) -> int:
         incomplete = _report_orphans(conn, {args.moiety})
         incomplete |= bool(cli_departures.report_departures(
             conn, [(args.moiety, None)]))
-        print("note: rules are DIRECTIONAL (db/006) -- this lists only rules drugref "
-              "states with this moiety as the SUBJECT. Ask about a specific pair to "
-              "search both directions.")
+        _print_rulings(conn, args.moiety)
+        print("note: rules are DIRECTIONAL (db/006) -- the grades are only those "
+              "drugref states with this moiety as the SUBJECT. Ask about a specific "
+              "pair to search both directions.")
         return EXIT_INCOMPLETE if incomplete else 0
 
     if args.moiety == args.against:
@@ -325,6 +351,7 @@ def _handle_interactions(conn, args) -> int:
     orphaned = _report_orphans(conn, {args.moiety, args.against})
     departed = cli_departures.report_departures(
         conn, [(args.moiety, args.against), (args.against, args.moiety)])
+    ruled = _print_rulings(conn, args.moiety, args.against)
     if departed or orphaned:
         return EXIT_INCOMPLETE
     if not found and departed is None:
@@ -332,7 +359,7 @@ def _handle_interactions(conn, args) -> int:
         print("drugref holds no curated grade for this pair in either direction, but "
               "could not check whether a reviewed class grade dropped out (see "
               "stderr), so this is not a complete answer.")
-    elif not found:
+    elif not found and not ruled:
         # NOT "no interaction", AND NOT "safe". drugref has not asserted anything about
         # this pair; saying so plainly is the only honest rendering, and a command that
         # editorialised here would be making a clinical claim the data does not support.
@@ -350,7 +377,8 @@ def register(commands) -> None:
     """
     interactions = commands.add_parser(
         "interactions",
-        help="drugref's curated grades for one moiety, or between two")
+        help="drugref's curated grades, and what reviewers ruled about named drug "
+             "pairs, for one moiety or between two")
     # TYPED AS `uuid.UUID` so a malformed identifier fails at the boundary, with
     # argparse naming the offending value -- rather than three layers down as a psycopg
     # error that names a query the user never wrote.

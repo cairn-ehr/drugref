@@ -13,26 +13,26 @@
 
 ## ⇒ NEXT
 
-**Built 2026-12-23 on the owner's rulings, pull request open:** issues 222 (`db/107`: a "no" to a label statement is
-asked again when the labels read stronger), 402 (publish refuses while a signed class lab-effect ruling's member list is
-unproven) and 405 (the archive carries who saw an ingest's "no effect"). **Run `drugref audit no-effect` after each
-ingest**: publish refuses until a reviewer has. **⇒ NEXT (agent): build issue 204 once its design is ruled on. ⇒
-OWNER:** (1) **issue 204's [design](superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md), §5**:
-does "drug X interacts with class K" alert for every member of K (up to about 141,000 pairs; 28,000 today)? Recommended:
-drug-with-drug answers only, for now. **Curators must not work `interacts_with` questions until it is built.** (2)
-Review the pull request; confirm the builder's calls of issues 394–396, 321 and 222 (a `holds` is never asked again).
-(3) Decide **issues 406** (the "no effect" list is CLI-only, "seen" unsigned), **412** and **413**. (4) Close issues 97
-and 98: `db/035` fixed both. (5) Walk both screens on a scratch copy of `drugref_items389` at `db/107`, judging issue
-400. (6) **Make #124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a
-PR description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
-`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
-prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
-one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
-screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not
-send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of
-`curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py`; a new authenticated route in one of the three
-lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure
-helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Built 2026-12-23 on the owner's rulings, pull requests 410 (merge first) and 411:** issues 222 (`db/107`: a "no" to a
+label statement is asked again when the labels read stronger), 402 (publish refuses while a signed class lab-effect
+ruling's member list is unproven) and 405 (the archive carries who saw an ingest's "no effect"). **Run
+`drugref audit no-effect` after each ingest**: publish refuses until then. And issue 204 (`db/108`): a reviewer's "yes"
+on two drugs alerts, ungraded; a "no" never removes an alert; a class answer changes none (owner: "for now"). **Curators
+may work the `interacts_with` questions once `db/108` is in. ⇒ NEXT (agent): nothing queued. ⇒ OWNER:** (1) Issue 204,
+later, if wanted: a class "yes" confirmed for every member (its design, §5, option C). (2) Review both; confirm the
+builder's calls of issues 394–396 and 321. (3) Decide **issues 406** (the "no effect" list is CLI-only, "seen" unsigned)
+and **412–415** (from the two final reviews). (4) Close issues 97 and 98: `db/035` fixed both. (5) Walk both screens on
+a scratch copy of `drugref_items389` at `db/108`, judging issue 400. (6) **Make #124's check required** (branch
+protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is meant only alone on
+its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`, under READ
+COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling write in
+the service commits through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle` first). Service
+`lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a request failed:
+`invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the screen says
+"unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py`; a new authenticated route in one of the three lists in
+`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a
+test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
 SAVED, not signed. **Live Rust tests need `db/104`+** (service README). **Not done:** biotin rulings; live GUI walk. **⇒
@@ -107,8 +107,8 @@ clinically reviewed, and the read says so.
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #204, #285, #385, #400, #406,
-#412, #413;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223,
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406, #412,
+#413, #414, #415;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223,
 #224.** **Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
 parser on current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).

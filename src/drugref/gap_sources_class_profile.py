@@ -32,9 +32,12 @@ CLASS_PROFILE_GAP_SOURCES = {
             "(SELECT string_agg(class_name, ', ' "
             "ORDER BY class_name) FROM drugref.substance_class "
             "WHERE class_uuid = ANY(" + _V + ".raising_classes)) || "
-            "'. Answer: holds, does not hold, or cannot be established. "
-            # True of every answer: no alert-path view reads the rulings (#204).
-            "Answering does not change prescribing alerts.'"),
+            "'. Answer: holds, does not hold, or cannot be established. ' || "
+            # #204, db/108: only a "holds" on two named drugs reaches an alert.
+            "CASE WHEN relationship = 'interacts_with' AND object_kind = 'moiety' "
+            "THEN 'Answering \"holds\" raises a prescribing alert marked \"severity "
+            "not graded\"; \"does not hold\" removes no alert.' "
+            "ELSE 'Answering does not change prescribing alerts.' END"),
     },
     # Gap kind 20. The view lists only machine-read STRENGTH levels no curator has ruled
     # on, or ruled "does not hold" / "cannot be established" on when the labels read
@@ -73,6 +76,7 @@ CLASS_PROFILE_GAP_SOURCES = {
             "'; they now read stronger, and that ruling stands until you rule again. ' "
             "END || '"
             "Answer: holds, does not hold, or cannot be established. "
+            # Still true after db/108: an answer about a whole class alerts nobody.
             "Answering does not change prescribing alerts.'"),
     },
 }

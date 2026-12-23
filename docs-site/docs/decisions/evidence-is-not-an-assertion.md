@@ -46,11 +46,11 @@ curation creates clinical judgement*, and this slice holds that line exactly:
 - `spl_ddi_pair` aggregates that to one row per unordered pair, so `count(*)` **is** the candidate-pair count
   and is directly comparable with the other sources' figures.
 
-**And SPL is deliberately NOT an arm of `exact_ddi_pair`.** That view means *an authority asserted these two
-drugs interact*. SPL evidence, read without relation extraction, means *a label's interactions section names
-both*. The second is a weaker claim, and **a read path that cannot tell them apart makes the stronger one
-unfalsifiable**. A consumer wanting both takes the union explicitly, and can always see which source said
-what.
+**And SPL is deliberately NOT an arm of `exact_ddi_pair`.** That view means *an authority, or a drugref
+reviewer, asserted these two drugs interact*. SPL evidence, read without relation extraction, means *a
+label's interactions section names both*. The second is a weaker claim, and **a read path that cannot tell
+them apart makes the stronger one unfalsifiable**. A consumer wanting both takes the union explicitly, and
+can always see which source said what.
 
 The potency band is refused for the same reason and one more. FDA's own guidance bands ciprofloxacin as a
 *moderate* CYP1A2 inhibitor while naming tizanidine as the substrate against which it behaves as a *strong*
@@ -75,7 +75,8 @@ sentence a clinician wants to be reminded of. A mention with no advice cannot do
 - it is a statement about what **the label's text says**, quoted by offsets a reader can check, not a claim
   that the drugs interact;
 - it is **not on the alert path** and is not an arm of `exact_ddi_pair`;
-- it is **never promoted** to a curated assertion except by a curator's `holds` ruling, with its own provenance;
+- it is **never promoted** to a curated assertion except by a curator's `holds` ruling, with its own provenance
+  (and that ruling, being about a whole class, [raises no alert](interaction-rulings-and-alerts.md));
 - the reader **refuses rather than guesses**: it reads only a closed set of strength phrases, and a span with
   none reads `not_read` (76.5% of spans at the shipped run). It does **not** attribute a phrase to the class:
   it reads any strength phrase in the scope, so a miss is another drug's advice in the same sentence or block

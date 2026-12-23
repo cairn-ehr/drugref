@@ -1349,8 +1349,8 @@ member with nothing recorded is **not confirmed** — never "safe" — and becom
   `class_subclass_only_property` ([#209](https://github.com/cairn-ehr/drugref/issues/209)), so what a
   subclass-only drug inherits is SQL, not only Python. Both CLOSED by PR #211.
 - **Filed by the final review**: [#204](https://github.com/cairn-ehr/drugref/issues/204) — interaction
-  rulings change the class-profile views but never the prescribing-alert path. **Owner design call; curators
-  hold off interaction questions until it is decided.**
+  rulings change the class-profile views but never the prescribing-alert path. **Built 2026-12-23
+  (`db/108`).**
 - **Filed by the pre-merge review** (which also added `db/063`: one orientation per drug pair, no
   self-pairs): [#206](https://github.com/cairn-ehr/drugref/issues/206) — the observed denominator counts an
   interaction partner that is itself a member; [#207](https://github.com/cairn-ehr/drugref/issues/207) — a
@@ -1420,7 +1420,7 @@ counts. The run's `source_checksum` now also covers the UNII_Names file and the 
 `open_question.priority_rank` is derived from an optional per-kind `rank_sql`, and `question_worklist` sorts by it
 within a kind, after the cheapest unchecked tier. Unconfirmed label class statements on the same tier now list
 contraindicated first, monitor last (design §6.4). No surface lists the worklist yet; a GUI or CLI listing is
-future work, gated by #204. PROJECT-NOTES § "The worklist
+future work (no longer gated: #204 was built 2026-12-23). PROJECT-NOTES § "The worklist
 priority rank".
 
 ### FDA-CYP official names (#226) ✅ DONE (2026-11-14) — no migration, on `drugref_fdacyp226`
@@ -1922,15 +1922,22 @@ deleted once its findings are written, so the table no longer only grows; suite 
 2026-12-22.
 
 
-### Three owner rulings of 2026-12-23 (#222, #402, #405) ✅ BUILT (2026-12-23) — `db/107`; #204 DESIGNED
+### Three owner rulings of 2026-12-23 (#222, #402, #405) ✅ BUILT (2026-12-23) — `db/107`
 **#222:** a "does not hold" or "cannot be established" on a label's class statement is asked again when a later release
 reads stronger than when the ruling was made. **#402:** `drugref publish` refuses, and names the rulings, while a signed
 class lab-effect ruling's member list is covered by no valid signature. **#405:** the release archive carries who had
 seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Left for the owner from the final
 review: **issue 412** (which label level a "no" records) and **issue 413** (a withdrawn question that comes back stays
-hidden). **#204** is ruled ("yes" raises an ungraded alert, "no" never silences one) and has a draft design
-(`superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md`). It waits on the owner: does an answer
-about a class alert for every member? PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+hidden). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+
+### Interaction rulings reach the prescribing alerts (#204) ✅ BUILT (2026-12-23) — `db/108`
+A reviewer's "yes" on two named drugs raises an alert with no severity. A "no" never removes an alert; it is shown
+beside it. An answer about a whole class changes no alert, and the help page says so (owner: option A "for now"). Suite
+4557 → 4597. Left for the owner from the final review: **issue 414** (a class "no" hides an upstream class interaction
+on the help page while its alerts still fire) and **issue 415** (the new alert rows show no signature status).
+**Possible later step (option C, not scheduled):** a reviewer confirms, seeing the member list, that a class "yes" is
+meant for every member; needs a new field on the ruling and so a new signature version. PROJECT-NOTES § "Interaction
+rulings reach the prescribing alerts".
 
 
 ### Slice 6 — HTTP public API
