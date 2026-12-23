@@ -243,8 +243,10 @@ def test_both_authorities_appear_for_one_pair_rather_than_one_hiding_the_other(c
         `DISTINCT ON (moiety_lo, moiety_hi)` already yields at most one row
         per pair before this view sees it.
       * The two arms can never collide with EACH OTHER: `relationship` is
-        non-NULL only in arm 1 and NULL only in arm 2; `severity` is the
-        mirror image. No row from one arm can equal a row from the other.
+        NULL only in arm 2, and `severity` is non-NULL only there. No row
+        from one arm can equal a row from the other. (db/108's arm 3, a
+        reviewer's "holds", sets `relationship` too and differs from arm 1 by
+        `candidate_source` DRUGREF.)
     UNION ALL remains the correct choice on the stated harm-direction
     argument (cheap, and it survives a future column removing one of the
     distinguishers above), but this test is not evidence for that choice
@@ -262,6 +264,29 @@ def test_both_authorities_appear_for_one_pair_rather_than_one_hiding_the_other(c
         "SELECT candidate_source FROM drugref.exact_ddi_pair "
         "ORDER BY candidate_source").fetchall()
     assert sources == [("DRUGCENTRAL",), ("MED-RT",)]
+
+
+@pytest.mark.usefixtures("conn")
+def test_effective_rank_keeps_a_stated_grade_and_passes_an_ungraded_pair(conn):
+    """db/108. Consumers threshold on effective_rank. A graded pair must keep its own
+    rank there (a constant 0 would let every pair through every threshold), and a pair
+    nobody graded is 0, so it passes every threshold instead of dropping out."""
+    run = _run(conn)
+    a, b, c = (_moiety(conn, run, n) for n in ("a", "b", "c"))
+    _assert_row(conn, run, "X", a, b, "A/B [VA]", band="Significant")
+    conn.execute(
+        "INSERT INTO drugref.moiety_contraindication "
+        "(subject_moiety_uuid, object_moiety_uuid, relationship, source, ingest_run) "
+        "VALUES (%s, %s, 'CI_ChemClass', 'MED-RT', %s)",
+        (a, c, _run(conn, "MED-RT", "medrt_run", "2026.07.06")))
+    graded, ungraded = conn.execute(
+        "SELECT severity_rank, effective_rank FROM drugref.exact_ddi_pair "
+        "ORDER BY candidate_source").fetchall()
+    assert graded[0] == graded[1] and graded[1] > 1        # "moderate", as stated
+    assert ungraded == (None, 0)
+    assert conn.execute(
+        "SELECT candidate_source FROM drugref.exact_ddi_pair "
+        "WHERE effective_rank <= 1").fetchall() == [("MED-RT",)]
 
 
 @pytest.mark.usefixtures("conn")

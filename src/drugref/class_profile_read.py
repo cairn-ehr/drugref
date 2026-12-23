@@ -3,7 +3,8 @@
 The SQL views (db/059-db/066; db/062, db/064 and db/065 replace class_property,
 db/063 class_property_member) are the consumer contract -- a prescribing front end reads
 them directly. This module only turns their rows into frozen dataclasses with NAMES
-instead of UUIDs so the `drugref profile` command can print them. All SQL lives here.
+instead of UUIDs so the `drugref profile` command can print them. All SQL lives here,
+except the read of what a ruling does to the alerts (`interaction_rulings`).
 
 Every tuple is sorted so output and tests are stable: properties by name, then
 relationship; label statements strongest level first (then the all-clear, then
@@ -115,6 +116,9 @@ class DrugProfile:
     class_tags: tuple[tuple[uuid.UUID, str], ...]
     lenses: tuple[DrugLens, ...]
     own_properties: tuple[PropertyLine, ...]  # filled only for a drug with no class tag
+    # Interactions a reviewer ruled out that still alert and that no line above shows:
+    # the "no" removed the property, so without this the page would be silent (#204).
+    ruled_out: tuple[PropertyLine, ...] = ()
 
 
 def _names(conn: psycopg.Connection, uuids) -> dict[uuid.UUID, str]:
@@ -134,10 +138,11 @@ def _line(names, rel, kind, obj) -> PropertyLine:
 
 
 def _asserted_note(rel, kind, asserted_by) -> str:
-    """The note for a property ASSERTED on a class. A class "interacts with drug X" on
-    DRUGREF's word alone only through X's own ruling about that class, and such an
-    answer alerts for no member. An upstream rule for the same pair does alert."""
-    if (rel, kind) == ("interacts_with", "moiety") and list(asserted_by) == ["DRUGREF"]:
+    """The note for a property ASSERTED on a class. DRUGREF asserts a class "interacts
+    with drug X" only when X itself was ruled to interact with that class, and such an
+    answer alerts for no member. The note stays when an upstream source states the same
+    rule: that rule alerts only for members filed on its own axis."""
+    if (rel, kind) == ("interacts_with", "moiety") and "DRUGREF" in asserted_by:
         return interaction_rulings.CLASS_YES
     return ""
 
@@ -303,10 +308,14 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
     own_rows = [] if tags else conn.execute(
         "SELECT relationship, object_kind, object_uuid FROM drugref.member_property "
         "WHERE moiety_uuid = %s", (moiety_uuid,)).fetchall()
-    names = _names(conn, {r[3] for r in standing_rows} | {r[3] for r in pec_rows}
-                   | {a for r in standing_rows for a in r[5]}
-                   | {r[2] for r in own_rows})
     notes = interaction_rulings.alert_notes(conn, [moiety_uuid])
+    shown = ({r[3] for r in standing_rows} | {r[3] for r in pec_rows}
+             | {r[2] for r in own_rows})
+    hidden = sorted(obj for (_m, obj), note in notes.items()
+                    if note == interaction_rulings.ALERT_STILL_FIRES
+                    and obj not in shown)
+    names = _names(conn, shown | {a for r in standing_rows for a in r[5]}
+                   | set(hidden))
 
     def noted(rel, kind, obj) -> PropertyLine:
         return replace(_line(names, rel, kind, obj),
@@ -337,4 +346,6 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
                                _sorted_lines(g["not_confirmed"]),
                                _sorted_lines(g["confirmed_exception"])))
     return DrugProfile(moiety_uuid, row[0], tuple(tags), tuple(lenses),
-                       _sorted_lines(noted(*r) for r in own_rows))
+                       _sorted_lines(noted(*r) for r in own_rows),
+                       _sorted_lines(noted("interacts_with", "moiety", obj)
+                                     for obj in hidden))

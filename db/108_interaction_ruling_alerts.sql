@@ -11,8 +11,9 @@
 --   * an answer about a whole CLASS raises and removes nothing, for now. Fanned out,
 --     the open label questions alone would cover ~141,000 pairs (28,000 alert today).
 --
--- Three parts: exact_ddi_pair gains an arm and a column, ruled_interaction_exception is
--- new, and the COMMENTs that said "rulings do not reach the alert path" are re-issued.
+-- Four parts: exact_ddi_pair gains an arm and a column, ruled_interaction_exception is
+-- new, the COMMENTs that said "rulings do not reach the alert path" are re-issued, and
+-- the questions already on the worklist stop saying an answer changes no alert.
 
 -- ---------------------------------------------------------------------------
 -- 1. exact_ddi_pair -- a third arm, and effective_rank
@@ -20,9 +21,11 @@
 -- An arm and not a view of its own: a consumer that forgot to read a new view would
 -- miss warnings and nothing would say so. Arms 1 and 2 are db/049's, unchanged.
 --
--- effective_rank IS db/038's RULE (COALESCE(severity_rank, 0)). `severity_rank <= 2` is
--- NULL, so not true, for a pair nobody graded: a consumer thresholding on it drops the
--- pair in silence. 0 passes every threshold. It is APPENDED, so no column moves.
+-- effective_rank IS db/038's FORMULA (COALESCE(severity_rank, 0)). `severity_rank <= 2`
+-- is NULL, so not true, for a pair nobody graded: a consumer thresholding on it drops
+-- the pair in silence. 0 passes every threshold. It is APPENDED, so no column moves.
+-- THE MEANING OF 0 DIFFERS FROM db/038: there it marks a severity the schema cannot
+-- rank (a fault), here one that nobody stated, which is every MED-RT and DRUGREF row.
 CREATE OR REPLACE VIEW drugref.exact_ddi_pair AS
 SELECT u.*, COALESCE(u.severity_rank, 0)::smallint AS effective_rank
 FROM (
@@ -64,20 +67,25 @@ COMMENT ON VIEW drugref.exact_ddi_pair IS
     'ON THE ALERT PATH: every EXACT drug-drug pair an upstream authority asserts or a '
     'drugref reviewer confirmed. KEYED UNORDERED (moiety_lo, moiety_hi), because "am I '
     'about to co-prescribe these two?" is an unordered question; a source that DOES '
-    'assert a direction keeps it in subject_moiety/object_moiety. One row per source, so '
-    'a pair can appear more than once. candidate_source DRUGREF is a reviewer''s live '
+    'assert a direction keeps it in subject_moiety/object_moiety. One row per source '
+    'record, never folded, so a pair can appear more than once, also from one source '
+    '(MED-RT may state it in both directions). candidate_source DRUGREF is a reviewer''s live '
     '"holds" on two named drugs (curated_property_ruling, #204): SEVERITY NOT GRADED, '
     'upstream_release is the release reviewed and ingested_at the time of the ruling. A '
     'ruling about a whole CLASS is not here and is not expanded. A reviewer''s '
-    '"does_not_hold" removes nothing: read ruled_interaction_exception beside this view. '
-    'NOT A SUPERSET OF ddi_candidate_pair, which expands CLASS rules: a consumer wanting '
-    'everything reads both. severity is NULL wherever none was stated; THRESHOLD ON '
+    '"does_not_hold" removes no upstream row: read ruled_interaction_exception beside this '
+    'view. A reviewer''s own DRUGREF row goes when that ruling is superseded by another '
+    'answer. NOT A SUPERSET OF ddi_candidate_pair, which expands CLASS rules: a consumer '
+    'wanting every alert reads this view, ddi_candidate_pair and curated_ddi_pair. '
+    'severity is NULL wherever none was stated; THRESHOLD ON '
     'effective_rank, NEVER ON severity_rank. To count what UPSTREAM sources hold, leave '
     'out candidate_source DRUGREF.';
 COMMENT ON COLUMN drugref.exact_ddi_pair.effective_rank IS
     'severity_rank, or 0 where no severity was stated. 0 is the most cautious value and '
     'passes every `effective_rank <= n` threshold; NULL would silently fail it. 0 means '
-    '"not graded", never "most severe" (same rule as curated_ddi_pair, db/038).';
+    '"not graded", never "most severe". Same formula as curated_ddi_pair (db/038), but '
+    'there 0 marks a severity the schema cannot rank. ORDER BY effective_rank lists '
+    'ungraded rows first: when picking one row per pair, do not let a 0 hide a stated grade.';
 
 -- ---------------------------------------------------------------------------
 -- 2. ruled_interaction_exception -- a reviewer's "no", joined and never subtracted
@@ -163,3 +171,21 @@ COMMENT ON VIEW drugref.gap_unconfirmed_class_property IS
     'answer changes an alert (#204). '
     'FROZEN GAP KEY, forever once released: '
     'CLASSPROP:<moiety_uuid>:<relationship>:<object_kind>:<object_uuid>.';
+
+-- ---------------------------------------------------------------------------
+-- 4. Questions already on the worklist
+-- ---------------------------------------------------------------------------
+-- open_question stores each question's text, and only an ingest re-derives it. Until
+-- the next one, a drug-with-drug question would go on ending "Answering does not change
+-- prescribing alerts" while its "holds" raises one from this migration on. The new
+-- sentence is the registry's own (gap_sources_class_profile.py);
+-- tests/test_interaction_ruling_alerts.py runs this statement against it, so the two
+-- cannot drift. Class and condition questions keep the old sentence: it is still true.
+UPDATE drugref.open_question
+SET    question_text = replace(
+           question_text,
+           'Answering does not change prescribing alerts.',
+           'Answering "holds" raises a prescribing alert marked "severity not graded"; '
+           || '"does not hold" removes no alert.')
+WHERE  gap_kind = 'unconfirmed_class_property'
+  AND  gap_key LIKE 'CLASSPROP:%:interacts_with:moiety:%';

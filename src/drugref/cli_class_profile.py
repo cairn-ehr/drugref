@@ -118,6 +118,7 @@ def render_drug_profile(p: cpr.DrugProfile) -> list[str]:
     if p.own_properties:
         out.append("  own properties (no class tag):")
         out.extend(f"    {_prop(x)}" for x in p.own_properties)
+    out.extend(f"  ruled out by a reviewer: {_prop(x)}" for x in p.ruled_out)
     return out
 
 
@@ -158,6 +159,14 @@ def _handle_rule(conn, args) -> int:
         level = (curation_property.label_level(conn, args.moiety, args.object)
                  if on_label else None)
         reopened = curation_property.reopened_by(conn, rid) if on_label else None
+        # What the answer does to the prescribing alerts (#204, db/108). A "holds" on
+        # two drugs alerts from this COMMIT on, so the curator is told here.
+        effect = ""
+        if args.moiety and args.relationship == "interacts_with":
+            fires = interaction_rulings.alert_notes(conn, [args.moiety]).get(
+                (args.moiety, args.object)) == interaction_rulings.ALERT_STILL_FIRES
+            effect = interaction_rulings.effect_on_alerts(
+                args.object_kind, args.verdict, fires)
         conn.commit()  # the writer never commits; the CLI owns the transaction
     except ValueError as exc:
         conn.rollback()
@@ -191,6 +200,8 @@ def _handle_rule(conn, args) -> int:
         print("drugref: note: a class does_not_hold only withdraws this class's own "
               "earlier holds; an observed property, or one asserted on an ancestor, "
               "still stands", file=sys.stderr)
+    if effect:
+        print(f"drugref: note: {effect}", file=sys.stderr)
     return 0
 
 

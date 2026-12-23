@@ -47,10 +47,10 @@ curation creates clinical judgement*, and this slice holds that line exactly:
   and is directly comparable with the other sources' figures.
 
 **And SPL is deliberately NOT an arm of `exact_ddi_pair`.** That view means *an authority, or a drugref
-reviewer, asserted these two drugs interact*. SPL evidence, read without relation extraction, means *a label's interactions section names
-both*. The second is a weaker claim, and **a read path that cannot tell them apart makes the stronger one
-unfalsifiable**. A consumer wanting both takes the union explicitly, and can always see which source said
-what.
+reviewer, asserted these two drugs interact*. SPL evidence, read without relation extraction, means *a
+label's interactions section names both*. The second is a weaker claim, and **a read path that cannot tell
+them apart makes the stronger one unfalsifiable**. A consumer wanting both takes the union explicitly, and
+can always see which source said what.
 
 The potency band is refused for the same reason and one more. FDA's own guidance bands ciprofloxacin as a
 *moderate* CYP1A2 inhibitor while naming tizanidine as the substrate against which it behaves as a *strong*

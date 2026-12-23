@@ -6,15 +6,24 @@ raises and removes nothing, and the help page says so.
 """
 import argparse
 import contextlib
+import datetime
+import pathlib
+import re
+import uuid
 
 import psycopg
 import pytest
 
-from drugref import (class_profile_read, cli_class_profile, cli_interactions,
+from drugref import (class_profile_read, cli, cli_class_profile, cli_interactions,
                      curation_property, interaction_rulings, questions, spl_evidence)
 from drugref.ingest import spl_checks
 from tests import class_profile_world as w
 from tests.test_spl_class_schema import KEY, _label, _occ, world  # noqa: F401  (fixture)
+
+
+FIRES = interaction_rulings.ALERT_STILL_FIRES
+YES = interaction_rulings.CLASS_YES
+NO = interaction_rulings.CLASS_NO
 
 
 @pytest.fixture
@@ -83,6 +92,24 @@ def test_a_superseded_yes_stops_alerting(conn, pair):
     assert _exceptions(conn) == [(min(x, y), max(x, y), "Dr R", "2026.07.06", False)]
 
 
+def test_each_new_answer_replaces_the_last_one_everywhere(conn, pair, capsys):
+    """Three places read "the live answer on two drugs": the alert arm, the exception
+    view and the command. A superseded answer must be gone from all three at once."""
+    _r, x, y = pair
+    lo, hi = min(x, y), max(x, y)
+    _rule(conn, x, y, "does_not_hold")
+    _rule(conn, x, y, "holds", against="2026.08.03")
+    assert [(a[0], a[1], a[2], a[-1]) for a in _alerts(conn)] == [
+        (lo, hi, "DRUGREF", "2026.08.03")]
+    assert _exceptions(conn) == []
+    out = _ask(conn, capsys, x, y)[1]
+    assert out.count("INTERACTS") == 1 and "NOT to interact" not in out
+    # Taking one's own "yes" back is the one way an alert goes: it was the reviewer's.
+    _rule(conn, x, y, "cannot_establish")
+    assert _alerts(conn) == [] and _exceptions(conn) == []
+    assert "reviewer rulings" not in _ask(conn, capsys, x, y)[1]
+
+
 def test_a_no_leaves_an_upstream_alert_in_place(conn, pair):
     r, x, y = pair
     w.moiety_ci(conn, r, x, y)
@@ -106,18 +133,23 @@ def test_a_no_knows_that_a_class_rule_still_alerts(conn, pair, flip):
         "SELECT count(*) FROM drugref.ddi_candidate_pair").fetchone() == (1,)
 
 
-def test_a_no_knows_that_a_graded_class_pair_rule_still_alerts(conn, pair):
-    """Class x class rules alert through curated_ddi_pair alone."""
+@pytest.mark.parametrize("flip", [False, True])
+def test_a_no_knows_that_a_graded_class_pair_rule_still_alerts(conn, pair, flip):
+    """Class x class rules alert through curated_ddi_pair alone, and it names a subject:
+    the rule is stated from x's class, then from y's, so both sides are asked."""
     r, x, y = pair
     kx, ky = (w.klass(conn, r, n, concept_type="MoA") for n in ("KX", "KY"))
     w.member(conn, r, x, kx, "has_MoA")
     w.member(conn, r, y, ky, "has_MoA")
-    w.class_pair_ci(conn, r, kx, ky)
-    w.curated_class_ci(conn, kx, ky)
-    assert conn.execute(
-        "SELECT count(*) FROM drugref.curated_ddi_pair").fetchone() == (1,)
+    subject, other = (ky, kx) if flip else (kx, ky)
+    w.class_pair_ci(conn, r, subject, other)
+    w.curated_class_ci(conn, subject, other)
     _rule(conn, x, y, "does_not_hold")
     assert _exceptions(conn)[0][-1] is True
+    count = "SELECT count(*) FROM drugref."
+    assert conn.execute(count + "curated_ddi_pair").fetchone() == (1,)   # still there
+    assert conn.execute(count + "ddi_candidate_pair").fetchone() == (0,)
+    assert _alerts(conn) == []                       # so only that view made it fire
 
 
 # --- the figures an ingest is judged on -----------------------------------------------
@@ -170,6 +202,32 @@ def test_a_drug_pair_question_says_what_each_answer_does_to_alerts(conn, pair):
     assert "does not change prescribing alerts" not in text
 
 
+def test_db108_rewrites_a_question_already_on_the_worklist(conn, pair):
+    """Question text is stored, and only an ingest re-derives it. Without this a
+    reviewer would read "does not change prescribing alerts" on a question whose "holds"
+    now raises one. Runs db/108's own UPDATE, so its sentence cannot drift from the
+    one the registry writes."""
+    r, x, _y = pair
+    _observed(conn, r, w.klass(conn, r, "K"), lambda m: w.moiety_ci(conn, r, m, x))
+    new = _question_text(conn, r)
+    conn.execute("UPDATE drugref.open_question SET question_text = regexp_replace("
+                 "question_text, 'Answering .*$', "
+                 "'Answering does not change prescribing alerts.')")
+    assert _question_text_stored(conn) != new
+    sql = (pathlib.Path(__file__).parents[1] / "db"
+           / "108_interaction_ruling_alerts.sql").read_text()
+    (update,) = re.findall(r"^UPDATE drugref\.open_question.*?;$", sql, re.M | re.S)
+    conn.execute(update)
+    assert _question_text_stored(conn) == new
+
+
+def _question_text_stored(conn):
+    ((text,),) = conn.execute(
+        "SELECT question_text FROM drugref.open_question WHERE is_current "
+        "AND gap_kind = 'unconfirmed_class_property'").fetchall()
+    return text
+
+
 def test_a_class_question_still_says_answering_changes_no_alert(conn, pair):
     r, *_ = pair
     q = w.klass(conn, r, "Q")
@@ -179,11 +237,6 @@ def test_a_class_question_still_says_answering_changes_no_alert(conn, pair):
 
 
 # --- the help page ---------------------------------------------------------------------
-
-FIRES = interaction_rulings.ALERT_STILL_FIRES
-YES = interaction_rulings.CLASS_YES
-NO = interaction_rulings.CLASS_NO
-
 
 def _class_page(conn, k):
     return cli_class_profile.render_class_profile(
@@ -204,6 +257,10 @@ def test_a_rejected_interaction_that_still_alerts_says_so(conn, pair):
     assert f"    confirmed exception: m3 ({FIRES})" in _class_page(conn, k)
     assert (f"    confirmed exception: interacts_with moiety xdrug ({FIRES})"
             in _drug_page(conn, ms[-1]))
+    assert len([ln for ln in _drug_page(conn, ms[-1]) if FIRES in ln]) == 1  # said once
+    # x's page lost the line: the "no" removed the property, and no class of x's has it.
+    assert (f"  ruled out by a reviewer: interacts_with moiety m3 ({FIRES})"
+            in _drug_page(conn, x))
 
 
 def test_a_rejected_interaction_with_no_alert_claims_none(conn, pair):
@@ -212,6 +269,7 @@ def test_a_rejected_interaction_with_no_alert_claims_none(conn, pair):
     ms = _observed(conn, r, k, lambda m: w.moiety_ci(conn, r, m, x))
     _rule(conn, ms[-1], x, "does_not_hold")
     assert "    confirmed exception: m3" in _class_page(conn, k)
+    assert not [ln for ln in _drug_page(conn, x) if "ruled out" in ln]
 
 
 def test_a_class_yes_says_it_raises_no_alert_wherever_it_shows(conn, pair):
@@ -230,15 +288,21 @@ def test_a_class_yes_says_it_raises_no_alert_wherever_it_shows(conn, pair):
             in _class_page(conn, own))
 
 
-def test_a_class_yes_an_upstream_rule_also_states_carries_no_note(conn, pair):
-    """MED-RT's own rule alerts for every member, so "raises no alert" would mislead."""
+def test_a_class_yes_keeps_its_note_when_an_upstream_rule_states_the_same(conn, pair):
+    """A rule existing is not an alert firing. MED-RT's rule alerts only for members
+    filed on its own axis, and y is not (has_EPC against CI_MoA): leaving the note out
+    would show an interaction with no caveat while nothing alerts. The note is about
+    the reviewer's answer, so it is true whether or not the upstream rule alerts."""
     r, x, y = pair
     k = w.klass(conn, r, "K")
     w.member(conn, r, y, k)
     w.class_ci(conn, r, x, k)
     _rule(conn, x, k, "holds", kind="class")
-    for page in (_class_page(conn, k), _drug_page(conn, y), _drug_page(conn, x)):
-        assert not [line for line in page if YES in line]
+    assert conn.execute(
+        "SELECT count(*) FROM drugref.ddi_candidate_pair").fetchone() == (0,)
+    for page, about in ((_class_page(conn, k), "xdrug"), (_drug_page(conn, y), "xdrug"),
+                        (_drug_page(conn, x), "class K")):
+        assert [ln for ln in page if about in ln and YES in ln], page
 
 
 def test_a_class_yes_shows_the_note_for_a_drug_with_no_class(conn, pair):
@@ -302,6 +366,59 @@ def test_interactions_prints_the_exception_beside_the_alert(conn, pair, capsys):
     _code, out = _ask(conn, capsys, x, y)
     assert f"{y}  ydrug: ruled NOT to interact; {FIRES}" in out
     assert "ABSENT RULE" not in out and "safe" not in out.lower()
+
+
+def test_a_no_with_no_alert_is_not_printed_as_a_safety_finding(conn, pair, capsys):
+    _r, x, y = pair
+    _rule(conn, x, y, "does_not_hold")
+    for against in (None, y):
+        out = _ask(conn, capsys, x, against)[1]
+        assert ("ydrug: ruled NOT to interact; one reviewer's reading, not a safety "
+                "finding (Dr R,") in out
+
+
+def test_cannot_establish_is_never_printed_as_a_no(conn, pair, capsys):
+    """It is neither a warning nor an exception, so the pair stays an absent rule."""
+    _r, x, y = pair
+    _rule(conn, x, y, "cannot_establish")
+    for against in (None, y):
+        out = _ask(conn, capsys, x, against)[1]
+        assert "NOT to interact" not in out and "INTERACTS" not in out
+        assert "reviewer rulings" not in out
+    assert "ABSENT RULE" in out
+
+
+def test_a_verdict_the_renderer_does_not_know_is_refused_not_read_as_a_no():
+    odd = interaction_rulings.RuledPartner(
+        uuid.UUID(int=1), "ydrug", "cannot_establish", False, "Dr R", "2026",
+        datetime.datetime(2026, 12, 23))
+    with pytest.raises(ValueError, match="cannot_establish"):
+        interaction_rulings.render_ruled_partner(odd)
+
+
+@pytest.mark.parametrize("kind,verdict,upstream,says", [
+    ("moiety", "holds", False, "raises a prescribing alert for this pair"),
+    ("moiety", "does_not_hold", True, FIRES),
+    ("moiety", "does_not_hold", False, "removes no prescribing alert"),
+    ("moiety", "cannot_establish", False, None),
+    ("class", "holds", False, YES),
+    ("class", "does_not_hold", False, NO),
+])
+def test_profile_rule_says_what_the_answer_does_to_alerts(
+        conn, pair, monkeypatch, capsys, kind, verdict, upstream, says):
+    """The command that writes the answer is where a curator learns its effect."""
+    r, x, y = pair
+    if upstream:
+        w.moiety_ci(conn, r, x, y)
+    obj = y if kind == "moiety" else w.klass(conn, r, "K")
+    monkeypatch.setattr(cli.db, "connect", lambda dsn: contextlib.nullcontext(conn))
+    monkeypatch.setattr(conn, "commit", lambda: None)
+    assert cli.main(["--dsn", "x", "profile", "rule", "--moiety", str(x),
+                     "--relationship", "interacts_with", "--object-kind", kind,
+                     "--object", str(obj), "--verdict", verdict,
+                     "--reviewed-by", "t", "--reviewed-against", "t"]) == 0
+    err = capsys.readouterr().err
+    assert (says in err) if says else ("alert" not in err)
 
 
 def test_interactions_leaves_out_rulings_about_other_drugs(conn, pair, capsys):

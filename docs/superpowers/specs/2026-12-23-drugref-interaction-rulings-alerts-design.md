@@ -107,10 +107,22 @@ COMMENT. A table that grades drug-with-drug pairs is a separate piece of work.
 asked separately; the build follows the recommendation, and an ungraded alert stays ungraded.
 
 - **3.1** as proposed. `exact_ddi_pair` also gains `effective_rank` (0 where no severity was stated), for every source.
-- **3.2** covers drug-with-drug answers only. A "no" about a class is not spread over its members, because that would put
-  a reassuring note on pairs no reviewer looked at. The view has `alert_fires`, which reads all three alert views.
-- **3.3** as proposed, plus a note beside every class answer that it changes no alert. The note on a class "yes" is left
-  out when an upstream source states the same rule, because that rule does alert.
+- **3.2** covers drug-with-drug answers only. A "no" about a class is not spread over its members, because that would
+  put a reassuring note on pairs no reviewer looked at. The view has `alert_fires`, which reads all three alert views.
+- **3.3** as proposed, plus a note beside every class answer that it changes no alert, also when an upstream source
+  states the same rule: that rule alerts only for members filed on its own axis, so its existence proves no alert. (The
+  first build left the note out there; the final review of pull request 411 put it back.) A rejected drug pair that
+  still alerts is listed on both drugs' pages. Not covered: a class "no" that removes an upstream class interaction from
+  the class's and its members' pages (issue 414).
+- **3.4** does not hold under option A: the class "yes" raises no alert, so the pair alerts only if an upstream source
+  says so. The exception is listed either way, with `alert_fires` false when nothing alerts.
+- **3.5** holds for upstream alerts. A reviewer's own "yes" stops alerting when `cannot_establish` (or any other answer)
+  replaces it.
 - **3.6** changes only the drug-with-drug questions. Under option A the old sentence stays true of class and condition
   questions, so all 4,966 label questions keep it.
-- **Section 4:** no reach snapshot is needed, because nothing fans out.
+- **Section 4:** no reach snapshot is needed, because nothing fans out. `member_property_record` (`db/059`) also reads
+  `exact_ddi_pair` and now returns the reviewer's row. That is harmless: `member_property` already added the same row
+  and counts each source once.
+- **Questions already on the worklist:** their text is stored, so `db/108` rewrites the sentence on the drug-with-drug
+  ones; otherwise they would say "does not change prescribing alerts" until the next ingest.
+- **Left for the owner:** issue 414 (above) and issue 415 (neither new view shows whether the ruling is signed).

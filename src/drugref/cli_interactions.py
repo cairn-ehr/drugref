@@ -117,7 +117,9 @@ def _print_rulings(conn, moiety: uuid.UUID, partner: uuid.UUID | None = None) ->
     """Print what reviewers ruled about this drug and other NAMED drugs (#204).
 
     A "yes" alerts with no severity, so `curated_ddi_pair`, which holds grades, never
-    shows it. A "no" is printed beside the alert it disagrees with and removes nothing.
+    shows it. A "no" removes nothing; where an alert disagrees with it the line says
+    "the prescribing alert still fires". This command lists curated grades only, so an
+    alert from `exact_ddi_pair` or `ddi_candidate_pair` is not itself printed here.
     ONE LOOKUP ANSWERS BOTH DIRECTIONS (these rulings are symmetric), so the pair form
     filters it to `partner`. Returns whether it printed: a pair a reviewer has ruled on
     is not an "ABSENT RULE". Silent when there is nothing, which is the usual case.
@@ -375,7 +377,8 @@ def register(commands) -> None:
     """
     interactions = commands.add_parser(
         "interactions",
-        help="drugref's curated grades for one moiety, or between two")
+        help="drugref's curated grades, and what reviewers ruled about named drug "
+             "pairs, for one moiety or between two")
     # TYPED AS `uuid.UUID` so a malformed identifier fails at the boundary, with
     # argparse naming the offending value -- rather than three layers down as a psycopg
     # error that names a query the user never wrote.
