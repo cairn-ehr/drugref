@@ -203,26 +203,70 @@ def test_render_section_lines():
         "      cited: SPL set S1 version 3"]
 
 
+def _label_rule_argv(a, k, *extra):
+    return ["--dsn", "x", "profile", "rule", "--moiety", str(a),
+            "--relationship", "interacts_with", "--object-kind", "class",
+            "--object", str(k), "--verdict", "does_not_hold", "--reviewed-by", "t",
+            "--reviewed-against", "2026-08", *extra]
+
+
 def test_repeating_a_ruling_the_labels_outgrew_says_the_question_stays_open(
         conn, world, monkeypatch, capsys):  # noqa: F811
-    """#222: "already live (unchanged)" alone would read as answered."""
+    """#222: "already live (unchanged)" alone would read as answered. Re-running a
+    curation file stays a clean no-op (exit 0); a new look states the new level."""
     r, k, a, _b = world
     _occ(conn, r, k, level="monitor", rule="monitor.x")
     _label(conn, r, a, "S1")
     _wire(conn, monkeypatch)
-    argv = ["--dsn", "x", "profile", "rule", "--moiety", str(a),
-            "--relationship", "interacts_with", "--object-kind", "class",
-            "--object", str(k), "--verdict", "does_not_hold", "--reviewed-by", "t",
-            "--reviewed-against", "2026-08"]
+    argv = _label_rule_argv(a, k, "--label-level", "monitor")
     assert cli.main(argv) == 0
-    out = capsys.readouterr()
-    assert "the labels read monitor for this pair now" in out.out
-    assert "stays open" not in out.err
+    assert "stays open" not in capsys.readouterr().err
     conn.execute("UPDATE drugref.spl_class_occurrence SET advice_level = 'avoid', "
                  "advice_rule = 'avoid.x'")
     assert cli.main(argv) == 0
     out = capsys.readouterr()
     assert "already live (unchanged)" in out.out
     assert "now read avoid, stronger than when it was made (monitor)" in out.err
-    assert cli.main([*argv[:-1], "2026-12"]) == 0
+    assert "--label-level" in out.err
+    assert cli.main([*argv[:-1], "avoid"]) == 0
     assert "stays open" not in capsys.readouterr().err
+
+
+def test_a_drug_class_ruling_must_state_the_label_level(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    """#412: required, compared, and nothing saved unless it matches."""
+    r, k, a, _b = world
+    commits = _wire(conn, monkeypatch)
+    monkeypatch.setattr(conn, "rollback", lambda: None)   # keep the fixture's rows
+    rows = "SELECT count(*) FROM drugref.curated_property_ruling"
+    assert cli.main(_label_rule_argv(a, k)) == 2
+    (line,) = capsys.readouterr().err.splitlines()
+    assert "--label-level" in line and "none" in line
+    _occ(conn, r, k, level="contraindicated", rule="contraindicated.x")
+    _label(conn, r, a, "S1")
+    for stale in ("monitor", "none", "contradicted"):       # the last is a typo
+        assert cli.main(_label_rule_argv(a, k, "--label-level", stale)) == 2
+        (line,) = capsys.readouterr().err.splitlines()
+        assert "the labels read contraindicated" in line and f"not {stale}" in line
+    assert commits == [] and conn.execute(rows).fetchone() == (0,)
+    assert cli.main(_label_rule_argv(a, k, "--label-level", "contraindicated")) == 0
+    assert conn.execute(rows).fetchone() == (1,)
+
+
+def test_none_states_that_no_label_names_the_class(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    _r, k, a, _b = world
+    _wire(conn, monkeypatch)
+    assert cli.main(_label_rule_argv(a, k, "--label-level", "none")) == 0
+    assert "recorded" in capsys.readouterr().out
+
+
+def test_the_level_may_be_typed_as_the_question_shows_it(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    """The question prints "adjust dose"; the stored word is adjust_dose."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="adjust_dose", rule="adjust_dose.x")
+    _label(conn, r, a, "S1")
+    _wire(conn, monkeypatch)
+    assert cli.main(_label_rule_argv(a, k, "--label-level", "adjust dose")) == 0
+    assert "recorded" in capsys.readouterr().out

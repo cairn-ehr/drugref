@@ -176,7 +176,8 @@ def test_worklist_lists_strength_rows_until_a_live_ruling_exists(conn, world):
     assert conn.execute(q).fetchall() == [(a, k, "avoid", 1)]
     curation_property.record_property_ruling(
         conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
-        object_uuid=k, verdict="holds", reviewed_by="t", reviewed_against="t")
+        object_uuid=k, verdict="holds", reviewed_by="t", reviewed_against="t",
+        reviewed_level="avoid")
     assert conn.execute(q).fetchall() == []
 
 
@@ -193,7 +194,7 @@ def test_any_live_verdict_clears_the_worklist_and_supersession_keeps_it_cleared(
         curation_property.record_property_ruling(
             conn, subject_moiety_uuid=a, relationship="interacts_with",
             object_kind="class", object_uuid=k, verdict=v, reviewed_by="t",
-            reviewed_against="t")
+            reviewed_against="t", reviewed_level="avoid")
         assert conn.execute(q).fetchone() == (0,)
     assert conn.execute("SELECT count(*) FILTER (WHERE superseded_by IS NULL), count(*) "
                         "FROM drugref.curated_property_ruling").fetchone() == (

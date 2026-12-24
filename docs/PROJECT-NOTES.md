@@ -10221,18 +10221,10 @@ Code map: `db/106_no_effect_before_pruned.sql`; `tests/test_ingest_no_effect.py`
   - **NULL means "no strength on record"**, so any strength read now is stronger (fail closed). No lab database holds
     such a ruling, so nothing is asked twice today.
   - **A `holds` is never asked again** (confirmed by the owner, 2026-12-23: stronger labels only add support to it).
-  - **Repeating the old ruling does not close the question.** The same verdict, reviewer, question and
-    `--reviewed-against` writes nothing, as before: a re-run of an old curation file is not a second look.
-    `drugref profile rule` then says the question stays open, and why. It also prints what the labels read now, because
-    an ingest may have landed since the curator read the worklist.
-  - **Nor does new paperwork on the old review** (final review of pull request 410). A row that changes only the cited
-    question or the reviewer's name, with the same verdict and `--reviewed-against`, is written (new provenance) but
-    keeps the old row's level, so the question stays. Before the fix it recorded today's level and closed the question
-    with nobody having looked. A new verdict or a new `--reviewed-against` is a new look and records today's level.
-  - **Left for the owner, lodged.** Issue 412: the level recorded is what the database reads when the ruling is
-    written, not what the curator was shown, so an ingest landing in between closes the question unseen. Issue 413: a
-    question a curator `withdrawn` stays off the worklist when its gap reopens, and an `answered` one comes back still
-    reading `answered`.
+  - **Repeating the old ruling does not close the question.** The same ruling again writes nothing, as before: a re-run
+    of an old curation file is not a second look. `drugref profile rule` then says the question stays open, and why.
+    What counts as a new look, and what a returned question's state becomes, were ruled on the next day: § "Four owner
+    rulings of 2026-12-24" (issues 412 and 413).
   - **The level is not signed** (`deliberately_unsigned` in `tests/test_signing_payload_coverage.py`): it only decides
     whether a reviewer is asked again. So `curated_property_ruling/v1` and every signature stay as they are.
 - **#402: publish refuses while a signed class lab-effect ruling's member list is unproven** (option 3, no migration).
@@ -10303,12 +10295,11 @@ interaction questions**, on a database that has `db/108`.
   text is stored; without that they would say "does not change prescribing alerts" until the next ingest). A test runs
   the migration's own UPDATE against the registry's sentence, so the two cannot drift.
 - **A reviewer's own "yes" stops alerting when another answer replaces it.** That is the one alert an answer removes.
-- **From the final review of pull request 411:** the first build left the class-"yes" note out wherever an upstream
-  rule existed (its own test had no alert firing), showed a rejected pair only where a class line survived, and
-  printed any verdict but `holds` as a "no" (safe only through a filter elsewhere; now refused). **Left for the owner,
-  lodged:** issue 414 (a class "no" removes an upstream class interaction from the class's and members' pages while its
-  alerts still fire) and issue 415 (neither new view shows whether the ruling is signed). **Not measured:** whether
-  `alert_fires` is computed for every live "no" on each page read, as the reviewer suspected from the query's shape.
+- **From the final review of pull request 411:** the first build left the class-"yes" note out wherever an upstream rule
+  existed (its own test had no alert firing), showed a rejected pair only where a class line survived, and printed any
+  verdict but `holds` as a "no" (safe only through a filter elsewhere; now refused). Its issues 414 and 415 were ruled
+  on and built the next day (§ "Four owner rulings of 2026-12-24"). **Not measured:** whether `alert_fires` is computed
+  for every live "no" on each page read, as the reviewer suspected from the query's shape.
 - **Checked** on a scratch copy of `drugref_items389` (dropped since): `member_property` is identical before and after;
   "yes" to all 506 drug questions adds 506 rows (464 pairs that did not alert before); "no" to all of them removes none
   and marks 42 as still alerting; the notes add about 10 ms to a page. **Not checked:** no real ingest was run after a
@@ -10317,6 +10308,54 @@ interaction questions**, on a database that has `db/108`.
 Code map: `db/108_interaction_ruling_alerts.sql`; `src/drugref/interaction_rulings.py`, `class_profile_read.py`,
 `cli_class_profile.py`, `cli_interactions.py`, `gap_sources_class_profile.py`, `ingest/spl_checks.py`;
 `tests/test_interaction_ruling_alerts.py`.
+
+
+### Four owner rulings of 2026-12-24 (#412, #413, #414, #415) — `db/109`, suite 4597 → 4640
+
+The four issues the final reviews of pull requests 410 and 411 left for the owner, who took the recommended option of
+each.
+
+- **#412: a drug → class ruling states the label level the curator reviewed.** `drugref profile rule --label-level
+  LEVEL` is required for one (`none` = no label names the class). `record_property_ruling(reviewed_level=...)` compares
+  it with what the labels read now, and a mismatch raises: exit 2, nothing written. It applies to every verdict.
+  - **The stated level replaces the "same `reviewed_against` means the same review" rule** of issue 222's final review.
+    Restating a ruling with the new level is a new look and closes the question; restating it with the old level is
+    refused, or writes nothing when it repeats the live ruling exactly. So re-running an old curation file is still a
+    no-op with exit 0, and the question stays open, with a note.
+  - TRAP: `reviewed_level=None` MEANS "no label names the class". A caller that forgets it is refused wherever a label
+    does. The command makes the flag explicit, because a curator who left it out may not have seen the level.
+- **#413: a question that comes back is open again, for every kind.** `register_from_gaps` supersedes an `answered` or
+  `withdrawn` state with `open` when the gap returns; `evidence_under_review` keeps its state (it is listed anyway).
+  - **"Comes back" is two things** (`questions._came_back`): the gap had closed, or the question's `priority_rank` is
+    more urgent than at the last ingest. The second is needed because a "no" and stronger labels usually fall between
+    the same two ingests, so no ingest ever sees the gap closed. **Builder's call:** it therefore also reopens a
+    question withdrawn with no ruling once its labels strengthen, and a lab-effect question whose strongest label
+    section rises (e.g. to a boxed warning).
+  - **Known limit:** for a kind with no rank, a gap that closes and reopens between two ingests is not noticed.
+  - Only `questions.set_state` writes these states and no command calls it, so nothing changes today. An ingest now
+    adds a `question_state` row, but only on a question that already has one, so issue 275 still waits for its first
+    writer.
+- **#414: the help pages say where a class "no" took an interaction off but the alerts still fire.**
+  "ruled out for K by a reviewer: interacts_with moiety X (...)". K's own page always says it, unless its label line
+  does. Every other page (a subclass, a member, X itself) says it only where an alert really fires and nothing on the
+  page shows the interaction. **Builder's calls:** the subclass pages and X's own page, which the ruling did not name.
+- **#415: each reviewer answer on the alert path carries `signature_status`** (`exact_ddi_pair`, NULL for upstream rows;
+  `ruled_interaction_exception`; printed by `drugref interactions`). SHOWN, NEVER A FILTER. The words are
+  `curated_signature_status`'s: the key registry's view, not a cryptographic check.
+- **`alerting_pair`** is the one home of "does any alert view return this pair?" (both directions, rows repeat: use
+  EXISTS or DISTINCT, and always filter on a drug). `ruled_interaction_exception.alert_fires` reads it too.
+- **Test-first**, except that the #414 and #415 tests were written before their code but first run with it; they were
+  then checked by breaking the code (below).
+- **Checked** on a scratch copy of `drugref_items389` (dropped since): the 8,943 upstream alert rows are unchanged and
+  carry no signature status. With 5,504 class "no" answers written (every upstream class rule and every open label
+  question), a class page takes 0.35 s, the same as with none, and the most-ruled class (319 of them) 0.9 s. Twelve
+  deliberate breakages of the new code were each caught by a test (one only after a test was added for it). The
+  service's 110 live tests pass at `db/109`. **Not checked:** no real label ingest was run over a ruling.
+
+Code map: `db/109_ruling_signature_and_alerting_pair.sql`; `src/drugref/curation_property.py`, `cli_class_profile.py`,
+`questions.py` (`_came_back`, `_put_away`), `interaction_rulings.py` (`class_noes`, `alerting`, `classes_that_alert`),
+`class_profile_read.py` (`_class_page_noes`); `tests/test_ruling_exceptions_shown.py`, `test_label_class_worklist.py`,
+`test_questions.py`, `test_cli_class_profile.py`.
 
 
 ## The standing open-issue ledger
@@ -10565,7 +10604,7 @@ interaction answers never reach the prescribing-alert path — **FIXED by `db/10
 reach the prescribing alerts"); from its final review **[#414](https://github.com/cairn-ehr/drugref/issues/414)** a
 class "does not hold" removes an upstream class interaction from the help page while its alerts still fire, and
 **[#415](https://github.com/cairn-ehr/drugref/issues/415)** a reviewer's answer reaches the alert path with no
-signature status, **both open, ⇒ OWNER** · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
+signature status, **both done 2026-12-24** (`db/109`; § "Four owner rulings of 2026-12-24") · **[#206](https://github.com/cairn-ehr/drugref/issues/206)** and
 **[#207](https://github.com/cairn-ehr/drugref/issues/207)** (filed by the pre-merge review) **FIXED by the
 class-profile fixes round, CLOSED (PR #208)** (`db/064`; `questions.require_question_for`). **#210** (filed by PR
 #208's review: rows written before #207 may still miscite) **FIXED by `citation_audit.miscited`**, a report-only
@@ -10723,7 +10762,8 @@ not in the release archive, **done 2026-12-23** (owner ruling: option 1; same se
 list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from the final review of pull request
 410, **[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
 time, not the level the curator was shown, and **[#413](https://github.com/cairn-ehr/drugref/issues/413)** a withdrawn
-or answered question that comes back is not on the worklist as open, **both open, ⇒ OWNER**; from #396's final review
+or answered question that comes back is not on the worklist as open, **both done 2026-12-24** (§ "Four owner rulings of
+2026-12-24"); from #396's final review
 **[#408](https://github.com/cairn-ehr/drugref/issues/408)** the "before" table only grew, **done 2026-12-23**
 (`db/106`; § "A run's "before" record goes when its findings are written") ·
 **[#397](https://github.com/cairn-ehr/drugref/issues/397)** both lab-effect writes reload the record while
@@ -10820,7 +10860,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4597 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4640 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

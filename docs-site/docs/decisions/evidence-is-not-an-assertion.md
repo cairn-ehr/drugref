@@ -94,6 +94,12 @@ release reads stronger, the question returns to the worklist and says why. The r
 rules again. A "holds" is not asked again, because stronger wording agrees with it. Some of these repeat questions will
 come from the reader reading a label as stronger than it is.
 
+**A ruling on a drug and a class states the label level the curator reviewed** (owner ruling, 2026-12-24, issue 412).
+`drugref profile rule` needs `--label-level`, and saves nothing if the labels read something else now. Without it, a
+"no" to "monitor" could be saved as a "no" to "contraindicated" when a label ingest landed in between, and nobody would
+be asked again. **A question that comes back is open again** (same date, issue 413), also when a curator had marked it
+answered or withdrawn. This holds for every kind of question. The earlier state stays in the history.
+
 The cost is that a machine reading now exists at all, so it has to be measured: the precision sample, the gates
 and the withheld levels are in the [results record](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-08-drugref-spl-class-mentions-results.md),
 and the [design](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-11-08-drugref-spl-class-mentions-design.md)

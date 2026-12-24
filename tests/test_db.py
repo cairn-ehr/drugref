@@ -338,6 +338,8 @@ def test_apply_migrations_is_idempotent(conn):
         "exact_ddi_pair",
         # db/108: a reviewer's "no" on two drugs, shown beside an alert (#204).
         "ruled_interaction_exception",
+        # db/109: the one home of "does any alert view return this pair?" (#414).
+        "alerting_pair",
         # db/059 class-profile views (information_schema.tables lists views too).
         "class_profile_member", "member_property_record", "member_property",
         "member_property_negation", "class_asserted_property", "member_ruling_oriented",

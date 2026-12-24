@@ -1926,18 +1926,23 @@ deleted once its findings are written, so the table no longer only grows; suite 
 **#222:** a "does not hold" or "cannot be established" on a label's class statement is asked again when a later release
 reads stronger than when the ruling was made. **#402:** `drugref publish` refuses, and names the rulings, while a signed
 class lab-effect ruling's member list is covered by no valid signature. **#405:** the release archive carries who had
-seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Left for the owner from the final
-review: **issue 412** (which label level a "no" records) and **issue 413** (a withdrawn question that comes back stays
-hidden). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Its final review's issues 412 and
+413 were built on 2026-12-24 (below). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
 
 ### Interaction rulings reach the prescribing alerts (#204) ✅ BUILT (2026-12-23) — `db/108`
 A reviewer's "yes" on two named drugs raises an alert with no severity. A "no" never removes an alert; it is shown
 beside it. An answer about a whole class changes no alert, and the help page says so (owner: option A "for now"). Suite
-4557 → 4597. Left for the owner from the final review: **issue 414** (a class "no" hides an upstream class interaction
-on the help page while its alerts still fire) and **issue 415** (the new alert rows show no signature status).
+4557 → 4597. Its final review's issues 414 and 415 were built on 2026-12-24 (below).
 **Possible later step (option C, not scheduled):** a reviewer confirms, seeing the member list, that a class "yes" is
 meant for every member; needs a new field on the ruling and so a new signature version. PROJECT-NOTES § "Interaction
 rulings reach the prescribing alerts".
+
+### Four owner rulings of 2026-12-24 (#412, #413, #414, #415) ✅ BUILT (2026-12-24) — `db/109`
+**#412:** a ruling on a drug and a class must state the label level the curator reviewed, and is refused if the labels
+read something else now. **#413:** a question of any kind that comes back is open again, also when it had been answered
+or withdrawn. **#414:** where a class "no" took an interaction off the help pages while its alerts still fire, the pages
+say so. **#415:** every reviewer answer on the alert path shows whether it is signed; no alert depends on it. Suite 4597
+→ 4640. PROJECT-NOTES § "Four owner rulings of 2026-12-24".
 
 
 ### Slice 6 — HTTP public API

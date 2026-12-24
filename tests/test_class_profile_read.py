@@ -327,7 +327,7 @@ def test_does_not_hold_ruling_still_shown(conn):
     curation_property.record_property_ruling(
         conn, subject_moiety_uuid=drug, relationship="interacts_with",
         object_kind="class", object_uuid=k, verdict="does_not_hold",
-        reviewed_by="t", reviewed_against="t")
+        reviewed_by="t", reviewed_against="t", reviewed_level="avoid")
     (st,) = cpr.class_profile(conn, k).label_statements
     assert st.ruling == "does_not_hold"      # visible, marked -- never dropped
 
@@ -379,7 +379,7 @@ def test_superseded_ruling_is_ignored(conn):
         curation_property.record_property_ruling(
             conn, subject_moiety_uuid=drug, relationship="interacts_with",
             object_kind="class", object_uuid=k, verdict=verdict,
-            reviewed_by="t", reviewed_against="t")
+            reviewed_by="t", reviewed_against="t", reviewed_level="avoid")
     (st,) = cpr.class_profile(conn, k).label_statements
     assert st.ruling == "holds"                         # one row, the live verdict
 
