@@ -23,9 +23,8 @@ Review pull request 416 and the "builder's calls" in its PROJECT-NOTES section; 
 (2) **Issue 406** (the "no effect" list is CLI-only, "seen" unsigned). (3) Close issues 96, 97, 98 and 99: `db/035`
 fixed all four (checked 2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/109`, judging
 issue 400. (5) Issue 204, later, if wanted: a class "yes" confirmed for every member (its design, §5, option C). (6)
-**Make
-#124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description
-a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+**Make issue 124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR
+description a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
 `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
 prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
 one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
