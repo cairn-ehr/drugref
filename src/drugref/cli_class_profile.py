@@ -13,7 +13,13 @@ import uuid
 import psycopg
 
 from drugref import class_profile_read as cpr
-from drugref import curation_property, db, interaction_rulings
+from drugref import curation_property, db, interaction_rulings, migration_guard
+
+# A page reads alerting_pair only once a class "no" reaches it, so without the guard a
+# database short of db/109 fails on some pages and not on others.
+_GUARD = {"relations": ("drugref.alerting_pair",), "migration": "109",
+          "consequence": "drugref cannot say where a reviewer's \"no\" and the "
+                         "prescribing alerts differ"}
 
 
 def _prop(p: cpr.PropertyLine) -> str:
@@ -23,7 +29,7 @@ def _prop(p: cpr.PropertyLine) -> str:
 
 
 def _ruled_out_for(p) -> list[str]:
-    """A "no" on a whole class that took the interaction off this page (#414)."""
+    """Reviewers' "no" answers on this class, or on one above it (#414)."""
     return [f"  ruled out for {cname} by a reviewer: {_prop(x)}"
             for cname, x in p.ruled_out_for]
 
@@ -130,7 +136,8 @@ def render_drug_profile(p: cpr.DrugProfile) -> list[str]:
 
 def _handle_class(conn, args) -> int:
     try:
-        p = cpr.class_profile(conn, args.class_uuid)
+        with migration_guard.guarded(conn, **_GUARD):
+            p = cpr.class_profile(conn, args.class_uuid)
     except LookupError as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
@@ -140,7 +147,8 @@ def _handle_class(conn, args) -> int:
 
 def _handle_drug(conn, args) -> int:
     try:
-        p = cpr.drug_profile(conn, args.moiety_uuid, args.lens or ())
+        with migration_guard.guarded(conn, **_GUARD):
+            p = cpr.drug_profile(conn, args.moiety_uuid, args.lens or ())
     except (LookupError, ValueError) as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
@@ -152,7 +160,7 @@ def _handle_rule(conn, args) -> int:
     # Only a drug -> class ruling has a label reading behind it (#222). Its level is
     # required, never guessed: whoever leaves it out may not have seen it (#412).
     on_label = args.moiety and args.object_kind == "class"
-    if on_label and args.label_level is None:
+    if on_label and not args.label_level:       # "" too: a script's unset variable
         print("drugref: a ruling on a drug and a class needs --label-level, the level "
               "the question showed (or none, if no label names the class)",
               file=sys.stderr)
@@ -172,6 +180,8 @@ def _handle_rule(conn, args) -> int:
             reviewed_against=args.reviewed_against, question_uuid=args.question,
             reviewed_level=None if stated == "none" else stated)
         reopened = curation_property.reopened_by(conn, rid) if on_label else None
+        reads = (curation_property.label_level(conn, args.moiety, args.object)
+                 if on_label else None) or "none"
         # What the answer does to the prescribing alerts (#204, db/108). A "holds" on
         # two drugs alerts from this COMMIT on, so the curator is told here.
         effect = ""
@@ -203,6 +213,10 @@ def _handle_rule(conn, args) -> int:
         print(f"drugref: note: its question stays open: the labels now read {now}, "
               f"stronger than when it was made ({then or 'nothing on record'}). To "
               "rule again, state the level you have now reviewed in --label-level",
+              file=sys.stderr)
+    elif not written and on_label and reads != stated:
+        # No question comes back for a "holds", or for labels grown weaker.
+        print(f"drugref: note: the labels now read {reads}, not {stated} as stated",
               file=sys.stderr)
     if args.klass and args.verdict == "does_not_hold":
         # db/062's class_asserted_property COMMENT: not a negation. Say so where the

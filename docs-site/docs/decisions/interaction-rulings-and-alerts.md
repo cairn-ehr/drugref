@@ -38,10 +38,11 @@ states the same rule, because that rule alerts only for members filed on its own
 reviewer's class answer, which itself removes no prescribing alert". `drugref profile rule` says the same when the
 answer is recorded.
 
-A class "no" also takes an interaction that an upstream source states off the class's page and its members' pages. The
-class's own page always says that a reviewer ruled it out and that this removes no alert. Any other page (a subclass, a
-member, the drug itself) says so only where an alert really fires (owner ruling, 2026-12-24, issue 414). Elsewhere the
-line would only reassure, about a pair no reviewer looked at.
+A class "no" also takes an interaction that an upstream source states for that class off the class's page and its
+members' pages. One stated for a parent class still passes down and stays. The class's own page always says that a
+reviewer ruled it out and that this removes no alert. Any other page (a subclass, a member, the drug itself) says so
+only where an alert really fires that the page does not show (owner ruling, 2026-12-24, issue 414). Elsewhere the line
+would only reassure, about a pair no reviewer looked at.
 
 **5. Every reviewer answer on the alert path says whether it is signed, and nothing depends on it** (owner ruling,
 2026-12-24, issue 415). `exact_ddi_pair` (for a reviewer's own rows) and `ruled_interaction_exception` carry

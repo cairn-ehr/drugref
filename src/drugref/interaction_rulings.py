@@ -1,7 +1,7 @@
 """What a reviewer's interaction answer does to the prescribing alerts (#204, db/108,
 db/109).
 
-Three owner rulings (2026-12-23) decide every line here:
+Three owner rulings (2026-12-23) decide what alerts:
   * a "yes" on TWO NAMED DRUGS raises an alert with no severity (exact_ddi_pair's
     DRUGREF arm);
   * a "no" on them never removes one, it is shown beside the alert
@@ -10,8 +10,9 @@ Three owner rulings (2026-12-23) decide every line here:
 
 So the help page and the alerts can differ, and wherever they do the page must say so.
 That includes a class "no" which took an upstream interaction off a page while its
-alerts go on firing (#414). This module holds that wording once, and the reads behind
-it. The rules themselves live in the SQL views.
+alerts go on firing (#414). And every answer says whether it is signed (#415). This
+module holds that wording once, and the reads behind it. The rules themselves live in
+the SQL views.
 """
 import datetime
 import uuid
@@ -98,22 +99,24 @@ def class_noes(conn: psycopg.Connection,
         (list(class_uuids),)).fetchall()]
 
 
-def classes_that_alert(conn: psycopg.Connection, drug: uuid.UUID,
-                       class_uuids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
-    """Those of `class_uuids` holding, directly or in a subclass, a drug that raises a
-    prescribing alert with `drug`."""
-    return {c for c, in conn.execute(
-        "SELECT DISTINCT st.root_uuid FROM drugref.class_subtree st "
+def alerting_drugs_in(conn: psycopg.Connection, drug: uuid.UUID,
+                      class_uuids: Iterable[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """class -> how many drugs in it, directly or in a subclass, raise a prescribing
+    alert with `drug`. A class with none is left out."""
+    return dict(conn.execute(
+        "SELECT st.root_uuid, count(DISTINCT m.moiety_uuid) "
+        "FROM drugref.class_subtree st "
         "JOIN drugref.class_profile_member m ON m.class_uuid = st.class_uuid "
         "JOIN drugref.alerting_pair a ON a.partner_uuid = m.moiety_uuid "
-        "WHERE st.root_uuid = ANY(%s) AND a.moiety_uuid = %s",
-        (list(class_uuids), drug)).fetchall()}
+        "WHERE st.root_uuid = ANY(%s) AND a.moiety_uuid = %s GROUP BY st.root_uuid",
+        (list(class_uuids), drug)).fetchall())
 
 
-def class_no_note(alerting_drugs: int) -> str:
-    """The words beside a class "no" on a class page. Pure."""
-    return CLASS_NO + (f"; an alert still fires for {alerting_drugs} of its drugs"
-                       if alerting_drugs else "")
+def class_no_note(alerting_drugs: int, class_name: str) -> str:
+    """The words beside a class "no". `class_name` is the class whose drugs were
+    counted: on a subclass's page that is not the class ruled on. Pure."""
+    return CLASS_NO + (f"; an alert still fires for {alerting_drugs} of the drugs in "
+                       f"{class_name}" if alerting_drugs else "")
 
 
 @dataclass(frozen=True)

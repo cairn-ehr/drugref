@@ -254,6 +254,21 @@ def test_curator_state_survives_a_rebuild(conn):
                       conn.execute("SELECT question_uuid FROM drugref.question_worklist")]
 
 
+def test_a_superseded_withdrawal_does_not_reopen_a_question_being_worked_on(conn):
+    """#413 looks at the live state only: this one was withdrawn, then taken up again."""
+    run_id = _run(conn)
+    m = _moiety(conn, run_id)
+    questions.register_from_gaps(conn, run_id)
+    qu = conn.execute("SELECT question_uuid FROM drugref.open_question").fetchone()[0]
+    questions.set_state(conn, qu, "withdrawn", "a", run_id)
+    questions.set_state(conn, qu, "evidence_under_review", "b", run_id)
+    cu = _classify(conn, run_id, m)
+    questions.register_from_gaps(conn, run_id)
+    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s", (cu,))
+    questions.register_from_gaps(conn, _run(conn))
+    assert questions.current_state(conn, qu) == "evidence_under_review"
+
+
 @pytest.mark.parametrize("state,back_as", [
     ("withdrawn", "open"), ("answered", "open"),
     ("evidence_under_review", "evidence_under_review")])

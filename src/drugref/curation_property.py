@@ -6,10 +6,12 @@ or is beyond what the sources can establish. See db/058 and the class-profiles d
 spec section 5.
 
 Same append-then-point sequence as curation.py (INSERT the new row, then point whatever
-was live at it, via overlay.supersede), plus one rule curation.py does not need: writing
-the SAME verdict again is a no-op, so a re-run of a curation file does not pile up
-identical superseded rows that every signed release would have to carry. "The same"
-means every field the writer supplies, not only the verdict.
+was live at it, via overlay.supersede), plus two rules curation.py does not need:
+  * Writing the SAME verdict again is a no-op, so a re-run of a curation file does not
+    pile up identical superseded rows that every signed release would have to carry.
+    "The same" means every field the writer supplies, not only the verdict.
+  * A ruling on a drug and a class is refused if the labels no longer read what the
+    curator reviewed (#412).
 
 DRUG PAIRS ARE STORED IN ONE ORIENTATION. An interaction is symmetric, so (X, Y) and
 (Y, X) are the same fact; the writer stores the lower uuid as the subject (db/063 CHECKs
@@ -137,7 +139,17 @@ def record_property_ruling(
     if subject_moiety_uuid and object_kind == "class":
         now = label_level(conn, subject_moiety_uuid, object_uuid)
         if now != reviewed_level:
-            reading = f"the labels read {now}" if now else "no label names this class"
+            if now is None:
+                # A mistyped UUID has no label either: name it, not the labels.
+                for kind, table, column, value in (
+                        ("drug", "substance_moiety", "moiety_uuid", subject),
+                        ("class", "substance_class", "class_uuid", object_uuid)):
+                    if not conn.execute(
+                            f"SELECT 1 FROM drugref.{table} WHERE {column} = %s",
+                            (value,)).fetchone():
+                        raise ValueError(f"no {kind} {value}: nothing was recorded")
+            reading = (f"the labels read {now}" if now
+                       else "no label loaded here names this class")
             raise ValueError(
                 f"{reading} for this pair now, not {reviewed_level or 'none'} as "
                 "reviewed: nothing was recorded. Look at the question again")

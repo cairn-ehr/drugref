@@ -2,8 +2,10 @@
 import contextlib
 import uuid
 
+import pytest
+
 from drugref import class_profile_read as cpr
-from drugref import cli, cli_class_profile as ccp
+from drugref import cli, cli_class_profile as ccp, curation_property
 from tests import class_profile_world as w
 from tests.test_spl_class_schema import _label, _occ, world  # noqa: F401  (fixture)
 
@@ -270,3 +272,76 @@ def test_the_level_may_be_typed_as_the_question_shows_it(
     _wire(conn, monkeypatch)
     assert cli.main(_label_rule_argv(a, k, "--label-level", "adjust dose")) == 0
     assert "recorded" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("verdict,now,said", [
+    ("holds", "contraindicated", "the labels now read contraindicated, not avoid"),
+    ("does_not_hold", "monitor", "the labels now read monitor, not avoid")])
+def test_repeating_a_ruling_says_when_the_labels_read_something_else(
+        conn, world, monkeypatch, capsys, verdict, now, said):  # noqa: F811
+    """A "holds", or labels grown weaker, reopens no question: still say it."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="avoid")
+    _label(conn, r, a, "S1")
+    _wire(conn, monkeypatch)
+    argv = [verdict if x == "does_not_hold" else x
+            for x in _label_rule_argv(a, k, "--label-level", "avoid")]
+    assert cli.main(argv) == 0
+    assert "labels now read" not in capsys.readouterr().err
+    assert cli.main(argv) == 0
+    assert "labels now read" not in capsys.readouterr().err       # nothing changed yet
+    conn.execute("UPDATE drugref.spl_class_occurrence SET advice_level = %s, "
+                 "advice_rule = %s", (now, f"{now}.x"))
+    assert cli.main(argv) == 0
+    out = capsys.readouterr()
+    assert "already live (unchanged)" in out.out and said in out.err
+
+
+def test_an_empty_label_level_is_not_none(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    """`--label-level "$LEVEL"` with the variable unset states nothing."""
+    _r, k, a, _b = world
+    _wire(conn, monkeypatch)
+    assert cli.main(_label_rule_argv(a, k, "--label-level", "")) == 2
+    assert "needs --label-level" in capsys.readouterr().err
+
+
+def test_a_label_level_on_two_drugs_is_refused_not_ignored(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    _r, _k, a, b = world
+    _wire(conn, monkeypatch)
+    monkeypatch.setattr(conn, "rollback", lambda: None)
+    argv = ["moiety" if x == "class" else x
+            for x in _label_rule_argv(a, b, "--label-level", "avoid")]
+    assert cli.main(argv) == 2
+    assert "only a drug and a class" in capsys.readouterr().err
+    assert conn.execute("SELECT count(*) FROM drugref.curated_property_ruling"
+                        ).fetchone() == (0,)
+
+
+def test_a_mistyped_uuid_is_not_reported_as_a_label_reading(
+        conn, world, monkeypatch, capsys):  # noqa: F811
+    _r, k, a, _b = world
+    _wire(conn, monkeypatch)
+    monkeypatch.setattr(conn, "rollback", lambda: None)
+    typo = uuid.uuid4()
+    for drug, klass, kind in ((typo, k, "drug"), (a, typo, "class")):
+        assert cli.main(_label_rule_argv(drug, klass, "--label-level", "monitor")) == 2
+        err = capsys.readouterr().err
+        assert f"no {kind} {typo}" in err and "label" not in err
+
+
+@pytest.mark.parametrize("page", ["class", "drug"])
+def test_a_page_on_a_database_without_db_109_says_what_to_run(
+        conn, world, monkeypatch, capsys, page):  # noqa: F811
+    r, k, a, b = world
+    w.member(conn, r, b, k)
+    curation_property.record_property_ruling(
+        conn, subject_moiety_uuid=a, relationship="interacts_with",
+        object_kind="class", object_uuid=k, verdict="does_not_hold", reviewed_by="t",
+        reviewed_against="t")
+    conn.execute("DROP VIEW drugref.alerting_pair CASCADE")
+    conn.execute("DELETE FROM drugref.schema_migration WHERE filename LIKE '109%'")
+    _wire(conn, monkeypatch)
+    assert cli.main(["--dsn", "x", "profile", page, str(k if page == "class" else b)])
+    assert "db/109" in capsys.readouterr().err

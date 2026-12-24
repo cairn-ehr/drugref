@@ -1,7 +1,7 @@
 # A label naming two drugs is evidence, not an assertion that they interact
 
 **Status:** Active
-**Last reviewed:** 2026-12-23
+**Last reviewed:** 2026-12-24
 **Applies to:** `drugref.spl_ddi_evidence`, `drugref.spl_ddi_pair`,
 `drugref.spl_entity_occurrence` and `drugref.exact_ddi_pair` (`db/051`); the class-mention objects
 `drugref.spl_advice_level`, `drugref.spl_class_occurrence`, `drugref.spl_class_statement_evidence`,

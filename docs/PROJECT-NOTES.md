@@ -307,8 +307,9 @@ itself**) or the class arm lands.
 **Plan A — the open-question registry** (`db/007`, `db/008`). Coverage gaps are published as a **queryable register** rather
 than hidden. **The hybrid split is the design:** `open_question` is a rebuildable projection re-derived every ingest; curator
 intent (`question_state`), tier watermarks (`question_source_check`) and findings (`question_evidence`) are **append-only**,
-keyed off an immortal `question_uuid` external tooling can cite — so a rebuild can never erase a `withdrawn`. **Populated is
-per axis** (joins `ci_axis`). **Watermark, not closure:** only `withdrawn` is terminal. **A closed gap carrying curator work
+keyed off an immortal `question_uuid` external tooling can cite — so a rebuild never loses a `withdrawn` (since #413 an
+ingest supersedes it with `open` when the gap comes back; the old row stays). **Populated is per axis** (joins `ci_axis`).
+**Watermark, not closure:** only `withdrawn` hides a question, until it comes back. **A closed gap carrying curator work
 is retired, not deleted** (`is_current`) — the curated tables cascade from `open_question` *and* refuse `DELETE`. Rebuilt
 before commit by **five of the seven orchestrators**. **TWENTY-ONE** gap kinds — twelve by Slice 3, then `db/029`'s
 two (5c.1), `db/031`'s `unresolved_onc_endpoint` (5c.2), `db/035`'s `uncurated_class_interaction_rule`, `db/039`'s
@@ -10266,7 +10267,7 @@ Code map: `db/107_label_level_at_ruling.sql`; `src/drugref/curation_property.py`
 Owner rulings: a "yes" alerts, marked "severity not graded"; a "no" never silences an alert; an answer about a whole
 class changes no alert, "for now". Design and what the build changed:
 `superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md` (§7). **Curators may now work the
-interaction questions**, on a database that has `db/108`.
+interaction questions**, on a database that has `db/109` (a help page reads it once a class "no" reaches the page).
 
 - **`exact_ddi_pair` has a third arm**: `candidate_source = 'DRUGREF'` is a live `holds` on two named drugs. TRAP: **a
   count of what UPSTREAM sources hold must leave that source out**, as `spl_checks.read_pairs`,
@@ -10310,7 +10311,7 @@ Code map: `db/108_interaction_ruling_alerts.sql`; `src/drugref/interaction_rulin
 `tests/test_interaction_ruling_alerts.py`.
 
 
-### Four owner rulings of 2026-12-24 (#412, #413, #414, #415) — `db/109`, suite 4597 → 4640
+### Four owner rulings of 2026-12-24 (#412, #413, #414, #415) — `db/109`, suite 4597 → 4662
 
 The four issues the final reviews of pull requests 410 and 411 left for the owner, who took the recommended option of
 each.
@@ -10331,19 +10332,31 @@ each.
     the same two ingests, so no ingest ever sees the gap closed. **Builder's call:** it therefore also reopens a
     question withdrawn with no ruling once its labels strengthen, and a lab-effect question whose strongest label
     section rises (e.g. to a boxed warning).
-  - **Known limit:** for a kind with no rank, a gap that closes and reopens between two ingests is not noticed.
+  - **Known limit ([#417](https://github.com/cairn-ehr/drugref/issues/417)):** a gap that closes and reopens between two
+    ingests is noticed only if the question became more urgent: never for a kind with no rank, and not for a lab-effect
+    question that returns in an equally strong section (one question covers several readings).
   - Only `questions.set_state` writes these states and no command calls it, so nothing changes today. An ingest now
     adds a `question_state` row, but only on a question that already has one, so issue 275 still waits for its first
     writer.
 - **#414: the help pages say where a class "no" took an interaction off but the alerts still fire.**
   "ruled out for K by a reviewer: interacts_with moiety X (...)". K's own page always says it, unless its label line
-  does. Every other page (a subclass, a member, X itself) says it only where an alert really fires and nothing on the
-  page shows the interaction. **Builder's calls:** the subclass pages and X's own page, which the ruling did not name.
+  does and no alert fires. Every other page (a subclass, a member, X itself) says it only where an alert really fires
+  that the page does not show. **Builder's calls:** the subclass pages and X's own page, which the ruling did not name.
+  - TRAP: **"not confirmed for this drug" does not show an interaction, it says the opposite.** An OBSERVED property
+    covers only the members that carry it, so a subclass page compares (drug ruled on, drug on the page) pairs, not
+    whether the property is on the page at all.
 - **#415: each reviewer answer on the alert path carries `signature_status`** (`exact_ddi_pair`, NULL for upstream rows;
   `ruled_interaction_exception`; printed by `drugref interactions`). SHOWN, NEVER A FILTER. The words are
   `curated_signature_status`'s: the key registry's view, not a cryptographic check.
 - **`alerting_pair`** is the one home of "does any alert view return this pair?" (both directions, rows repeat: use
   EXISTS or DISTINCT, and always filter on a drug). `ruled_interaction_exception.alert_fires` reads it too.
+- **From the final review of pull request 416:** the first build took "not confirmed" for showing the interaction, so a
+  page could say "not confirmed" and stay silent about an alert that fires (on `drugref_items389`, a "no" could do so
+  for 8 pairs by a close count, 32 at most). It also left the alert out where the label line carried the "no", and on
+  X's own page. Repeating a ruling now says when the labels read something else, also for a "holds"; an empty
+  `--label-level` is refused; a mistyped UUID is named instead of blamed on the labels; and a page on a database short
+  of `db/109` says what to run. The first tests could not see a signature on another table's row with the same id vouch
+  for a ruling (the join was right), and caught a lost `curated_ddi_pair` direction only by chance.
 - **Test-first**, except that the #414 and #415 tests were written before their code but first run with it; they were
   then checked by breaking the code (below).
 - **Checked** on a scratch copy of `drugref_items389` (dropped since): the 8,943 upstream alert rows are unchanged and
@@ -10353,7 +10366,7 @@ each.
   service's 110 live tests pass at `db/109`. **Not checked:** no real label ingest was run over a ruling.
 
 Code map: `db/109_ruling_signature_and_alerting_pair.sql`; `src/drugref/curation_property.py`, `cli_class_profile.py`,
-`questions.py` (`_came_back`, `_put_away`), `interaction_rulings.py` (`class_noes`, `alerting`, `classes_that_alert`),
+`questions.py` (`_came_back`, `_put_away`), `interaction_rulings.py` (`class_noes`, `alerting`, `alerting_drugs_in`),
 `class_profile_read.py` (`_class_page_noes`); `tests/test_ruling_exceptions_shown.py`, `test_label_class_worklist.py`,
 `test_questions.py`, `test_cli_class_profile.py`.
 
@@ -10760,7 +10773,12 @@ listed, and publishing waits"; `db/103` not changed); from it
 not in the release archive, **done 2026-12-23** (owner ruling: option 1; same section), and
 **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
 list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from the final review of pull request
-410, **[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
+416, **[#417](https://github.com/cairn-ehr/drugref/issues/417)** a withdrawn question whose gap closes and reopens
+between two ingests stays hidden unless it became more urgent, **open** (latent: due before the first command that
+writes `withdrawn` or `answered`, see #275), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
+files leave committed rows behind, so splitting the suite in another order fails 7 tests, **open**; from the final
+review of pull request 410,
+**[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
 time, not the level the curator was shown, and **[#413](https://github.com/cairn-ehr/drugref/issues/413)** a withdrawn
 or answered question that comes back is not on the worklist as open, **both done 2026-12-24** (§ "Four owner rulings of
 2026-12-24"); from #396's final review
@@ -10860,7 +10878,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4640 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4662 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

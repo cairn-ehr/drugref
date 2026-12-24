@@ -94,8 +94,8 @@ class ClassProfile:
     subclass_only: tuple[SubclassOnlyDrug, ...]
     # Defaulted so a profile built without label evidence stays valid.
     label_statements: tuple[LabelStatement, ...] = ()
-    # (class ruled on, interaction) a reviewer ruled out for this class or one above it
-    # and that no line above says (#414).
+    # (class ruled on, interaction) a reviewer ruled out for this class, or for one
+    # above it where an alert still fires that no line above shows (#414).
     ruled_out_for: tuple[tuple[str, PropertyLine], ...] = ()
 
 
@@ -158,22 +158,25 @@ def _ruled_out_for(no: interaction_rulings.ClassNo, note: str,
                                        no.drug_name, note)
 
 
-def _class_page_noes(conn, class_uuid, drugs, shown, said) -> list:
+def _class_page_noes(conn, class_uuid, class_name, drugs, shown, said) -> list:
     """The class "no" lines for one class's page (#414).
 
-    The page of the class RULED ON always says it, unless its label line does (`said`).
-    A page below it says so only where an alert fires for one of its drugs and nothing
-    on it shows the interaction (`shown`): elsewhere it would only reassure.
+    The page of the class RULED ON always says it, unless its label line does (`said`)
+    and no alert fires. A page below it says so only where an alert fires that the page
+    does not show: elsewhere it would only reassure. `shown` holds the (drug ruled on,
+    drug on this page) pairs it does show, because an OBSERVED property covers only the
+    members that carry it: one listed as "not confirmed" may still alert.
     """
     noes = interaction_rulings.class_noes(conn, [class_uuid])
     pairs = interaction_rulings.alerting(
         conn, {n.drug_uuid for n in noes}, drugs) if noes else set()
     out = []
     for no in noes:
-        firing = sum(drug == no.drug_uuid for drug, _partner in pairs)
-        if (no.drug_uuid not in said if no.class_uuid == class_uuid
-                else firing and no.drug_uuid not in shown):
-            out.append(_ruled_out_for(no, interaction_rulings.class_no_note(firing)))
+        firing = {p for p in pairs if p[0] == no.drug_uuid}
+        if (firing or no.drug_uuid not in said if no.class_uuid == class_uuid
+                else firing - shown):
+            out.append(_ruled_out_for(no, interaction_rulings.class_no_note(
+                len(firing), class_name)))
     return out
 
 
@@ -297,8 +300,10 @@ def class_profile(conn: psycopg.Connection, class_uuid: uuid.UUID) -> ClassProfi
         tuple(out), {k: _sorted_lines(v) for k, v in sorted(pecs.items())},
         tuple(subclass_only), label_statements,
         tuple(_class_page_noes(
-            conn, class_uuid, set(members) | {s[0] for s in sub},
-            {p[2] for p in props}, {s[0] for s in stmts if s[6] == "does_not_hold"})))
+            conn, class_uuid, head[0], set(members) | {s[0] for s in sub},
+            {(s[2], s[3]) for s in standing if s[4] != "not_confirmed"}
+            | {(p[3], p[0]) for p in pec} | {(i[4], i[0]) for i in inherited},
+            {s[0] for s in stmts if s[6] == "does_not_hold"})))
 
 
 def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
@@ -342,22 +347,28 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
         "SELECT relationship, object_kind, object_uuid FROM drugref.member_property "
         "WHERE moiety_uuid = %s", (moiety_uuid,)).fetchall()
     notes = interaction_rulings.alert_notes(conn, [moiety_uuid])
-    shown = ({r[3] for r in standing_rows} | {r[3] for r in pec_rows}
-             | {r[2] for r in own_rows})
+    # "Not confirmed" does not show an interaction, it says the opposite.
+    stated = ({r[3] for r in standing_rows if r[4] != "not_confirmed"}
+              | {r[3] for r in pec_rows} | {r[2] for r in own_rows})
+    shown = stated | {r[3] for r in standing_rows}
     unsaid = {obj: note for (_m, obj), note in notes.items() if obj not in shown}
     hidden = {obj: "moiety" for obj, note in unsaid.items()
               if note == interaction_rulings.ALERT_STILL_FIRES}
     # This drug's own "no" on a class, where a drug of that class still alerts (#414).
-    if own_noes := [o for o, n in unsaid.items() if n == interaction_rulings.CLASS_NO]:
-        hidden |= dict.fromkeys(interaction_rulings.classes_that_alert(
-            conn, moiety_uuid, own_noes), "class")
+    own_noes = [o for o, n in unsaid.items() if n == interaction_rulings.CLASS_NO]
+    alerting_in = interaction_rulings.alerting_drugs_in(
+        conn, moiety_uuid, own_noes) if own_noes else {}
+    hidden |= dict.fromkeys(alerting_in, "class")
     # Another drug's "no" on a class THIS drug is in: said only where the two alert.
     noes = [n for n in interaction_rulings.class_noes(conn, tag_ids)
-            if n.drug_uuid not in shown and n.drug_uuid not in hidden]
+            if n.drug_uuid not in stated and n.drug_uuid not in hidden]
     firing = interaction_rulings.alerting(
         conn, [moiety_uuid], {n.drug_uuid for n in noes}) if noes else set()
     names = _names(conn, shown | {a for r in standing_rows for a in r[5]}
                    | set(hidden))
+
+    for cu, n in alerting_in.items():
+        notes[moiety_uuid, cu] = interaction_rulings.class_no_note(n, names[cu])
 
     def noted(rel, kind, obj) -> PropertyLine:
         return replace(_line(names, rel, kind, obj),

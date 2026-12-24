@@ -1,7 +1,7 @@
 # Signing the curated overlay
 
 **Status:** Active
-**Last reviewed:** 2026-12-22 (the first second payload version, issue 394)
+**Last reviewed:** 2026-12-24 (the views that show a signature status, issue 415)
 **Applies to:** slice 5c.4 and reviewer signing/key trust — `db/030`, `db/047`, `db/048`, `db/088`,
 `db/098`, `db/104`, `signing.py`, `signing_contexts.py`, `keys.py`, `signatures.py`, `releases.py`,
 `release_verification.py`, `release_signature.py`, the
@@ -123,7 +123,8 @@ payload context is an intended migration.
 
 `curated_ddi_pair` and `curated_condition_ruling` carry a trailing `signature_status` column —
 `signed` · `signed_by_revoked_key` · `signed_by_unknown_key` · `unsigned` — and **no row is ever
-withheld because of it**.
+withheld because of it**. Since `db/109` so do `exact_ddi_pair` (NULL for an upstream row, which nobody signs) and
+`ruled_interaction_exception`.
 
 That is a deliberate refusal, and the reason is clinical. Gating the read views on a valid signature would
 make the entire curated tier invisible until curators are signing, and — far worse — a key revocation would

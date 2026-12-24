@@ -68,8 +68,9 @@ COMMENT ON COLUMN drugref.exact_ddi_pair.signature_status IS
 -- ---------------------------------------------------------------------------
 -- 2. alerting_pair -- "does any alert view return this pair?", in one place
 -- ---------------------------------------------------------------------------
--- Every arm is listed from both sides, so a filter on either column reaches each arm as
--- a plain equality; least()/greatest() here would hide it from the planner.
+-- Every view is listed from both sides, so a filter on either column reaches the two
+-- class views as a plain equality. exact_ddi_pair computes its own least()/greatest(),
+-- so its rows are filtered one by one either way.
 CREATE OR REPLACE VIEW drugref.alerting_pair AS
 SELECT moiety_lo AS moiety_uuid, moiety_hi AS partner_uuid FROM drugref.exact_ddi_pair
 UNION ALL
@@ -131,6 +132,7 @@ COMMENT ON VIEW drugref.question_worklist IS
     'questions are excluded, as are questions whose gap has closed (is_current '
     'false); ANSWERED ones are NOT, because they keep accepting evidence. A question '
     'with no state row is open. An ingest sets a withdrawn or answered question back to '
-    'open when its gap returns or its priority_rank rises (#413), so it is listed again. '
+    'open when its gap returns or it is more urgent (a LOWER priority_rank) than at the '
+    'last ingest (#413), so a withdrawn one is listed again. '
     'The ORDER BY is a convenience and is not guaranteed '
     'through a wrapping query -- restate it.';

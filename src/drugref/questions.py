@@ -59,7 +59,8 @@ def _came_back(was_current: bool, old_rank: int | None, new_rank: int | None) ->
 
     Yes if its gap had closed. Yes too if it is more urgent than last time (rank 1 comes
     first): a gap that closes and reopens BETWEEN two ingests is never seen closed, e.g.
-    a "does not hold" on `monitor` followed by labels that read `contraindicated`.
+    a "does not hold" on `monitor` followed by labels that read `contraindicated`. One
+    that returns that way NO more urgent, or with no rank, is missed (#417).
     """
     return not was_current or (None not in (old_rank, new_rank) and new_rank < old_rank)
 
@@ -118,8 +119,8 @@ def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str
     a closed question addressable. db/058 adds curated_property_ruling (class profiles).
 
     A QUESTION THAT COMES BACK IS OPEN AGAIN (#413, owner ruling): `answered` and
-    `withdrawn` were said of the gap as it was, and question_worklist would hide the
-    returned one. The old state stays in history, superseded. See _came_back.
+    `withdrawn` were said of the gap as it was, and question_worklist would go on hiding
+    a withdrawn one. The old state stays in history, superseded. See _came_back.
     """
     counts: dict[str, int] = {}
     put_away = _put_away(conn)      # read BEFORE the upserts overwrite what it compares
@@ -305,8 +306,8 @@ def record_source_check(
     re-check at the same version is a no-op rather than an error, so a re-run of a
     sweep is harmless.
 
-    Recording `not_covered` does NOT close the question -- it is a watermark, and the
-    only terminal state is `withdrawn`.
+    Recording `not_covered` does NOT close the question -- it is a watermark. Only
+    `withdrawn` takes a question off the worklist, until its gap comes back (#413).
     """
     cur = conn.execute(
         "INSERT INTO drugref.question_source_check "

@@ -261,13 +261,16 @@ def test_ruling_again_closes_it_but_repeating_the_old_ruling_does_not(
 
 
 @pytest.mark.parametrize("change", [
-    {"verdict": "cannot_establish"}, {"by": "someone else"}, {"against": "next"}])
+    {"verdict": "cannot_establish"}, {"by": "someone else"}, {"against": "next"},
+    {"question_uuid": "registered"}])
 def test_a_ruling_against_an_outdated_level_is_refused(conn, world, change):  # noqa: F811
     """The race: the curator read "monitor", an ingest landed, and the labels now read
     "contraindicated". Saving would dismiss a contraindication nobody looked at."""
     r, k, a, _b = world
     _occ(conn, r, k, level="monitor", rule="monitor.x")
     _label(conn, r, a, "S1")
+    if "question_uuid" in change:
+        change = {"question_uuid": _registered(conn, r, a, k)[0]}
     first, _ = _rule(conn, a, k, "does_not_hold")
     _read_as(conn, k, "contraindicated")
     with pytest.raises(ValueError, match="read contraindicated .* not monitor"):

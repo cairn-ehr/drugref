@@ -18,7 +18,7 @@
 **413** (a returning question is open again), **414** (help pages say where a class "no" hid an interaction that still
 alerts) **and 415** (reviewer answers on the alert path show their signature status). PROJECT-NOTES § "Four owner
 rulings of 2026-12-24". **Run `drugref audit no-effect` after each ingest**: publish refuses until then. **Curators may
-work the `interacts_with` questions** on a database with `db/108`+. **⇒ NEXT (agent): nothing queued. ⇒ OWNER:** (1)
+work the `interacts_with` questions** on a database with `db/109`+. **⇒ NEXT (agent): nothing queued. ⇒ OWNER:** (1)
 Review pull request 416 and the "builder's calls" in its PROJECT-NOTES section; still to confirm: issues 394–396, 321.
 (2) **Issue 406** (the "no effect" list is CLI-only, "seen" unsigned). (3) Close issues 96, 97, 98 and 99: `db/035`
 fixed all four (checked 2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/109`, judging
@@ -107,7 +107,7 @@ clinically reviewed, and the read says so.
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406;**
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406, #417;**
 **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223,
 #224.** **Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every
