@@ -13,11 +13,12 @@ the two moments it can be seen:
 A curator may put a question away before or after saving the ruling that closes its
 gap, so each order has its own test. The question used here is an `unclassified_moiety`
 one: a kind with NO priority rank, which the older "more urgent than last time" rule
-could never catch.
+could never catch. `_classify` stands in for the ruling: it closes the gap by giving the
+moiety a class, as `_reopen` stands in for the new data that takes it away again.
 """
 import pytest
 
-from drugref import provenance, questions
+from drugref import ids, provenance, questions
 from tests.test_questions import (  # noqa: F401  (`_isolate` is an autouse fixture)
     _classify, _isolate, _moiety, _run)
 
@@ -45,7 +46,7 @@ def _reopen(conn, class_uuid):
 
 
 def _next_ingest_starts(conn):
-    """What every orchestrator does first. Returns the new run's id."""
+    """Every orchestrator's first write. Returns the new run's id."""
     return provenance.open_run(conn, source="MED-RT", upstream_release="next",
                                source_checksum="deadbeef", writer="medrt_run",
                                clock=provenance.start_clock())
@@ -102,10 +103,100 @@ def test_a_put_away_question_whose_gap_never_closed_stays_put_away(conn):
 
 def test_only_put_away_questions_are_retired_before_the_ingest_finishes(conn):
     """An open question whose gap closed stays as it was until an ingest finishes:
-    that window is issue 104's, reported by `registry_drift`, and reading every gap
-    view at every ingest start to close it would double the cost of the register."""
+    that window is issue 104's, reported by `registry_drift`. Closing it here would
+    read every gap view at every ingest start; put-away questions cost one view per
+    kind that holds one."""
     run_id, moiety, question = _registered(conn)
     _classify(conn, run_id, moiety)
 
     assert questions.retire_closed(conn) == 0
     assert _is_current(conn, question)
+
+
+# ---- review of pull request 420 -------------------------------------------------
+
+
+def test_the_run_row_outlives_a_failure_to_note_closed_gaps(conn, monkeypatch):
+    """`open_run` exists so that a failed ingest leaves its run row behind. A gap view
+    that cannot be read (say, after a half-applied migration) must not take that row
+    with it: the row is committed first."""
+    def _broken(_conn):
+        raise RuntimeError("a gap view cannot be read")
+    monkeypatch.setattr(questions, "retire_closed", _broken)
+
+    with pytest.raises(RuntimeError):
+        _next_ingest_starts(conn)
+    conn.rollback()                       # what an operator's next command starts from
+
+    assert conn.execute("SELECT count(*) FROM drugref.ingest_run "
+                        "WHERE upstream_release = 'next'").fetchone() == (1,)
+
+
+def test_a_view_row_with_no_key_does_not_stop_the_others_being_retired(
+        conn, monkeypatch):
+    """`x = ANY(array holding a NULL)` is NULL, not false, when x is not in the array,
+    so one keyless row in a gap view used to leave every closed gap of that kind
+    current, with no error. One kind's key expression can yield NULL by design
+    (`fda_cyp_unadjudicated`); it is imitated here on the kind the helpers build."""
+    run_id = _run(conn)
+    moiety = _moiety(conn, run_id)
+    _moiety(conn, run_id, "nullium")
+    questions.register_from_gaps(conn, run_id)
+    (question,) = conn.execute(
+        "SELECT question_uuid FROM drugref.open_question WHERE gap_key = %s",
+        (f"MOIETY:{moiety}",)).fetchone()
+    spec = questions._GAP_SOURCES["unclassified_moiety"]
+    monkeypatch.setitem(questions._GAP_SOURCES, "unclassified_moiety", {
+        **spec, "key_sql": "CASE WHEN display_name <> 'nullium' "
+                           f"THEN {spec['key_sql']} END"})
+    _classify(conn, run_id, moiety)
+
+    questions.set_state(conn, question, "withdrawn", "ruled", run_id)
+
+    assert not _is_current(conn, question)
+
+
+def _question(conn, run_id, gap_kind, gap_key):
+    """A current question written straight into the register, for a gap that the
+    kind's own view does not list."""
+    question = ids.mint_question_uuid(gap_kind, gap_key)
+    conn.execute(
+        "INSERT INTO drugref.open_question (question_uuid, gap_kind, gap_key, "
+        "question_text, first_derived_ingest, last_derived_ingest) "
+        "VALUES (%s, %s, %s, 'q', %s, %s)", (question, gap_kind, gap_key, run_id, run_id))
+    return question
+
+
+def test_a_gap_is_looked_for_in_its_own_kinds_view_only(conn):
+    """Five kinds share the `CLASS:` key scheme, so a key another kind's view lists
+    says nothing about this kind's gap."""
+    run_id = _run(conn)
+    key = f"MOIETY:{_moiety(conn, run_id)}"     # listed by gap_unclassified_moiety
+    question = _question(conn, run_id, "condition_without_indication", key)
+
+    questions.set_state(conn, question, "withdrawn", "ruled", run_id)
+
+    assert not _is_current(conn, question)
+
+
+def test_every_kinds_key_expression_runs_in_the_retiring_statement(conn):
+    """`open_run` runs this for every source, so a key expression that works in
+    `register_from_gaps` but not here would stop every ingest at its start, and only
+    once a question of that kind had been put away."""
+    run_id = _run(conn)
+    for gap_kind in questions._GAP_SOURCES:
+        question = _question(conn, run_id, gap_kind, "NO:such-gap")
+        questions.set_state(conn, question, "withdrawn", "ruled", run_id)
+        assert not _is_current(conn, question), gap_kind
+
+    assert questions.retire_closed(conn) == 0       # already not current: left alone
+
+
+def test_a_question_named_by_a_string_uuid_is_retired_too(conn):
+    """A command line hands over text. The comparison must not quietly miss it."""
+    run_id, moiety, question = _registered(conn)
+    _classify(conn, run_id, moiety)
+
+    questions.set_state(conn, str(question), "withdrawn", "ruled", run_id)
+
+    assert not _is_current(conn, question)

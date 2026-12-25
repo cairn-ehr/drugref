@@ -58,7 +58,9 @@ REGISTRY_RELATIONS = ("drugref.open_question",) + tuple(
 
 
 #: The states that mean a person is done with a question. `evidence_under_review` is
-#: not one: it stays on the worklist as work in progress.
+#: not one: it is work in progress. Being done is not being hidden: question_worklist
+#: hides a `withdrawn` question but goes on listing an `answered` one while its gap is
+#: open.
 PUT_AWAY = ("answered", "withdrawn")
 
 
@@ -67,8 +69,8 @@ def _came_back(was_current: bool, old_rank: int | None, new_rank: int | None) ->
 
     Yes if its gap had closed: `is_current` is false, set when an ingest finished or,
     for a gap that closed BETWEEN two ingests, by retire_closed (#417). Yes too if it is
-    more urgent than last time (rank 1 comes first), although its gap never closed: a
-    question withdrawn on `monitor` whose labels now read `contraindicated`.
+    more urgent than last time (rank 1 comes first), although no closure was recorded:
+    a question withdrawn on `monitor` whose labels now read `contraindicated`.
     """
     return not was_current or (None not in (old_rank, new_rank) and new_rank < old_rank)
 
@@ -102,10 +104,17 @@ def retire_closed(conn: psycopg.Connection,
         (the state came first, and nothing runs when a ruling is saved).
 
     ONLY put-away questions: no other question's return depends on it, and they are the
-    only reason a gap view is read here. A kind with no put-away question costs nothing.
+    only reason a gap view is read here. The cost is one read of the gap view of each
+    kind that holds a current put-away question: none until a command writes one.
 
-    Not caught: a question put away first, whose gap a curator's own writes then close
-    AND reopen before the next ingest starts. Its gap is as it was when it was put away.
+    A question retired here is not current until an ingest finishes. If a curator
+    reverses the ruling before then, its gap is open but the question stays off the
+    worklist until that ingest reopens it. registry_drift reports it meanwhile.
+
+    Not caught (#421), because the gap is open both when it is looked at and when the
+    ingest finishes. Both need the question put away first:
+      * a curator's own writes close AND reopen the gap before the next ingest starts;
+      * a ruling is committed while an ingest runs, and that ingest's data reopens it.
     """
     only = None if question_uuid is None else uuid.UUID(str(question_uuid))
     retired = 0
@@ -116,12 +125,14 @@ def retire_closed(conn: psycopg.Connection,
             continue
         # The same key expression register_from_gaps stores, so the two cannot disagree
         # on what a gap's key is. View and expression are this module's own constants.
+        # IS NOT TRUE, not NOT: a view row whose key is NULL makes `= ANY` answer NULL
+        # for every key that is absent, and NOT NULL would retire nothing, silently.
         spec = _GAP_SOURCES[gap_kind]
         retired += conn.execute(
             "UPDATE drugref.open_question q SET is_current = false "
-            "WHERE q.question_uuid = ANY(%s) AND NOT (q.gap_key = ANY(ARRAY("
-            f"SELECT ({spec['key_sql']})::text FROM drugref.{spec['view']})))",
-            (mine,)).rowcount
+            "WHERE q.question_uuid = ANY(%s) AND (q.gap_key = ANY(ARRAY("
+            f"SELECT ({spec['key_sql']})::text FROM drugref.{spec['view']}))) "
+            "IS NOT TRUE", (mine,)).rowcount
     return retired
 
 
@@ -333,9 +344,10 @@ def set_state(conn: psycopg.Connection, question_uuid: uuid.UUID, state: str,
     the order is forced and why single-live is a DEFERRED trigger rather than a unique
     index. db/007 met that problem here first; db/020 generalised the answer.
 
-    Putting a question away (PUT_AWAY) whose gap has already closed also takes it off
-    the worklist now, not at the next ingest: see retire_closed (#417). That reads the
-    question's gap view once.
+    Putting a question away (PUT_AWAY) whose gap has already closed also marks it not
+    current now, not at the next ingest: see retire_closed (#417). An `answered` one
+    thereby leaves the worklist (a `withdrawn` one is off it either way). That reads
+    the question's gap view once.
     """
     new_id = conn.execute(
         "INSERT INTO drugref.question_state "

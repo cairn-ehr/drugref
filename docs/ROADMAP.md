@@ -1953,8 +1953,9 @@ PROJECT-NOTES § "Debt round 5".
 ### Debt round 6 (#417) ✅ BUILT (2026-12-25) — no migration
 A question a person answered or withdrew now comes back when its gap does, also when a ruling closed the gap and the
 next ingest's data reopened it, so that no ingest saw it closed. `questions.retire_closed` records the closure when the
-question is put away and when the next ingest starts. Latent before: no command writes those states yet. Suite 4668 →
-4674. PROJECT-NOTES § "Debt round 6".
+question is put away and when the next ingest starts. Latent before: no command writes those states yet. Two cases
+are still missed and need a hook where rulings are saved: issue 421. Suite 4668 → 4681. PROJECT-NOTES § "Debt round
+6".
 
 
 ### Slice 6 — HTTP public API

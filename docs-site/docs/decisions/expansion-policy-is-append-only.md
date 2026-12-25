@@ -104,9 +104,9 @@ withdrawn row is live — nothing superseded it — and does not bind.
   (`db/007`) it means *stop asking until something changes*, and `question_worklist` filters it out. The two
   meet: if a curator withdrew the **question** for a class and later withdraws that class's **decision**, the
   next ingest that sees the gap return sets the question back to `open` (owner ruling, 2026-12-24, issue 413), so
-  the worklist lists it again. A decision made and withdrawn between the same two ingests is not noticed: no
-  ingest saw the gap closed, so the question stays withdrawn. That is why the bullet above names the gap view and
-  not the worklist.
+  the worklist lists it again. A decision made and withdrawn between the same two ingests is noticed only if the
+  question was withdrawn while the decision stood; withdrawn before the decision was made, it stays withdrawn
+  (issue 421). That is why the bullet above names the gap view and not the worklist.
 - **Revise through `interactions.record_expansion_decision` / `withdraw_expansion_decision`.** They own
   the insert-then-supersede ordering; `superseded_by` must reference a row that already exists, and the
   single-live check is deferred, so getting the order wrong fails at `COMMIT` rather than at the call

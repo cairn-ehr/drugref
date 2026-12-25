@@ -158,10 +158,12 @@ def open_run(conn: psycopg.Connection, *, source: str, upstream_release: str,
     NULL, `format_run_duration` answers "unfinished" before it consults the flag, and
     `loaded_release` filters the row out. What it buys is in `finish_run`'s docstring.
 
-    IT ALSO NOTES WHICH PUT-AWAY QUESTIONS HAVE A CLOSED GAP (#417), in the same
-    committed transaction. This is the last moment before the run changes any data, and
-    every orchestrator passes through here, so none can forget it. It stands even if the
-    run then fails: the gap was closed. See `questions.retire_closed`.
+    IT ALSO NOTES WHICH PUT-AWAY QUESTIONS HAVE A CLOSED GAP (#417), and commits that
+    too. This is the last moment before the run changes any data, and every orchestrator
+    passes through here, so none can forget it. It stands even if the run then fails:
+    the gap was closed. See `questions.retire_closed`. The run row is committed FIRST,
+    on its own: reading a gap view can fail, and a failure here must leave the row
+    standing like any other failed run.
     """
     if not isinstance(clock, RunClock):
         raise TypeError(
@@ -175,6 +177,7 @@ def open_run(conn: psycopg.Connection, *, source: str, upstream_release: str,
         "RETURNING ingest_run_id",
         (source, upstream_release, source_checksum, writer,
          clock.elapsed())).fetchone()[0]
+    conn.commit()
     questions.retire_closed(conn)
     conn.commit()
     return run_id
