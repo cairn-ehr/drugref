@@ -13,7 +13,7 @@
 
 ## ⇒ NEXT
 
-**Pull request 419 (issue 418) is merged.** **Built 2026-12-25, issue 417 (pull request PRNUM, to review and merge):** a
+**Pull request 419 (issue 418) is merged.** **Built 2026-12-25, issue 417 (pull request 420, to review and merge):** a
 question someone answered or withdrew comes back with its gap even when no ingest saw the gap closed
 (`questions.retire_closed`, no migration; PROJECT-NOTES § "Debt round 6"). **The first command that writes `withdrawn`
 or `answered` (issue 275) goes through `questions.set_state`.** **A test that commits to a SEEDED table restores it
