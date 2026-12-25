@@ -351,6 +351,22 @@ def test_labels_that_strengthen_reopen_a_put_away_question(
     assert _state(conn, question) == (None if state == "withdrawn" else state)
 
 
+@pytest.mark.parametrize("state", ["withdrawn", "answered"])
+def test_labels_that_strengthen_reopen_a_question_put_away_with_no_ruling(
+        conn, world, state):  # noqa: F811
+    """Its gap never closed, so only the rank rule of `questions._came_back` brings it
+    back. The test above no longer reaches that rule: its ruling closes the gap, and
+    `set_state` then records the closure (issue 417)."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    question = _registered(conn, r, a, k)[0]
+    questions.set_state(conn, question, state, "not worth asking", r)
+    _read_as(conn, k, "contraindicated")
+    _registered(conn, r, a, k)
+    assert _state(conn, question) == "open"
+
+
 def test_only_a_drug_class_interaction_may_carry_a_label_level(conn, world):  # noqa: F811
     _r, k, a, b = world
     with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
