@@ -38,7 +38,9 @@ def _rule(conn, subject, object_uuid, verdict, *, kind="moiety",
     return curation_property.record_property_ruling(
         conn, subject_moiety_uuid=subject, relationship=relationship, object_kind=kind,
         object_uuid=object_uuid, verdict=verdict, reviewed_by="Dr R",
-        reviewed_against=against)
+        reviewed_against=against,
+        reviewed_level=(curation_property.label_level(conn, subject, object_uuid)
+                        if kind == "class" else None))
 
 
 def _alerts(conn):
@@ -391,7 +393,7 @@ def test_cannot_establish_is_never_printed_as_a_no(conn, pair, capsys):
 def test_a_verdict_the_renderer_does_not_know_is_refused_not_read_as_a_no():
     odd = interaction_rulings.RuledPartner(
         uuid.UUID(int=1), "ydrug", "cannot_establish", False, "Dr R", "2026",
-        datetime.datetime(2026, 12, 23))
+        datetime.datetime(2026, 12, 23), "unsigned")
     with pytest.raises(ValueError, match="cannot_establish"):
         interaction_rulings.render_ruled_partner(odd)
 
@@ -416,7 +418,8 @@ def test_profile_rule_says_what_the_answer_does_to_alerts(
     assert cli.main(["--dsn", "x", "profile", "rule", "--moiety", str(x),
                      "--relationship", "interacts_with", "--object-kind", kind,
                      "--object", str(obj), "--verdict", verdict,
-                     "--reviewed-by", "t", "--reviewed-against", "t"]) == 0
+                     "--reviewed-by", "t", "--reviewed-against", "t",
+                     *(["--label-level", "none"] if kind == "class" else [])]) == 0
     err = capsys.readouterr().err
     assert (says in err) if says else ("alert" not in err)
 

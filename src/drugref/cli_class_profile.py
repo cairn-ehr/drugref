@@ -13,13 +13,25 @@ import uuid
 import psycopg
 
 from drugref import class_profile_read as cpr
-from drugref import curation_property, db, interaction_rulings
+from drugref import curation_property, db, interaction_rulings, migration_guard
+
+# A page reads alerting_pair only once a class "no" reaches it, so without the guard a
+# database short of db/109 fails on some pages and not on others.
+_GUARD = {"relations": ("drugref.alerting_pair",), "migration": "109",
+          "consequence": "drugref cannot say where a reviewer's \"no\" and the "
+                         "prescribing alerts differ"}
 
 
 def _prop(p: cpr.PropertyLine) -> str:
     # The note says where this page and the prescribing alerts differ (#204).
     return (f"{p.relationship} {p.object_kind} {p.object_name}"
             + (f" ({p.alert_note})" if p.alert_note else ""))
+
+
+def _ruled_out_for(p) -> list[str]:
+    """Reviewers' "no" answers on this class, or on one above it (#414)."""
+    return [f"  ruled out for {cname} by a reviewer: {_prop(x)}"
+            for cname, x in p.ruled_out_for]
 
 
 def render_class_profile(p: cpr.ClassProfile) -> list[str]:
@@ -53,7 +65,7 @@ def render_class_profile(p: cpr.ClassProfile) -> list[str]:
         out.append("  What labels say about this class (machine-read, not confirmed):")
         for s in p.label_statements:
             out.extend(_label_lines(s))
-    return out
+    return out + _ruled_out_for(p)
 
 
 def _label_lines(s: cpr.LabelStatement) -> list[str]:
@@ -119,12 +131,13 @@ def render_drug_profile(p: cpr.DrugProfile) -> list[str]:
         out.append("  own properties (no class tag):")
         out.extend(f"    {_prop(x)}" for x in p.own_properties)
     out.extend(f"  ruled out by a reviewer: {_prop(x)}" for x in p.ruled_out)
-    return out
+    return out + _ruled_out_for(p)
 
 
 def _handle_class(conn, args) -> int:
     try:
-        p = cpr.class_profile(conn, args.class_uuid)
+        with migration_guard.guarded(conn, **_GUARD):
+            p = cpr.class_profile(conn, args.class_uuid)
     except LookupError as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
@@ -134,7 +147,8 @@ def _handle_class(conn, args) -> int:
 
 def _handle_drug(conn, args) -> int:
     try:
-        p = cpr.drug_profile(conn, args.moiety_uuid, args.lens or ())
+        with migration_guard.guarded(conn, **_GUARD):
+            p = cpr.drug_profile(conn, args.moiety_uuid, args.lens or ())
     except (LookupError, ValueError) as exc:
         print(f"drugref: {exc}", file=sys.stderr)
         return 2
@@ -143,6 +157,16 @@ def _handle_drug(conn, args) -> int:
 
 
 def _handle_rule(conn, args) -> int:
+    # Only a drug -> class ruling has a label reading behind it (#222). Its level is
+    # required, never guessed: whoever leaves it out may not have seen it (#412).
+    on_label = args.moiety and args.object_kind == "class"
+    if on_label and not args.label_level:       # "" too: a script's unset variable
+        print("drugref: a ruling on a drug and a class needs --label-level, the level "
+              "the question showed (or none, if no label names the class)",
+              file=sys.stderr)
+        return 2
+    # The question prints "adjust dose" for adjust_dose: accept what it showed.
+    stated = (args.label_level or "none").replace(" ", "_")
     # The values came straight off the command line, so a refusal is an operator's typo
     # (an IntegrityError) or a lost race (a RaiseException, #379): no traceback, exit 2,
     # the cli_policy._write pattern (cli.main deliberately does not catch database
@@ -153,12 +177,11 @@ def _handle_rule(conn, args) -> int:
             conn, subject_class_uuid=args.klass, subject_moiety_uuid=args.moiety,
             relationship=args.relationship, object_kind=args.object_kind,
             object_uuid=args.object, verdict=args.verdict, reviewed_by=args.reviewed_by,
-            reviewed_against=args.reviewed_against, question_uuid=args.question)
-        # Only a drug -> class ruling has a label reading behind it (#222).
-        on_label = args.moiety and args.object_kind == "class"
-        level = (curation_property.label_level(conn, args.moiety, args.object)
-                 if on_label else None)
+            reviewed_against=args.reviewed_against, question_uuid=args.question,
+            reviewed_level=None if stated == "none" else stated)
         reopened = curation_property.reopened_by(conn, rid) if on_label else None
+        reads = (curation_property.label_level(conn, args.moiety, args.object)
+                 if on_label else None) or "none"
         # What the answer does to the prescribing alerts (#204, db/108). A "holds" on
         # two drugs alerts from this COMMIT on, so the curator is told here.
         effect = ""
@@ -184,16 +207,16 @@ def _handle_rule(conn, args) -> int:
             print(f"drugref: that constraint is {definition}", file=sys.stderr)
         return 2
     print(f"ruling {rid} " + ("recorded" if written else "already live (unchanged)"))
-    if level and not reopened:
-        # A later ingest may have raised it since the curator read the worklist.
-        print(f"the labels read {level} for this pair now")
     if reopened:
-        # The review was not redone: the ruling is unchanged, or it restates the old
-        # one (same verdict and --reviewed-against), so it kept the old level (#222).
+        # Nothing was written: this repeats the ruling made on the old level (#222).
         then, now = reopened
         print(f"drugref: note: its question stays open: the labels now read {now}, "
               f"stronger than when it was made ({then or 'nothing on record'}). To "
-              "rule again, state in --reviewed-against what you have reviewed now",
+              "rule again, state the level you have now reviewed in --label-level",
+              file=sys.stderr)
+    elif not written and on_label and reads != stated:
+        # No question comes back for a "holds", or for labels grown weaker.
+        print(f"drugref: note: the labels now read {reads}, not {stated} as stated",
               file=sys.stderr)
     if args.klass and args.verdict == "does_not_hold":
         # db/062's class_asserted_property COMMENT: not a negation. Say so where the
@@ -229,4 +252,10 @@ def register(commands) -> None:
     r.add_argument("--reviewed-by", required=True)
     r.add_argument("--reviewed-against", required=True)
     r.add_argument("--question", type=uuid.UUID)
+    # Not `choices`: the levels are spl_advice_level's rows, and a wrong word is refused
+    # by the comparison, which names the right one.
+    r.add_argument("--label-level", metavar="LEVEL",
+                   help="required for a drug and a class: what the labels said when "
+                        "you reviewed it (e.g. monitor), or none if no label names "
+                        "the class; refused if they read something else now")
     r.set_defaults(handler=_handle_rule)

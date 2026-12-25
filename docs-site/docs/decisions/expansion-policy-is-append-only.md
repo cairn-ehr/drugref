@@ -1,7 +1,7 @@
 # The expansion policy is append-only, and `withdrawn` is a decision
 
 **Status:** Active
-**Last reviewed:** 2026-08-04
+**Last reviewed:** 2026-12-24 (issue 413 only)
 **Applies to:** `drugref.class_expansion_policy` (`db/010`, `db/027`) and its four readers —
 `ddi_candidate_pair`, `gap_unreviewed_expansion_root`, `gap_dead_by_expansion_policy`,
 `expansion_policy_unresolved`
@@ -101,12 +101,12 @@ withdrawn row is live — nothing superseded it — and does not bind.
   silently retires a question nobody answered.
 - **The word `withdrawn` means near-opposite things on two tables in this one subsystem.** On
   `class_expansion_policy.decision` (`db/027`) it means *start asking again*; on `question_state.state`
-  (`db/007`) it means *stop asking*, and it is the register's only terminal state — `question_worklist`
-  filters it out. The two meet: if a curator withdrew the **question** for a class and later withdraws
-  that class's **decision**, `register_from_gaps` restores `is_current = true` while the state stays
-  `withdrawn`, so the gap view lists the class and the worklist still hides it. That is defensible — a
-  curator did say "stop asking about this" — but it is why the bullet above names the gap view and not
-  the worklist, and it is a trap for anyone reading the two `withdrawn`s as one vocabulary.
+  (`db/007`) it means *stop asking until something changes*, and `question_worklist` filters it out. The two
+  meet: if a curator withdrew the **question** for a class and later withdraws that class's **decision**, the
+  next ingest that sees the gap return sets the question back to `open` (owner ruling, 2026-12-24, issue 413), so
+  the worklist lists it again. A decision made and withdrawn between the same two ingests is not noticed: no
+  ingest saw the gap closed, so the question stays withdrawn. That is why the bullet above names the gap view and
+  not the worklist.
 - **Revise through `interactions.record_expansion_decision` / `withdraw_expansion_decision`.** They own
   the insert-then-supersede ordering; `superseded_by` must reference a row that already exists, and the
   single-live check is deferred, so getting the order wrong fails at `COMMIT` rather than at the call

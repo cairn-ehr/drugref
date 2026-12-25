@@ -1926,18 +1926,23 @@ deleted once its findings are written, so the table no longer only grows; suite 
 **#222:** a "does not hold" or "cannot be established" on a label's class statement is asked again when a later release
 reads stronger than when the ruling was made. **#402:** `drugref publish` refuses, and names the rulings, while a signed
 class lab-effect ruling's member list is covered by no valid signature. **#405:** the release archive carries who had
-seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Left for the owner from the final
-review: **issue 412** (which label level a "no" records) and **issue 413** (a withdrawn question that comes back stays
-hidden). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
+seen each "no effect" an ingest created, and a replay restores it. Suite 4527 → 4557. Its final review's issues 412 and
+413 were built on 2026-12-24 (below). PROJECT-NOTES § "Three owner rulings of 2026-12-23".
 
 ### Interaction rulings reach the prescribing alerts (#204) ✅ BUILT (2026-12-23) — `db/108`
 A reviewer's "yes" on two named drugs raises an alert with no severity. A "no" never removes an alert; it is shown
 beside it. An answer about a whole class changes no alert, and the help page says so (owner: option A "for now"). Suite
-4557 → 4597. Left for the owner from the final review: **issue 414** (a class "no" hides an upstream class interaction
-on the help page while its alerts still fire) and **issue 415** (the new alert rows show no signature status).
+4557 → 4597. Its final review's issues 414 and 415 were built on 2026-12-24 (below).
 **Possible later step (option C, not scheduled):** a reviewer confirms, seeing the member list, that a class "yes" is
 meant for every member; needs a new field on the ruling and so a new signature version. PROJECT-NOTES § "Interaction
 rulings reach the prescribing alerts".
+
+### Four owner rulings of 2026-12-24 (#412, #413, #414, #415) ✅ BUILT (2026-12-24) — `db/109`
+**#412:** a ruling on a drug and a class must state the label level the curator reviewed, and is refused if the labels
+read something else now. **#413:** a question of any kind that comes back is open again, also when it had been answered
+or withdrawn. **#414:** where a class "no" took an interaction off the help pages while its alerts still fire, the pages
+say so. **#415:** every reviewer answer on the alert path shows whether it is signed; no alert depends on it. Suite 4597
+→ 4662. PROJECT-NOTES § "Four owner rulings of 2026-12-24".
 
 
 ### Slice 6 — HTTP public API
@@ -2225,19 +2230,20 @@ tree's salt/clinical-drug levels underneath the bridge, and the same shape appli
   (crashed-ingest visibility + CLI) and #17** — both since closed, #16 by the ingest-operability round below.
 - **Open-question registry ✅ DONE** (Plan A of the additive-effect design). `db/007` adds `open_question` (a rebuildable
   projection keyed on a deterministic `question_uuid` external tooling can cite) plus three append-only curated tables —
-  `question_state`, `question_source_check`, `question_evidence` — each with a surrogate PK and live-row-only uniqueness, per
-  `db/005`. `db/008` adds the three gap views, the `ingest_unmatched_ingredient` table that makes the third possible (the
-  ingest previously kept only the COUNT, discarding the RxCUIs), the `source_tier` cost ladder and `question_worklist`,
-  ordering by cheapest-unchecked tier. **Four of the six orchestrators** (`run`, `medrt_run`, `mesh_run`, `mesh_rel_run`)
-  rebuild the register last thing before commit; `chebi` and `pbs_run` never call it, benignly — no gap kind reads what those
-  two write. Gaps are published, not hidden. **Watermark, not closure:** no-evidence-found leaves a question open; only
-  `withdrawn` is terminal. **Populated is per axis:** the contraindication gap view joins `db/006`'s `ci_axis`, since a class
-  populated on an axis the rule does not expand over still yields no pair. **A closed gap carrying curator work is retired,
-  not deleted** (`open_question.is_current`): the curated tables cascade from `open_question` *and* refuse `DELETE`. **Seven
+  `question_state`, `question_source_check`, `question_evidence` — each with a surrogate PK and live-row-only
+  uniqueness, per `db/005`. `db/008` adds the three gap views, the `ingest_unmatched_ingredient` table that makes the
+  third possible (the ingest previously kept only the COUNT, discarding the RxCUIs), the `source_tier` cost ladder and
+  `question_worklist`, ordering by cheapest-unchecked tier. **Four of the six orchestrators** (`run`, `medrt_run`,
+  `mesh_run`, `mesh_rel_run`) rebuild the register last thing before commit; `chebi` and `pbs_run` never call it,
+  benignly — no gap kind reads what those two write. Gaps are published, not hidden. **Watermark, not closure:**
+  no-evidence-found leaves a question open; only `withdrawn` is terminal (until #413: a question that comes back is open
+  again). **Populated is per axis:** the contraindication gap view joins `db/006`'s `ci_axis`, since a class populated
+  on an axis the rule does not expand over still yields no pair. **A closed gap carrying curator work is retired, not
+  deleted** (`open_question.is_current`): the curated tables cascade from `open_question` *and* refuse `DELETE`. **Seven
   gap kinds by 5b.2, eleven since Plan C** — measured against the real releases: unclassified_moiety 16,089 ·
-  unmatched_ingredient 2,150 · uncurated_additive_effect 381 · unresolved_ci_object 103 · condition_without_indication 97 ·
-  unpopulated_contraindication 13 · dead_by_expansion_policy 1 · the other four 0 — **18,834** in total, the figure restated
-  below.
+  unmatched_ingredient 2,150 · uncurated_additive_effect 381 · unresolved_ci_object 103 · condition_without_indication
+  97 · unpopulated_contraindication 13 · dead_by_expansion_policy 1 · the other four 0 — **18,834** in total, the figure
+  restated below.
 - **Descendant expansion ✅ DONE** (Plan B of the additive-effect design; the work #15 asked for). `db/010` makes
   `ddi_candidate_pair` descend the class DAG — **for a contraindication, fewer rows is the harm direction**, and direct-only
   hid 21.9% of `CI_MoA` and **85.2%** of `CI_PE` pairs because MED-RT files membership at the specific node while writing

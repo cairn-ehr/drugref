@@ -21,11 +21,17 @@ def _registered(conn, r, a, k):
         "WHERE gap_kind = %s AND gap_key = %s", (KIND, f"SPLCLASS:{a}:{k}")).fetchone()
 
 
-def _rule(conn, a, k, verdict="holds", question_uuid=None):
+_NOW = object()     # "the curator states what the labels read now"
+
+
+def _rule(conn, a, k, verdict="holds", question_uuid=None, *, level=_NOW, by="t",
+          against="t"):
     return curation_property.record_property_ruling(
         conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
-        object_uuid=k, verdict=verdict, reviewed_by="t", reviewed_against="t",
-        question_uuid=question_uuid)
+        object_uuid=k, verdict=verdict, reviewed_by=by, reviewed_against=against,
+        question_uuid=question_uuid,
+        reviewed_level=(curation_property.label_level(conn, a, k) if level is _NOW
+                        else level))
 
 
 def test_label_class_question_registered_after_register_from_gaps(conn, world):  # noqa: F811
@@ -232,19 +238,18 @@ def test_a_ruling_made_before_any_strength_was_read_is_asked_once_one_is(
 
 def test_ruling_again_closes_it_but_repeating_the_old_ruling_does_not(
         conn, world):  # noqa: F811
-    """A re-run of an old curation file has the old `reviewed_against`: nobody looked
-    again, so it must not close the question."""
+    """A re-run of an old curation file states the old level: nobody looked again, so
+    it writes nothing and must not close the question. Stating today's level is the new
+    look, whatever else the ruling repeats (#412)."""
     r, k, a, _b = world
     _occ(conn, r, k, level="monitor", rule="monitor.x")
     _label(conn, r, a, "S1")
     first, _ = _rule(conn, a, k, "does_not_hold")
     _read_as(conn, k, "avoid")
-    assert _rule(conn, a, k, "does_not_hold") == (first, False)
-    assert _asked(conn, a, k) is not None
-    second, written = curation_property.record_property_ruling(
-        conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
-        object_uuid=k, verdict="does_not_hold", reviewed_by="t",
-        reviewed_against="next release")
+    assert _rule(conn, a, k, "does_not_hold", level="monitor") == (first, False)
+    assert _asked(conn, a, k) == ("avoid", "does_not_hold", "monitor")
+    assert curation_property.reopened_by(conn, first) == ("monitor", "avoid")
+    second, written = _rule(conn, a, k, "does_not_hold", level="avoid")
     assert written and _asked(conn, a, k) is None
     assert conn.execute(
         "SELECT curated_property_ruling_id, label_level_at_ruling "
@@ -252,26 +257,53 @@ def test_ruling_again_closes_it_but_repeating_the_old_ruling_does_not(
         (first, "monitor"), (second, "avoid")]
 
 
-@pytest.mark.parametrize("changed", ["question_uuid", "reviewed_by"])
-def test_new_paperwork_on_the_old_review_does_not_close_it(
-        conn, world, changed):  # noqa: F811
-    """Citing the question, or another name, on the same verdict and the same
-    `reviewed_against` is a new row (new provenance) but not a new look at the labels:
-    the row keeps the level the review was made against, so the question stays."""
+# ---- #412: a ruling is made against the level the curator reviewed ------------
+
+
+@pytest.mark.parametrize("change", [
+    {"verdict": "cannot_establish"}, {"by": "someone else"}, {"against": "next"},
+    {"question_uuid": "registered"}])
+def test_a_ruling_against_an_outdated_level_is_refused(conn, world, change):  # noqa: F811
+    """The race: the curator read "monitor", an ingest landed, and the labels now read
+    "contraindicated". Saving would dismiss a contraindication nobody looked at."""
     r, k, a, _b = world
     _occ(conn, r, k, level="monitor", rule="monitor.x")
     _label(conn, r, a, "S1")
-    question = _registered(conn, r, a, k)[0]
+    if "question_uuid" in change:
+        change = {"question_uuid": _registered(conn, r, a, k)[0]}
     first, _ = _rule(conn, a, k, "does_not_hold")
-    _read_as(conn, k, "avoid")
-    paperwork = {"question_uuid": {"question_uuid": question, "reviewed_by": "t"},
-                 "reviewed_by": {"reviewed_by": "someone else"}}[changed]
-    second, written = curation_property.record_property_ruling(
-        conn, subject_moiety_uuid=a, relationship="interacts_with", object_kind="class",
-        object_uuid=k, verdict="does_not_hold", reviewed_against="t", **paperwork)
-    assert written and second != first
-    assert _asked(conn, a, k) == ("avoid", "does_not_hold", "monitor")
-    assert curation_property.reopened_by(conn, second) == ("monitor", "avoid")
+    _read_as(conn, k, "contraindicated")
+    with pytest.raises(ValueError, match="read contraindicated .* not monitor"):
+        _rule(conn, a, k, **{"verdict": "does_not_hold", "level": "monitor", **change})
+    assert _asked(conn, a, k) == ("contraindicated", "does_not_hold", "monitor")
+    assert conn.execute("SELECT count(*) FROM drugref.curated_property_ruling "
+                        ).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("verdict", ["holds", "does_not_hold", "cannot_establish"])
+def test_a_first_ruling_against_the_wrong_level_is_refused(
+        conn, world, verdict):  # noqa: F811
+    """Whichever way it is wrong: weaker, stronger, or "no label names this class"."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="avoid")
+    _label(conn, r, a, "S1")
+    for level in ("monitor", "contraindicated", None):
+        with pytest.raises(ValueError, match="read avoid"):
+            _rule(conn, a, k, verdict, level=level)
+    assert _rule(conn, a, k, verdict, level="avoid")[1] is True
+
+
+def test_a_level_stated_where_no_label_names_the_class_is_refused(
+        conn, world):  # noqa: F811
+    _r, k, a, b = world
+    with pytest.raises(ValueError, match="no label .* not avoid"):
+        _rule(conn, a, k, level="avoid")
+    # Two drugs, or a condition, have no label reading at all.
+    with pytest.raises(ValueError, match="only a drug and a class"):
+        curation_property.record_property_ruling(
+            conn, subject_moiety_uuid=a, relationship="interacts_with",
+            object_kind="moiety", object_uuid=b, verdict="holds", reviewed_by="t",
+            reviewed_against="t", reviewed_level="avoid")
 
 
 def test_a_changed_verdict_is_a_new_look_and_records_todays_reading(
@@ -283,6 +315,40 @@ def test_a_changed_verdict_is_a_new_look_and_records_todays_reading(
     _read_as(conn, k, "avoid")
     _rule(conn, a, k, "cannot_establish")
     assert _asked(conn, a, k) is None
+
+
+# ---- #413: a question that comes back is open again ----------------------------
+
+
+def _state(conn, question):
+    """The question's state as the worklist shows it, or None: not listed."""
+    found = conn.execute("SELECT state FROM drugref.question_worklist "
+                         "WHERE question_uuid = %s", (question,)).fetchone()
+    return found and found[0]
+
+
+@pytest.mark.parametrize("seen_closed", [True, False])
+@pytest.mark.parametrize("state", ["withdrawn", "answered"])
+def test_labels_that_strengthen_reopen_a_put_away_question(
+        conn, world, state, seen_closed):  # noqa: F811
+    """seen_closed=False is the usual order: the ruling is made between two ingests and
+    the second one already reads stronger, so no ingest ever saw the gap closed."""
+    r, k, a, _b = world
+    _occ(conn, r, k, level="monitor", rule="monitor.x")
+    _label(conn, r, a, "S1")
+    question = _registered(conn, r, a, k)[0]
+    _rule(conn, a, k, "does_not_hold", question_uuid=question)
+    questions.set_state(conn, question, state, "ruled on", r)
+    if seen_closed:
+        _registered(conn, r, a, k)
+        assert _state(conn, question) is None
+    _read_as(conn, k, "contraindicated")
+    _registered(conn, r, a, k)
+    assert _state(conn, question) == "open"
+    # Put away again after the stronger reading was seen: the next ingest leaves it.
+    questions.set_state(conn, question, state, "seen it", r)
+    _registered(conn, r, a, k)
+    assert _state(conn, question) == (None if state == "withdrawn" else state)
 
 
 def test_only_a_drug_class_interaction_may_carry_a_label_level(conn, world):  # noqa: F811

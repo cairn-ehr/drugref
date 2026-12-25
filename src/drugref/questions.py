@@ -7,8 +7,9 @@ split db/007 is built around:
     views at the end of every ingest, upserting on the deterministic question_uuid,
     and retires rows whose gap has closed. Nothing a curator owns lives on it.
   * `question_state` / `question_source_check` / `question_evidence` are CURATED.
-    They are append-only, keyed off that same immortal UUID, and no rebuild touches
-    them -- which is the whole reason state is not a column on open_question.
+    They are append-only, keyed off that same immortal UUID, and no rebuild loses
+    them -- which is the whole reason state is not a column on open_question. The one
+    row a rebuild ADDS is an `open` state on a question that came back (#413).
 
 "Retires" rather than "deletes" because the two halves meet at a cascade: a closed
 gap with no curator work is deleted, one that has any is kept with `is_current`
@@ -53,6 +54,31 @@ REGISTRY_RELATIONS = ("drugref.open_question",) + tuple(
     f"drugref.{spec['view']}" for spec in _GAP_SOURCES.values())
 
 
+def _came_back(was_current: bool, old_rank: int | None, new_rank: int | None) -> bool:
+    """Has a question whose gap is there now come back since it was last derived? Pure.
+
+    Yes if its gap had closed. Yes too if it is more urgent than last time (rank 1 comes
+    first): a gap that closes and reopens BETWEEN two ingests is never seen closed, e.g.
+    a "does not hold" on `monitor` followed by labels that read `contraindicated`. One
+    that returns that way NO more urgent, or with no rank, is missed (#417).
+    """
+    return not was_current or (None not in (old_rank, new_rank) and new_rank < old_rank)
+
+
+def _put_away(conn: psycopg.Connection) -> dict[str, list[tuple]]:
+    """gap_kind -> (question_uuid, gap_key, state, is_current, priority_rank) of every
+    question a person answered or withdrew. `evidence_under_review` is not one: it
+    stays on the worklist as work in progress."""
+    found: dict[str, list[tuple]] = {}
+    for kind, *row in conn.execute(
+            "SELECT q.gap_kind, q.question_uuid, q.gap_key, s.state, q.is_current, "
+            "q.priority_rank FROM drugref.open_question q "
+            "JOIN drugref.question_state s USING (question_uuid) "
+            "WHERE s.superseded_by IS NULL AND s.state IN ('answered', 'withdrawn')"):
+        found.setdefault(kind, []).append(tuple(row))
+    return found
+
+
 def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str, int]:
     """Re-derive `open_question` from the gap views. Returns rows live per gap_kind.
 
@@ -91,8 +117,13 @@ def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str
     the class grain's own overlay, for exactly the same reason. db/045 adds reviewer
     annotations and citation-only evidence references; research history must also keep
     a closed question addressable. db/058 adds curated_property_ruling (class profiles).
+
+    A QUESTION THAT COMES BACK IS OPEN AGAIN (#413, owner ruling): `answered` and
+    `withdrawn` were said of the gap as it was, and question_worklist would go on hiding
+    a withdrawn one. The old state stays in history, superseded. See _came_back.
     """
     counts: dict[str, int] = {}
+    put_away = _put_away(conn)      # read BEFORE the upserts overwrite what it compares
     for gap_kind, spec in _GAP_SOURCES.items():
         # The view computes the gap_key and the question text; Python mints the UUID.
         # Deliberately NOT minted in SQL: uuid5 in Postgres would mean a second
@@ -128,6 +159,12 @@ def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str
                     [(ids.mint_question_uuid(gap_kind, gap_key), gap_kind, gap_key,
                       question_text, rank, ingest_run_id, ingest_run_id)
                      for gap_key, question_text, rank in gaps])
+
+        ranks = {gap_key: rank for gap_key, _, rank in gaps}
+        for qu, gap_key, state, was_current, old_rank in put_away.get(gap_kind, ()):
+            if gap_key in ranks and _came_back(was_current, old_rank, ranks[gap_key]):
+                set_state(conn, qu, "open", f"came back after it was {state}",
+                          ingest_run_id)
 
         # Whatever this kind derived last time and does not derive now has closed.
         # Drop the ones nobody has touched; keep -- and mark stale -- the rest.
@@ -269,8 +306,8 @@ def record_source_check(
     re-check at the same version is a no-op rather than an error, so a re-run of a
     sweep is harmless.
 
-    Recording `not_covered` does NOT close the question -- it is a watermark, and the
-    only terminal state is `withdrawn`.
+    Recording `not_covered` does NOT close the question -- it is a watermark. Only
+    `withdrawn` takes a question off the worklist, until its gap comes back (#413).
     """
     cur = conn.execute(
         "INSERT INTO drugref.question_source_check "

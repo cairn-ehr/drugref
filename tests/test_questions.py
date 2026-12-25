@@ -254,6 +254,64 @@ def test_curator_state_survives_a_rebuild(conn):
                       conn.execute("SELECT question_uuid FROM drugref.question_worklist")]
 
 
+def test_a_superseded_withdrawal_does_not_reopen_a_question_being_worked_on(conn):
+    """#413 looks at the live state only: this one was withdrawn, then taken up again."""
+    run_id = _run(conn)
+    m = _moiety(conn, run_id)
+    questions.register_from_gaps(conn, run_id)
+    qu = conn.execute("SELECT question_uuid FROM drugref.open_question").fetchone()[0]
+    questions.set_state(conn, qu, "withdrawn", "a", run_id)
+    questions.set_state(conn, qu, "evidence_under_review", "b", run_id)
+    cu = _classify(conn, run_id, m)
+    questions.register_from_gaps(conn, run_id)
+    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s", (cu,))
+    questions.register_from_gaps(conn, _run(conn))
+    assert questions.current_state(conn, qu) == "evidence_under_review"
+
+
+@pytest.mark.parametrize("state,back_as", [
+    ("withdrawn", "open"), ("answered", "open"),
+    ("evidence_under_review", "evidence_under_review")])
+def test_a_question_whose_gap_reopens_is_open_again(conn, state, back_as):
+    """#413, owner ruling: a returning question of ANY kind goes back to `open`, so a
+    curator sees it. One being worked on is listed anyway and keeps its state."""
+    run_id = _run(conn)
+    m = _moiety(conn, run_id)
+    questions.register_from_gaps(conn, run_id)
+    qu = conn.execute("SELECT question_uuid FROM drugref.open_question").fetchone()[0]
+    questions.set_state(conn, qu, state, "my reason", run_id)
+    cu = _classify(conn, run_id, m)
+    questions.register_from_gaps(conn, run_id)
+    assert questions.current_state(conn, qu) == state    # closing changes nothing
+
+    conn.execute("DELETE FROM drugref.class_membership WHERE class_uuid = %s", (cu,))
+    later = _run(conn)
+    questions.register_from_gaps(conn, later)            # the gap reopens
+
+    assert conn.execute("SELECT state FROM drugref.question_worklist "
+                        "WHERE question_uuid = %s", (qu,)).fetchall() == [(back_as,)]
+    history = conn.execute(
+        "SELECT state, rationale, ingest_run, superseded_by IS NULL "
+        "FROM drugref.question_state ORDER BY question_state_id").fetchall()
+    assert history[0] == (state, "my reason", run_id, back_as == state)
+    if back_as == "open":
+        ((_s, why, by_run, live),) = history[1:]
+        assert state in why and by_run == later and live
+    # The next ingest finds it open and writes nothing more.
+    questions.register_from_gaps(conn, _run(conn))
+    assert conn.execute("SELECT count(*) FROM drugref.question_state"
+                        ).fetchone() == (len(history),)
+
+
+@pytest.mark.parametrize("was_current,old,new,back", [
+    (False, None, None, True), (False, 1, 4, True),      # its gap had closed
+    (True, 4, 1, True),                                  # more urgent than last seen
+    (True, 1, 4, False), (True, 2, 2, False), (True, None, None, False),
+    (True, None, 1, False)])                             # nothing to compare with
+def test_what_counts_as_coming_back(was_current, old, new, back):
+    assert questions._came_back(was_current, old, new) is back
+
+
 def _a_class(conn, run_id, code, name="Some Class [PE]"):
     """One substance_class row, for the class-grain curated judgement below."""
     cu = ids.mint_class_uuid("MED-RT", code)

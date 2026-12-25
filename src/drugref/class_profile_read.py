@@ -94,6 +94,9 @@ class ClassProfile:
     subclass_only: tuple[SubclassOnlyDrug, ...]
     # Defaulted so a profile built without label evidence stays valid.
     label_statements: tuple[LabelStatement, ...] = ()
+    # (class ruled on, interaction) a reviewer ruled out for this class, or for one
+    # above it where an alert still fires that no line above shows (#414).
+    ruled_out_for: tuple[tuple[str, PropertyLine], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,8 @@ class DrugProfile:
     # Interactions a reviewer ruled out that still alert and that no line above shows:
     # the "no" removed the property, so without this the page would be silent (#204).
     ruled_out: tuple[PropertyLine, ...] = ()
+    # The same for a "no" on a drug and a class this drug is in: (class, interaction).
+    ruled_out_for: tuple[tuple[str, PropertyLine], ...] = ()
 
 
 def _names(conn: psycopg.Connection, uuids) -> dict[uuid.UUID, str]:
@@ -145,6 +150,34 @@ def _asserted_note(rel, kind, asserted_by) -> str:
     if (rel, kind) == ("interacts_with", "moiety") and "DRUGREF" in asserted_by:
         return interaction_rulings.CLASS_YES
     return ""
+
+
+def _ruled_out_for(no: interaction_rulings.ClassNo, note: str,
+                   ) -> tuple[str, PropertyLine]:
+    return no.class_name, PropertyLine("interacts_with", "moiety", no.drug_uuid,
+                                       no.drug_name, note)
+
+
+def _class_page_noes(conn, class_uuid, class_name, drugs, shown, said) -> list:
+    """The class "no" lines for one class's page (#414).
+
+    The page of the class RULED ON always says it, unless its label line does (`said`)
+    and no alert fires. A page below it says so only where an alert fires that the page
+    does not show: elsewhere it would only reassure. `shown` holds the (drug ruled on,
+    drug on this page) pairs it does show, because an OBSERVED property covers only the
+    members that carry it: one listed as "not confirmed" may still alert.
+    """
+    noes = interaction_rulings.class_noes(conn, [class_uuid])
+    pairs = interaction_rulings.alerting(
+        conn, {n.drug_uuid for n in noes}, drugs) if noes else set()
+    out = []
+    for no in noes:
+        firing = {p for p in pairs if p[0] == no.drug_uuid}
+        if (firing or no.drug_uuid not in said if no.class_uuid == class_uuid
+                else firing - shown):
+            out.append(_ruled_out_for(no, interaction_rulings.class_no_note(
+                len(firing), class_name)))
+    return out
 
 
 def _sorted_lines(lines) -> tuple[PropertyLine, ...]:
@@ -265,7 +298,12 @@ def class_profile(conn: psycopg.Connection, class_uuid: uuid.UUID) -> ClassProfi
     return ClassProfile(
         class_uuid, head[0], head[1], head[2], tuple(sorted(names[m] for m in members)),
         tuple(out), {k: _sorted_lines(v) for k, v in sorted(pecs.items())},
-        tuple(subclass_only), label_statements)
+        tuple(subclass_only), label_statements,
+        tuple(_class_page_noes(
+            conn, class_uuid, head[0], set(members) | {s[0] for s in sub},
+            {(s[2], s[3]) for s in standing if s[4] != "not_confirmed"}
+            | {(p[3], p[0]) for p in pec} | {(i[4], i[0]) for i in inherited},
+            {s[0] for s in stmts if s[6] == "does_not_hold"})))
 
 
 def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
@@ -309,13 +347,28 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
         "SELECT relationship, object_kind, object_uuid FROM drugref.member_property "
         "WHERE moiety_uuid = %s", (moiety_uuid,)).fetchall()
     notes = interaction_rulings.alert_notes(conn, [moiety_uuid])
-    shown = ({r[3] for r in standing_rows} | {r[3] for r in pec_rows}
-             | {r[2] for r in own_rows})
-    hidden = sorted(obj for (_m, obj), note in notes.items()
-                    if note == interaction_rulings.ALERT_STILL_FIRES
-                    and obj not in shown)
+    # "Not confirmed" does not show an interaction, it says the opposite.
+    stated = ({r[3] for r in standing_rows if r[4] != "not_confirmed"}
+              | {r[3] for r in pec_rows} | {r[2] for r in own_rows})
+    shown = stated | {r[3] for r in standing_rows}
+    unsaid = {obj: note for (_m, obj), note in notes.items() if obj not in shown}
+    hidden = {obj: "moiety" for obj, note in unsaid.items()
+              if note == interaction_rulings.ALERT_STILL_FIRES}
+    # This drug's own "no" on a class, where a drug of that class still alerts (#414).
+    own_noes = [o for o, n in unsaid.items() if n == interaction_rulings.CLASS_NO]
+    alerting_in = interaction_rulings.alerting_drugs_in(
+        conn, moiety_uuid, own_noes) if own_noes else {}
+    hidden |= dict.fromkeys(alerting_in, "class")
+    # Another drug's "no" on a class THIS drug is in: said only where the two alert.
+    noes = [n for n in interaction_rulings.class_noes(conn, tag_ids)
+            if n.drug_uuid not in stated and n.drug_uuid not in hidden]
+    firing = interaction_rulings.alerting(
+        conn, [moiety_uuid], {n.drug_uuid for n in noes}) if noes else set()
     names = _names(conn, shown | {a for r in standing_rows for a in r[5]}
                    | set(hidden))
+
+    for cu, n in alerting_in.items():
+        notes[moiety_uuid, cu] = interaction_rulings.class_no_note(n, names[cu])
 
     def noted(rel, kind, obj) -> PropertyLine:
         return replace(_line(names, rel, kind, obj),
@@ -347,5 +400,7 @@ def drug_profile(conn: psycopg.Connection, moiety_uuid: uuid.UUID,
                                _sorted_lines(g["confirmed_exception"])))
     return DrugProfile(moiety_uuid, row[0], tuple(tags), tuple(lenses),
                        _sorted_lines(noted(*r) for r in own_rows),
-                       _sorted_lines(noted("interacts_with", "moiety", obj)
-                                     for obj in hidden))
+                       _sorted_lines(noted("interacts_with", kind, obj)
+                                     for obj, kind in hidden.items()),
+                       tuple(_ruled_out_for(n, interaction_rulings.ALERT_STILL_FIRES)
+                             for n in noes if (moiety_uuid, n.drug_uuid) in firing))

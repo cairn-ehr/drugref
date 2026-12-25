@@ -88,7 +88,9 @@ def test_only_interactions_reads_the_policy_table_from_python():
 # value it writes and the CLI must be able to refuse it -- so interactions.WITHDRAWN
 # exists to keep that at ONE name rather than a literal at each site. The lab-effect
 # verdict `withdrawn` (db/095, db/096) is a SECOND vocabulary with the same spelling and
-# its own constant, curation_lab_effect.WITHDRAWN, pinned here the same way.
+# its own constant, curation_lab_effect.WITHDRAWN, pinned here the same way. The question
+# state `withdrawn` (db/007) is a THIRD, spelled once, in the SQL that finds the states a
+# returned question leaves behind (#413).
 #
 # PINNED BY GREP, because the constant cannot pin itself: asserting
 # `interactions.WITHDRAWN == "withdrawn"` (test_expansion_policy_writer) says what the
@@ -106,6 +108,8 @@ WITHDRAWN_SPELLINGS = {
     # value, so renaming the value in db/027 leaves this sentence wrong too. Exactly
     # the reason medrt_run.py's prose is counted in POLICY_TABLE_NAMINGS above.
     "cli_policy.py": 1,
+    # question_state's own value (db/007), in questions._put_away's SQL.
+    "questions.py": 1,
     # The lab-effect verdict that takes a ruling back: the writer's one constant.
     "curation_lab_effect.py": 1,
 }

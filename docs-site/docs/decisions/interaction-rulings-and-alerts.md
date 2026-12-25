@@ -1,8 +1,8 @@
 # A reviewer's "yes" raises an alert; a "no" never silences one
 
 **Status:** Active
-**Last reviewed:** 2026-12-23 (issue 204)
-**Applies to:** `curated_property_ruling` rows with `interacts_with`, `exact_ddi_pair`, `ruled_interaction_exception`, `db/108`, `drugref interactions`, `drugref profile`
+**Last reviewed:** 2026-12-24 (issues 414 and 415)
+**Applies to:** `curated_property_ruling` rows with `interacts_with`, `exact_ddi_pair`, `ruled_interaction_exception`, `alerting_pair`, `db/108`, `db/109`, `drugref interactions`, `drugref profile`
 **Full derivation:** the [interaction rulings design](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-23-drugref-interaction-rulings-alerts-design.md)
 
 ## Context
@@ -38,9 +38,17 @@ states the same rule, because that rule alerts only for members filed on its own
 reviewer's class answer, which itself removes no prescribing alert". `drugref profile rule` says the same when the
 answer is recorded.
 
-One case is not covered yet ([issue 414](https://github.com/cairn-ehr/drugref/issues/414)): a class "no" removes an
-upstream class interaction from the class's page and its members' pages, and those pages then say nothing while the
-alerts still fire.
+A class "no" also takes an interaction that an upstream source states for that class off the class's page and its
+members' pages. One stated for a parent class still passes down and stays. The class's own page always says that a
+reviewer ruled it out and that this removes no alert. Any other page (a subclass, a member, the drug itself) says so
+only where an alert really fires that the page does not show (owner ruling, 2026-12-24, issue 414). Elsewhere the line
+would only reassure, about a pair no reviewer looked at.
+
+**5. Every reviewer answer on the alert path says whether it is signed, and nothing depends on it** (owner ruling,
+2026-12-24, issue 415). `exact_ddi_pair` (for a reviewer's own rows) and `ruled_interaction_exception` carry
+`signature_status`, and `drugref interactions` prints it. An unsigned "yes" still alerts, because waiting for a
+signature would leave a confirmed interaction silent. An unsigned "no", or one signed with a revoked key, is still shown
+beside the alert, marked as such, so a prescribing system can decide how far to trust it.
 
 ## Why class answers do not reach the alerts
 
@@ -52,8 +60,8 @@ hundreds of ungraded alerts, and too many alerts teach prescribers to click past
 
 - Prescribers keep seeing alerts that a reviewer has rejected. This is the accepted price of decision 2.
 - A drug and a member of a class can be shown as interacting on the profile and raise no alert. The profile says so.
-- An answer takes effect when it is saved, signed or not, and neither view shows whether it is signed
-  ([issue 415](https://github.com/cairn-ehr/drugref/issues/415)).
+- An answer takes effect when it is saved, signed or not. The status shown is the key registry's view; only
+  `drugref verify` checks the signature itself.
 - Question text is stored. `db/108` rewrites the drug-with-drug questions already on the worklist, so none goes on
   saying that answering changes no alert.
 - The likely next step is to let a reviewer confirm, with the member list in front of them, that a class answer is meant
