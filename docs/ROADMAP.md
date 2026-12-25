@@ -1944,6 +1944,12 @@ or withdrawn. **#414:** where a class "no" took an interaction off the help page
 say so. **#415:** every reviewer answer on the alert path shows whether it is signed; no alert depends on it. Suite 4597
 → 4662. PROJECT-NOTES § "Four owner rulings of 2026-12-24".
 
+### Debt round 5 (#418) ✅ BUILT (2026-12-25) — no migration, no change under `src/`
+Ten test modules left committed rows in the session database, so a file that ran after one of them could fail for no
+reason of its own. One guard, `tests/module_isolation.py`, now empties after every module whatever it committed to a
+table the migrations leave empty. The suite passes in the default order and with the files reversed. Suite 4662 → 4668.
+PROJECT-NOTES § "Debt round 5".
+
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;
