@@ -10371,33 +10371,48 @@ Code map: `db/109_ruling_signature_and_alerting_pair.sql`; `src/drugref/curation
 `test_questions.py`, `test_cli_class_profile.py`.
 
 
-## Debt round 5: every test module starts on the migrated database (#418, 2026-12-25) — no migration, suite 4662 → 4665
+## Debt round 5: every test module starts on the migrated database (#418, 2026-12-25) — no migration, suite 4662 → 4668
 
 No schema change, no change under `src/`. Issue 418 named two test files that leave committed rows in the session
 database, so that a file running after them fails for a reason that has nothing to do with it.
 
-- **Measured first:** a temporary probe compared every table's row count before and after each test module, over the
-  whole suite. **Eight modules** ended with committed rows in tables the migrations leave empty, not two:
-  `test_allergy_group_run`, `test_allergy_read`, `test_chebi`, `test_cli`, `test_ingest_run`, `test_medrt_run`,
-  `test_mesh_run`, `test_provenance`. (Two more add history rows to a seeded table, see below.) The alphabetical
-  order passed only because the next module to care happened to truncate first.
+- **Measured, twice.** **Ten modules** end with committed rows in tables the migrations leave empty, not two:
+  `test_allergy_group_run`, `test_allergy_measure`, `test_allergy_read`, `test_chebi`, `test_cli`, `test_ingest_run`,
+  `test_medrt_run`, `test_mesh_rel_run_ci`, `test_mesh_run`, `test_provenance`. (Two more add history rows to a seeded
+  table, see below.) The alphabetical order passed only because the next module to care happened to truncate first.
+  The first probe compared every table's row count before and after each module and found eight: **a count
+  comparison cannot see a module that leaves as many rows as it found.** The review of pull request 419 had the guard
+  print what it wiped, with every module starting clean, and that found the other two.
 - **The fix is in one place, `tests/module_isolation.py`.** `_migrated` records which tables the migrations left empty.
   After each module, the autouse fixture `_module_ends_as_migrated` empties all of them if any holds a row (`TRUNCATE
-  ... RESTART IDENTITY`, so the next module's first ingest run is run 1 again). A new module that commits is covered
-  without its author doing anything. `conftest.py` only imports the fixture and stores the baseline.
-- **No `CASCADE`, on purpose:** every empty table is named in the one statement, so PostgreSQL can refuse only if a
-  *seeded* table references one of them. `CASCADE` would empty that seeded table without a word.
+  ... RESTART IDENTITY`). A new module that commits is covered without its author doing anything. `conftest.py` only
+  imports the fixture and stores the baseline.
+- **No `CASCADE`, on purpose:** every empty table is named in the one statement, so a foreign-key refusal means that
+  a table outside the list, normally a *seeded* one, references one of them. `CASCADE` would empty that seeded table
+  without a word.
 - **A module's own truncate-before-each-test fixture is still needed.** The guard runs between modules, not between the
   tests of one module.
 - **Not covered: tables the migrations seed.** They cannot be emptied, and a row count cannot tell a restored revision
   from a leaked one: `class_expansion_policy` is append-only, so `test_cli_policy.py` and `test_expansion_policy.py`
   undo a committed revision by recording a further one (the table grows from 14 rows to 22 over a run, with the live
   decisions back as seeded). A test that commits to a seeded table must restore it itself, as those two do.
+- **Not covered either: generated ids.** An INSERT uses up a sequence value even when it is rolled back, and a module
+  whose tests only rolled back leaves no row, so nothing is wiped and its sequences stay where they were (measured:
+  the next `ingest_run_id` is then 2, not 1). Emptying the 77 tables after every module regardless would fix that at
+  about 0.12 s a module, near 30 s a run, for a property no test needs. A test that asserts on a generated id restarts
+  the sequence in its own `_clean` fixture, as `test_fda_cyp_run.py` does.
+- **Review of pull request 419, fixed in it.** (1) The wipe's 30-second lock limit was set after its first query,
+  which can itself wait for ever behind an uncommitted `TRUNCATE` on another connection; it is now set first. (2) No
+  test ran the fixture, only the function it calls, so a guard that had stopped working would have left the suite
+  green: a nested pytest run now commits a row in one module and looks for it from the next. (3) "No `CASCADE`" and
+  the lock limit each have a test. (4) `an_uningested_registry` (conftest) still said that committed rows survive to
+  the next module; its docstring now says what it guards since this round, rows committed earlier in the same module.
 - **Checked:** the issue's two pairs (`test_medrt_run` then `test_release_archive`; `test_mesh_run` then
   `test_class_registry_source_neutral`) failed before and pass now. The full suite passes in the default order and
-  with every test file in reverse alphabetical order (4665 both times, about 5 minutes each), so no module depended
-  on rows another had left. **Not checked:** an order that mixes the tests of different modules (no such plugin is
-  installed), and whether the reverse order passed before the guard.
+  with every test file in reverse alphabetical order (4668 collected both times, about 5 minutes each; the reversed
+  run was made in a scratch copy with no `downloads/`, so the one live-page test skipped there), so no module
+  depended on rows another had left. **Not checked:** an order that mixes the tests of different modules (no such
+  plugin is installed), and whether the reverse order passed before the guard.
 
 Code map: `tests/module_isolation.py`, `tests/test_module_isolation.py`, `tests/conftest.py` (`_migrated`).
 
@@ -10807,7 +10822,7 @@ list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; 
 416, **[#417](https://github.com/cairn-ehr/drugref/issues/417)** a withdrawn question whose gap closes and reopens
 between two ingests stays hidden unless it became more urgent, **open** (latent: due before the first command that
 writes `withdrawn` or `answered`, see #275), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
-files leave committed rows behind, so splitting the suite in another order fails 7 tests, **done 2026-12-25** (eight
+files leave committed rows behind, so splitting the suite in another order fails 7 tests, **done 2026-12-25** (ten
 modules did; one guard in `tests/module_isolation.py`; § "Debt round 5"); from the final
 review of pull request 410,
 **[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
@@ -10910,7 +10925,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4665 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4668 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

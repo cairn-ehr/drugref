@@ -7,7 +7,8 @@ conn.commit() itself (e.g. an orchestrator that commits per run) escapes the
 rollback, so a test module exercising such code needs its own explicit
 cleanup (see tests/test_ingest_run.py's autouse truncate fixture). That cleanup
 isolates the module's own tests from each other; BETWEEN modules,
-tests/module_isolation.py empties whatever a module committed (issue 418)."""
+tests/module_isolation.py empties whatever a module committed to a table the
+migrations left empty (issue 418)."""
 import os
 import signal
 import uuid
@@ -265,11 +266,15 @@ def an_uningested_registry(conn, _migrated):
     and these two files happen to sort after some of them. (HOW MANY OTHER MODULES IS
     NOT WRITTEN DOWN HERE. `grep -l TRUNCATE tests/*.py` answers it, and ROADMAP §
     "Floor hardening" records that the same count, restated in prose, was wrong four
-    times running.) Both accidents reproduce in about two seconds ON A TREE WITHOUT
+    times running.) Both accidents reproduced in about two seconds ON A TREE WITHOUT
     THIS FIXTURE:
 
         uv run pytest tests/test_cli.py tests/test_registry_read.py
         uv run pytest tests/test_cli.py tests/test_cli_interactions.py
+
+    ⇒ SINCE ISSUE 418 BOTH PASS EITHER WAY: tests/module_isolation.py empties the
+    registry after every module. It runs BETWEEN modules only, so this fixture still
+    matters for whatever an earlier test OF THE SAME MODULE committed.
 
     In conftest rather than in one of those modules because pytest resolves conftest
     fixtures BY NAME with no import at all, and a cross-file fixture import couples two
@@ -279,10 +284,10 @@ def an_uningested_registry(conn, _migrated):
 
     **THE TRUNCATE IS NOT COMMITTED, which is what makes it safe here.** TRUNCATE is
     transactional in PostgreSQL -- rows AND the `RESTART IDENTITY` sequence reset are
-    both undone -- and the `conn` fixture rolls back after every test, so every
-    committed row this suite has accumulated is still there for the next module. That
-    is the difference between this fixture and the autouse ones in test_ingest_run.py
-    and friends, which commit because the code THEY exercise commits.
+    both undone -- and the `conn` fixture rolls back after every test, so every row
+    the module's other tests committed is still there for the next test. That is the
+    difference between this fixture and the autouse ones in test_ingest_run.py and
+    friends, which commit because the code THEY exercise commits.
 
     **CASCADE REACHES MOST OF THE SCHEMA, not the three tables named below**, because
     everything FKs `ingest_run` -- 43 of 66 tables when this was measured, and the
@@ -305,9 +310,9 @@ def an_uningested_registry(conn, _migrated):
     # rests on one line in the `conn` fixture (`c.rollback()`), and psycopg's `with`
     # block COMMITS on a clean exit -- so a future test in either module that calls
     # `conn.commit()`, or a wrapper like tests/test_cli_signing.py's that lets a
-    # handler's own commit through, would make this wipe durable and take the whole
-    # schema's committed cross-module state with it. That failure would surface as order-
-    # dependent breakage somewhere else entirely, which is the exact diagnosis-
+    # handler's own commit through, would make this wipe durable and take with it
+    # every row the module's other tests committed. That failure would surface as
+    # order-dependent breakage in another test entirely, which is the exact diagnosis-
     # resistant shape this fixture was added to eliminate. So end our own transaction
     # and ask the server, on a second connection, whether it committed.
     conn.rollback()
@@ -316,8 +321,8 @@ def an_uningested_registry(conn, _migrated):
     assert status == "aborted", (
         f"the TRUNCATE in an_uningested_registry was {status}, not rolled back. It "
         f"CASCADEs across most of the drugref schema, so a committed wipe destroys "
-        f"every row the orchestrator tests have accumulated and breaks unrelated "
-        f"modules later in the run -- somewhere else entirely, which is the hardest "
+        f"every row this module's other tests have committed and breaks unrelated "
+        f"tests later in the module -- somewhere else entirely, which is the hardest "
         f"kind of failure to diagnose and the exact one this fixture exists to stop. "
         f"Whatever committed this connection must not use this fixture.")
 
