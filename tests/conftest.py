@@ -5,7 +5,9 @@ which isolates tests whose code under test never commits. Isolation is
 rollback-based, not transaction-enforced: code under test that calls
 conn.commit() itself (e.g. an orchestrator that commits per run) escapes the
 rollback, so a test module exercising such code needs its own explicit
-cleanup (see tests/test_ingest_run.py's autouse truncate fixture)."""
+cleanup (see tests/test_ingest_run.py's autouse truncate fixture). That cleanup
+isolates the module's own tests from each other; BETWEEN modules,
+tests/module_isolation.py empties whatever a module committed (issue 418)."""
 import os
 import signal
 import uuid
@@ -14,6 +16,9 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from drugref import archive, db, release_state
+from tests import module_isolation
+# Imported so that pytest registers it: an autouse fixture, so nothing names it.
+from tests.module_isolation import _module_ends_as_migrated  # noqa: F401
 from tests.suite_count import COLLECTED_TESTS
 
 
@@ -201,7 +206,7 @@ def _exit_on_sigterm(signum, frame):
 
 
 @pytest.fixture(scope="session")
-def _migrated(_dsn):
+def _migrated(_dsn, request):
     """A fresh database for THIS session, fully migrated; returns its DSN.
 
     ⇒ WHY NOT THE CONFIGURED DATABASE (issue 153). This fixture used to run
@@ -228,6 +233,9 @@ def _migrated(_dsn):
         try:
             with psycopg.connect(migrated_dsn) as conn:
                 db.apply_migrations(conn)
+                # The baseline tests/module_isolation.py restores after every module.
+                request.config.stash[module_isolation.MIGRATED] = (
+                    migrated_dsn, module_isolation.empty_tables(conn))
             yield migrated_dsn
         finally:
             _drop_database(_dsn, name)

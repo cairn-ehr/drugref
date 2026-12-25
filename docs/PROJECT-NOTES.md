@@ -10371,6 +10371,37 @@ Code map: `db/109_ruling_signature_and_alerting_pair.sql`; `src/drugref/curation
 `test_questions.py`, `test_cli_class_profile.py`.
 
 
+## Debt round 5: every test module starts on the migrated database (#418, 2026-12-25) — no migration, suite 4662 → 4665
+
+No schema change, no change under `src/`. Issue 418 named two test files that leave committed rows in the session
+database, so that a file running after them fails for a reason that has nothing to do with it.
+
+- **Measured first:** a temporary probe compared every table's row count before and after each test module, over the
+  whole suite. **Eight modules** ended with committed rows in tables the migrations leave empty, not two:
+  `test_allergy_group_run`, `test_allergy_read`, `test_chebi`, `test_cli`, `test_ingest_run`, `test_medrt_run`,
+  `test_mesh_run`, `test_provenance`. (Two more add history rows to a seeded table, see below.) The alphabetical
+  order passed only because the next module to care happened to truncate first.
+- **The fix is in one place, `tests/module_isolation.py`.** `_migrated` records which tables the migrations left empty.
+  After each module, the autouse fixture `_module_ends_as_migrated` empties all of them if any holds a row (`TRUNCATE
+  ... RESTART IDENTITY`, so the next module's first ingest run is run 1 again). A new module that commits is covered
+  without its author doing anything. `conftest.py` only imports the fixture and stores the baseline.
+- **No `CASCADE`, on purpose:** every empty table is named in the one statement, so PostgreSQL can refuse only if a
+  *seeded* table references one of them. `CASCADE` would empty that seeded table without a word.
+- **A module's own truncate-before-each-test fixture is still needed.** The guard runs between modules, not between the
+  tests of one module.
+- **Not covered: tables the migrations seed.** They cannot be emptied, and a row count cannot tell a restored revision
+  from a leaked one: `class_expansion_policy` is append-only, so `test_cli_policy.py` and `test_expansion_policy.py`
+  undo a committed revision by recording a further one (the table grows from 14 rows to 22 over a run, with the live
+  decisions back as seeded). A test that commits to a seeded table must restore it itself, as those two do.
+- **Checked:** the issue's two pairs (`test_medrt_run` then `test_release_archive`; `test_mesh_run` then
+  `test_class_registry_source_neutral`) failed before and pass now. The full suite passes in the default order and
+  with every test file in reverse alphabetical order (4665 both times, about 5 minutes each), so no module depended
+  on rows another had left. **Not checked:** an order that mixes the tests of different modules (no such plugin is
+  installed), and whether the reverse order passed before the guard.
+
+Code map: `tests/module_isolation.py`, `tests/test_module_isolation.py`, `tests/conftest.py` (`_migrated`).
+
+
 ## The standing open-issue ledger
 
 **Moved here from HANDOVER by the PR #113 review round, and this is now its ONE home.** It lived in HANDOVER
@@ -10776,7 +10807,8 @@ list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; 
 416, **[#417](https://github.com/cairn-ehr/drugref/issues/417)** a withdrawn question whose gap closes and reopens
 between two ingests stays hidden unless it became more urgent, **open** (latent: due before the first command that
 writes `withdrawn` or `answered`, see #275), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
-files leave committed rows behind, so splitting the suite in another order fails 7 tests, **open**; from the final
+files leave committed rows behind, so splitting the suite in another order fails 7 tests, **done 2026-12-25** (eight
+modules did; one guard in `tests/module_isolation.py`; § "Debt round 5"); from the final
 review of pull request 410,
 **[#412](https://github.com/cairn-ehr/drugref/issues/412)** a "no" to a label statement records the level at write
 time, not the level the curator was shown, and **[#413](https://github.com/cairn-ehr/drugref/issues/413)** a withdrawn
@@ -10878,7 +10910,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4662 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4665 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
