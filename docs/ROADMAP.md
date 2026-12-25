@@ -1950,6 +1950,12 @@ reason of its own. One guard, `tests/module_isolation.py`, now empties after eve
 table the migrations leave empty. The suite passes in the default order and with the files reversed. Suite 4662 → 4668.
 PROJECT-NOTES § "Debt round 5".
 
+### Debt round 6 (#417) ✅ BUILT (2026-12-25) — no migration
+A question a person answered or withdrew now comes back when its gap does, also when a ruling closed the gap and the
+next ingest's data reopened it, so that no ingest saw it closed. `questions.retire_closed` records the closure when the
+question is put away and when the next ingest starts. Latent before: no command writes those states yet. Suite 4668 →
+4674. PROJECT-NOTES § "Debt round 6".
+
 
 ### Slice 6 — HTTP public API
 The co-equal-consumer interface (any EHR/pharmacy/app; Cairn on the same footing). Deferred until there is data worth serving;

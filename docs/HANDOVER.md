@@ -13,18 +13,18 @@
 
 ## ⇒ NEXT
 
-**Pull request 416 (four owner rulings, `db/109`) is merged.** **Built 2026-12-25, issue 418 (pull request 419):** after
-every test module, `tests/module_isolation.py` empties whatever it committed to a table the migrations leave empty
-(PROJECT-NOTES § "Debt round 5"). A module still truncates before each of its own tests; **a test that commits to a
-SEEDED table restores it itself.** **Run `drugref audit no-effect` after each ingest**: publish refuses until then.
-**Curators may work the `interacts_with` questions** on a database with `db/109`+. **⇒ NEXT (agent): nothing queued**
-(issue 417 waits for the first command that writes `withdrawn` or `answered`). **⇒ OWNER:** (1) Confirm the "builder's
-calls" in § "Four owner rulings of 2026-12-24"; still to confirm: issues 394–396, 321. (2) **Issue 406** (the "no
-effect" list is CLI-only, "seen" unsigned). (3) Close issues 96, 97, 98 and 99: `db/035` fixed all four (checked
-2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/109`, judging issue 400. (5) Issue
-204, later, if wanted: a class "yes" confirmed for every member (its design, §5, option C). (6) **Make issue 124's check
-required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close is
-meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
+**Pull request 419 (issue 418) is merged.** **Built 2026-12-25, issue 417 (pull request PRNUM, to review and merge):** a
+question someone answered or withdrew comes back with its gap even when no ingest saw the gap closed
+(`questions.retire_closed`, no migration; PROJECT-NOTES § "Debt round 6"). **The first command that writes `withdrawn`
+or `answered` (issue 275) goes through `questions.set_state`.** **A test that commits to a SEEDED table restores it
+itself.** **Run `drugref audit no-effect` after each ingest**: publish refuses until then. **Curators may work the
+`interacts_with` questions** on a database with `db/109`+. **⇒ NEXT (agent): nothing queued.** **⇒ OWNER:** (1) Confirm
+the "builder's calls" in § "Four owner rulings of 2026-12-24"; still to confirm: issues 394–396, 321. (2) **Issue 406**
+(the "no effect" list is CLI-only, "seen" unsigned). (3) Close issues 96, 97, 98 and 99: `db/035` fixed all four
+(checked 2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/109`, judging issue 400. (5)
+Issue 204, later, if wanted: a class "yes" confirmed for every member (its design, §5, option C). (6) **Make issue 124's
+check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. **In a PR description a close
+is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
 `forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
 prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
 one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
@@ -107,7 +107,7 @@ clinically reviewed, and the read says so.
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406, #417;**
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406;**
 **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223,
 #224.** **Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**,
 **#102**; **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every

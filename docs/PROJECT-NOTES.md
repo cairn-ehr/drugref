@@ -10332,9 +10332,9 @@ each.
     the same two ingests, so no ingest ever sees the gap closed. **Builder's call:** it therefore also reopens a
     question withdrawn with no ruling once its labels strengthen, and a lab-effect question whose strongest label
     section rises (e.g. to a boxed warning).
-  - **Known limit ([#417](https://github.com/cairn-ehr/drugref/issues/417)):** a gap that closes and reopens between two
-    ingests is noticed only if the question became more urgent: never for a kind with no rank, and not for a lab-effect
-    question that returns in an equally strong section (one question covers several readings).
+  - **Was a known limit, fixed 2026-12-25 ([#417](https://github.com/cairn-ehr/drugref/issues/417)):** a gap that
+    closes and reopens between two ingests was noticed only if the question became more urgent. The closure is now
+    recorded when it can be seen (§ "Debt round 6"), for every kind. The rank rule stays for a gap that never closed.
   - Only `questions.set_state` writes these states and no command calls it, so nothing changes today. An ingest now
     adds a `question_state` row, but only on a question that already has one, so issue 275 still waits for its first
     writer.
@@ -10415,6 +10415,39 @@ database, so that a file running after them fails for a reason that has nothing 
   plugin is installed), and whether the reverse order passed before the guard.
 
 Code map: `tests/module_isolation.py`, `tests/test_module_isolation.py`, `tests/conftest.py` (`_migrated`).
+
+## Debt round 6: a put-away question returns with its gap, whatever closed it (#417, 2026-12-25) — no migration, suite 4668 → 4674
+
+No schema change. Issue 413 ruled that a question whose gap comes back is open again. An ingest re-derives the
+register only when it **finishes**, so a gap that a ruling closed and that the next ingest's new data reopened was
+never seen closed: `is_current` stayed true, and a `withdrawn` question stayed off the worklist. Latent until now: no
+command writes `withdrawn` or `answered` yet.
+
+- **The fix is one function, `questions.retire_closed`.** It sets `is_current` to false on every put-away question
+  (`answered` or `withdrawn`, `questions.PUT_AWAY`) whose gap view no longer lists it. The next ingest then sees
+  "its gap had closed" and reopens the question, for every kind, with or without a rank.
+- **Two callers, because a curator may put a question away before or after the ruling:**
+  - `questions.set_state`, when it writes a put-away state (the ruling came first). The question also leaves the
+    worklist at once, not at the next ingest. Cost: one read of that question's gap view per such write.
+  - `provenance.open_run`, when an ingest starts and before it changes any data (the state came first; nothing runs
+    when a ruling is saved). Every orchestrator opens its run there, so none can forget it. It is committed with
+    the run row and stands even if the run fails: the gap was closed.
+- **Only put-away questions are looked at.** A kind with no put-away question reads no gap view, so an ingest start
+  costs nothing today. An open question whose gap closed is still stale until an ingest finishes: that is issue 104's
+  window, reported by `registry_drift`.
+- **The rank rule in `questions._came_back` stays.** It now covers one case only: a put-away question whose gap never
+  closed and whose `priority_rank` became more urgent (withdrawn on `monitor`, labels now `contraindicated`). The
+  issue suggested removing it; that would have changed this behaviour, which `db/109`'s view comment states.
+- **TRAP for the first writer of these states (issue 275):** go through `questions.set_state`. A service that
+  inserts a `question_state` row in SQL skips the first caller; the second still catches it at the next ingest start,
+  unless a curator's own writes reopen the gap before then.
+- **Not caught:** a question put away first, whose gap a curator's own writes then close **and** reopen before the
+  next ingest starts (a ruling saved and withdrawn). Its gap is then as it was when it was put away.
+- **Checked:** both orders, for `withdrawn` and `answered`, on an `unclassified_moiety` question (a kind with no
+  rank); a put-away question whose gap never closed stays put away; an open question is not touched.
+
+Code map: `src/drugref/questions.py` (`retire_closed`, `PUT_AWAY`, `set_state`), `src/drugref/provenance.py`
+(`open_run`), `tests/test_question_put_away.py`.
 
 
 ## The standing open-issue ledger
@@ -10820,8 +10853,8 @@ not in the release archive, **done 2026-12-23** (owner ruling: option 1; same se
 **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
 list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from the final review of pull request
 416, **[#417](https://github.com/cairn-ehr/drugref/issues/417)** a withdrawn question whose gap closes and reopens
-between two ingests stays hidden unless it became more urgent, **open** (latent: due before the first command that
-writes `withdrawn` or `answered`, see #275), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
+between two ingests stays hidden unless it became more urgent, **done 2026-12-25** (`questions.retire_closed`; no
+migration; § "Debt round 6"), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
 files leave committed rows behind, so splitting the suite in another order fails 7 tests, **done 2026-12-25** (ten
 modules did; one guard in `tests/module_isolation.py`; § "Debt round 5"); from the final
 review of pull request 410,
@@ -10925,7 +10958,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4668 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4674 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,

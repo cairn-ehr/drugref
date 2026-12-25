@@ -11,6 +11,9 @@ split db/007 is built around:
     them -- which is the whole reason state is not a column on open_question. The one
     row a rebuild ADDS is an `open` state on a question that came back (#413).
 
+One write to the derived half happens outside register_from_gaps: retire_closed marks a
+put-away question whose gap has closed, so that its return is noticed (#417).
+
 "Retires" rather than "deletes" because the two halves meet at a cascade: a closed
 gap with no curator work is deleted, one that has any is kept with `is_current`
 false. See register_from_gaps.
@@ -54,29 +57,72 @@ REGISTRY_RELATIONS = ("drugref.open_question",) + tuple(
     f"drugref.{spec['view']}" for spec in _GAP_SOURCES.values())
 
 
+#: The states that mean a person is done with a question. `evidence_under_review` is
+#: not one: it stays on the worklist as work in progress.
+PUT_AWAY = ("answered", "withdrawn")
+
+
 def _came_back(was_current: bool, old_rank: int | None, new_rank: int | None) -> bool:
     """Has a question whose gap is there now come back since it was last derived? Pure.
 
-    Yes if its gap had closed. Yes too if it is more urgent than last time (rank 1 comes
-    first): a gap that closes and reopens BETWEEN two ingests is never seen closed, e.g.
-    a "does not hold" on `monitor` followed by labels that read `contraindicated`. One
-    that returns that way NO more urgent, or with no rank, is missed (#417).
+    Yes if its gap had closed: `is_current` is false, set when an ingest finished or,
+    for a gap that closed BETWEEN two ingests, by retire_closed (#417). Yes too if it is
+    more urgent than last time (rank 1 comes first), although its gap never closed: a
+    question withdrawn on `monitor` whose labels now read `contraindicated`.
     """
     return not was_current or (None not in (old_rank, new_rank) and new_rank < old_rank)
 
 
 def _put_away(conn: psycopg.Connection) -> dict[str, list[tuple]]:
     """gap_kind -> (question_uuid, gap_key, state, is_current, priority_rank) of every
-    question a person answered or withdrew. `evidence_under_review` is not one: it
-    stays on the worklist as work in progress."""
+    question whose live state is one of PUT_AWAY."""
     found: dict[str, list[tuple]] = {}
     for kind, *row in conn.execute(
             "SELECT q.gap_kind, q.question_uuid, q.gap_key, s.state, q.is_current, "
             "q.priority_rank FROM drugref.open_question q "
             "JOIN drugref.question_state s USING (question_uuid) "
-            "WHERE s.superseded_by IS NULL AND s.state IN ('answered', 'withdrawn')"):
+            "WHERE s.superseded_by IS NULL AND s.state = ANY(%s)", (list(PUT_AWAY),)):
         found.setdefault(kind, []).append(tuple(row))
     return found
+
+
+def retire_closed(conn: psycopg.Connection,
+                  question_uuid: uuid.UUID | None = None) -> int:
+    """Mark every put-away question whose gap view no longer lists it as not current.
+    Returns how many it marked. With `question_uuid`, looks at that question only.
+
+    WHY (#417). register_from_gaps runs when an ingest FINISHES, so it never sees a gap
+    that a ruling closed and that the same ingest's new data reopened: the question
+    would still read `is_current`, _came_back would say no, and a withdrawn question
+    would stay off the worklist. This records the closure while it can be seen. It has
+    two callers, because a curator may put a question away before or after the ruling:
+
+      * set_state, when it writes a PUT_AWAY state (the ruling came first);
+      * provenance.open_run, when an ingest starts and before it changes any data
+        (the state came first, and nothing runs when a ruling is saved).
+
+    ONLY put-away questions: no other question's return depends on it, and they are the
+    only reason a gap view is read here. A kind with no put-away question costs nothing.
+
+    Not caught: a question put away first, whose gap a curator's own writes then close
+    AND reopen before the next ingest starts. Its gap is as it was when it was put away.
+    """
+    only = None if question_uuid is None else uuid.UUID(str(question_uuid))
+    retired = 0
+    for gap_kind, rows in _put_away(conn).items():
+        mine = [qu for qu, _key, _state, is_current, _rank in rows
+                if is_current and only in (None, qu)]
+        if not mine:
+            continue
+        # The same key expression register_from_gaps stores, so the two cannot disagree
+        # on what a gap's key is. View and expression are this module's own constants.
+        spec = _GAP_SOURCES[gap_kind]
+        retired += conn.execute(
+            "UPDATE drugref.open_question q SET is_current = false "
+            "WHERE q.question_uuid = ANY(%s) AND NOT (q.gap_key = ANY(ARRAY("
+            f"SELECT ({spec['key_sql']})::text FROM drugref.{spec['view']})))",
+            (mine,)).rowcount
+    return retired
 
 
 def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str, int]:
@@ -120,7 +166,8 @@ def register_from_gaps(conn: psycopg.Connection, ingest_run_id: int) -> dict[str
 
     A QUESTION THAT COMES BACK IS OPEN AGAIN (#413, owner ruling): `answered` and
     `withdrawn` were said of the gap as it was, and question_worklist would go on hiding
-    a withdrawn one. The old state stays in history, superseded. See _came_back.
+    a withdrawn one. The old state stays in history, superseded. See _came_back, and
+    retire_closed for a gap that closed and reopened since the last ingest (#417).
     """
     counts: dict[str, int] = {}
     put_away = _put_away(conn)      # read BEFORE the upserts overwrite what it compares
@@ -285,6 +332,10 @@ def set_state(conn: psycopg.Connection, question_uuid: uuid.UUID, state: str,
     Insert-then-point, in that order, via overlay.supersede -- see overlay.py for why
     the order is forced and why single-live is a DEFERRED trigger rather than a unique
     index. db/007 met that problem here first; db/020 generalised the answer.
+
+    Putting a question away (PUT_AWAY) whose gap has already closed also takes it off
+    the worklist now, not at the next ingest: see retire_closed (#417). That reads the
+    question's gap view once.
     """
     new_id = conn.execute(
         "INSERT INTO drugref.question_state "
@@ -293,6 +344,8 @@ def set_state(conn: psycopg.Connection, question_uuid: uuid.UUID, state: str,
         (question_uuid, state, rationale, source, ingest_run_id)).fetchone()[0]
     overlay.supersede(conn, "question_state", "question_state_id", new_id,
                       ("question_uuid",), (question_uuid,))
+    if state in PUT_AWAY:
+        retire_closed(conn, question_uuid)
     return new_id
 
 
