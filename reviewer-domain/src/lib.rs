@@ -9,6 +9,7 @@ mod ack_signing;
 mod class_lab_effects;
 mod decisions;
 mod departures;
+mod ingest_no_effect;
 mod lab_effect_signing;
 mod lab_effects;
 mod no_effect;
@@ -40,6 +41,10 @@ pub use decisions::{
 pub use departures::{
     AcknowledgeDepartureRequest, DepartureAcknowledgement, DepartureLeaver, GradedPairDeparture,
     RuleGrain,
+};
+pub use ingest_no_effect::{
+    ConfirmIngestNoEffectRequest, IngestNoEffectConfirmation, IngestNoEffectFinding,
+    IngestNoEffectList,
 };
 pub use lab_effect_signing::{
     SignedRevisionRecord, CURATED_LAB_EFFECT_V1_FIELDS, CURATED_LAB_EFFECT_V2_FIELDS,

@@ -104,6 +104,13 @@ signature, `POST /v1/departure-ack-signatures/challenges` prepares one challenge
 ack under one signing instant, and `POST /v1/departure-ack-signatures` rebuilds,
 verifies and records every signature of the batch, or none of them.
 
+`GET /v1/ingest-no-effect` lists every "no effect" an ingest created that nobody has seen
+(db/105), with a digest of the list. `POST /v1/ingest-no-effect/confirmations` records that
+the signed-in reviewer has read exactly that list: the body carries only the digest, and the
+name and account come from the session (db/110, issue 406). It answers 409 `stale_form` when
+the list changed, is empty, or another reviewer was first. `drugref publish` refuses while
+anything on the list is unseen.
+
 Run the live integration checks explicitly against any migrated database. Each one
 seeds its own uniquely keyed rows and leaves them in place, so each can be rerun (#282).
 The account-administration check needs a database with no administrator except those
@@ -136,10 +143,10 @@ DRUGREF_REVIEW_TEST_DATABASE_URL='postgresql://postgres@localhost:5532/drugref_t
   cargo test live_account_administration_round_trip -- --ignored
 ```
 
-The live tests need a database at `db/104` or later (the lab-effect checks and the
+The live tests need a database at `db/110` or later (the lab-effect checks and the
 unsigned-ack list need `db/098`, the commit-wait test of #376 needs `db/100`, the class
-"does not hold" tests of issue 321 need `db/103`, and the lab-effect signing tests of
-issue 394 need `db/104`), and `drugref_test` stops at `db/078`. Copy it, migrate the
+"does not hold" tests of issue 321 need `db/103`, the lab-effect signing tests of issue
+394 need `db/104`, and the ingest "no effect" tests of issue 406 need `db/110`), and `drugref_test` stops at `db/078`. Copy it, migrate the
 copy, run the whole ignored set, then drop the copy. Never point these tests at a lab
 database:
 

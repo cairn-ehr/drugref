@@ -1915,8 +1915,8 @@ every pair that newly does a finding of that run. `drugref audit no-effect` list
 records a reviewer's "seen" against a digest of the list; `drugref publish` refuses while any is unseen and still reads
 "no effect"; every `drugref ingest` says so in one line. The cover rule of `db/103` is unchanged. Suite 4491 → 4524.
 Left for the owner: **issue 405** (the "seen" records are not in the release archive; **done 2026-12-23**, exported
-and restored by a replay, § "Three owner rulings of 2026-12-23" below) and **issue 406** (the list is command-line
-only and "seen" is not signed). **Issue 408 done 2026-12-23** (`db/106`: a run's "before" record is
+and restored by a replay, § "Three owner rulings of 2026-12-23" below) and **issue 406** (the list was command-line
+only and "seen" is not signed; **done 2026-12-27**, a screen in the reviewer app, below). **Issue 408 done 2026-12-23** (`db/106`: a run's "before" record is
 deleted once its findings are written, so the table no longer only grows; suite 4524 → 4527). PROJECT-NOTES § "Every
 "no effect" an ingest creates is listed, and publishing waits" and the section after it. This ends the three rulings of
 2026-12-22.
@@ -1956,6 +1956,13 @@ next ingest's data reopened it, so that no ingest saw it closed. `questions.reti
 question is put away and when the next ingest starts. Latent before: no command writes those states yet. Two cases
 are still missed and need a hook where rulings are saved: issue 421. Suite 4668 → 4681. PROJECT-NOTES § "Debt round
 6".
+
+
+### The ingest "no effect" list is confirmed in the app (#406) ✅ BUILT (2026-12-27) — `db/110`
+Owner ruling: "App screen with login". The reviewer app lists every "no effect" an ingest created that nobody has seen,
+and the signed-in reviewer records there that they have read it. The record names the login's account, not a typed name;
+it is not signed. `drugref audit no-effect` still prints the list and can no longer record anything, so publishing after
+such an ingest needs the app. Suite 4681 → 4682. PROJECT-NOTES § "The ingest "no effect" list is confirmed in the app".
 
 
 ### Slice 6 — HTTP public API

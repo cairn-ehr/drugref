@@ -272,7 +272,6 @@ def register(commands) -> None:
     le.set_defaults(handler=handle_lab_effects)
     ne = sub.add_parser(
         "no-effect", help="every \"no effect\" an ingest created that no reviewer "
-                          "has seen; publishing waits for them (run after an ingest)")
-    ne.add_argument("--seen-by", help="record that this reviewer has seen the list")
-    ne.add_argument("--digest", help="the digest the listing printed: which list")
+                          "has seen; publishing waits until one confirms the list in "
+                          "the reviewer app (run after an ingest)")
     ne.set_defaults(handler=cli_no_effect.handle_audit_no_effect)

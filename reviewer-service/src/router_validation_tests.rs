@@ -53,6 +53,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("POST", "/v1/lab-effect-class-rulings", "expectedReachDigest is required for holds and does_not_hold"),
     ("POST", "/v1/lab-effect-class-rulings/preview", "expectedReachDigest is required for holds and does_not_hold"),
     ("POST", "/v1/graded-pair-departures/acknowledgements", "rulingId must be positive"),
+    ("POST", "/v1/ingest-no-effect/confirmations", "expectedDigest must be 64 lowercase hexadecimal characters"),
     ("POST", "/v1/review-evidence-references", "targetKey is not a canonical review target key"),
     ("POST", "/v1/signing-keys/current", "publicKeyHex must be 64 lowercase hexadecimal characters"),
     ("DELETE", "/v1/signing-keys/current", "keyFingerprint must be 64 lowercase hexadecimal characters"),
@@ -87,6 +88,7 @@ const PARSED_BEHIND_THE_HANDLER: &[(&str, &str)] = &[
 const NO_INPUT: &[(&str, &str)] = &[
     ("POST", "/v1/sessions/current"),
     ("GET", "/v1/graded-pair-departures"),
+    ("GET", "/v1/ingest-no-effect"),
     ("GET", "/v1/signing-keys/current"),
     ("GET", "/v1/signing-keys"),
     ("GET", "/v1/pending-signatures"),

@@ -21,6 +21,7 @@ mod decision_targets;
 mod decisions;
 mod departures;
 mod error;
+mod ingest_no_effect;
 mod lab_effect_routes;
 mod lab_effect_rows;
 mod lab_effect_signing;
@@ -124,6 +125,11 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/graded-pair-departures/acknowledgements",
             post(departures::acknowledge_handler),
+        )
+        .route("/v1/ingest-no-effect", get(ingest_no_effect::list_handler))
+        .route(
+            "/v1/ingest-no-effect/confirmations",
+            post(ingest_no_effect::confirm_handler),
         )
         .route(
             "/v1/review-evidence-references",

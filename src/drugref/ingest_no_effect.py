@@ -10,10 +10,13 @@ not hold" covers it, a label is rebuilt without the reading that masked it, or a
 
 db/105 owns the rule: when a run opens it records who reads "no effect", and when the
 run finishes every pair that newly does is a FINDING. This module only reads the
-findings nobody has seen, records that a reviewer has seen them, and refuses a publish
-while any is unseen. Nothing here commits.
+findings nobody has seen, and refuses a publish while any is unseen.
+
+NOTHING HERE RECORDS "SEEN", on purpose (#406, owner ruling 2026-12-27). Only the
+review service does, for the reviewer who is logged in (reviewer-service
+`ingest_no_effect.rs`). A name passed in here would be a name somebody typed, which
+proves nothing about who looked.
 """
-import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,7 +24,6 @@ from datetime import datetime
 import psycopg
 
 UNSEEN_VIEW = "drugref.ingest_no_effect_unseen"
-SEEN_TABLE = "drugref.ingest_no_effect_seen"
 
 
 @dataclass(frozen=True)
@@ -44,17 +46,14 @@ class Finding:
 
 
 class UnseenNoEffect(RuntimeError):
-    """A publish was refused: `findings` are unseen. Fix: `drugref audit no-effect`."""
+    """A publish was refused: `findings` are unseen. Fix: a reviewer confirms the list
+    in the reviewer app (`drugref audit no-effect` prints it)."""
 
     def __init__(self, findings: list[Finding]):
         self.findings = findings
         super().__init__(
             f"{len(findings)} (drug, analyte, direction) read \"no effect\" since an "
             "ingest and no reviewer has seen them")
-
-
-class ListChanged(RuntimeError):
-    """The unseen list is not the one the reviewer was shown (its digest differs)."""
 
 
 def unseen(conn: psycopg.Connection) -> list[Finding]:
@@ -67,49 +66,9 @@ def unseen(conn: psycopg.Connection) -> list[Finding]:
         "ORDER BY display_name, moiety_uuid, analyte_code, direction, finding_id")]
 
 
-def digest(findings: list[Finding]) -> str:
-    """A short name for exactly this list (12 hex digits of SHA-256 over the sorted
-    finding ids), so "I have seen the list" can say WHICH list. Order-free."""
-    ids = ",".join(str(i) for i in sorted(f.finding_id for f in findings))
-    return hashlib.sha256(ids.encode("ascii")).hexdigest()[:12]
-
-
 def refuse_if_unseen(conn: psycopg.Connection) -> None:
     """Raise `UnseenNoEffect` when any finding is unseen. `releases.publish` calls
     this first: a "no effect" no reviewer was shown must not be published."""
     found = unseen(conn)
     if found:
         raise UnseenNoEffect(found)
-
-
-def acknowledge(conn: psycopg.Connection, *, seen_by: str,
-                expected_digest: str) -> list[Finding]:
-    """Record that `seen_by` has seen every unseen finding; return those recorded.
-
-    `expected_digest` is `digest()` of the list the reviewer was shown. If the list
-    has changed since (another ingest finished, a ruling masked a drug), raises
-    `ListChanged` and writes nothing: nobody may vouch for a list they did not see.
-    Only the findings read here are recorded, so one that appears after the read is
-    still unseen.
-
-    Two reviewers shown the same list: once the first has committed the list is
-    empty, so the second gets `ListChanged` (it now has 0 entries). Only if both read
-    it before either commits do both get here; then the first one's name is kept
-    (`ON CONFLICT DO NOTHING`) and the second is returned only what it recorded.
-    """
-    if not seen_by.strip():
-        raise ValueError("seen_by must name the reviewer")
-    found = unseen(conn)
-    if digest(found) != expected_digest:
-        raise ListChanged(
-            f"the list changed: it now has {len(found)} entries (digest "
-            f"{digest(found)}), not the list with digest {expected_digest}")
-    recorded = []
-    for finding in found:
-        inserted = conn.execute(
-            f"INSERT INTO {SEEN_TABLE} (finding_id, seen_by) VALUES (%s, %s) "
-            "ON CONFLICT DO NOTHING RETURNING finding_id",
-            (finding.finding_id, seen_by)).fetchone()
-        if inserted is not None:
-            recorded.append(finding)
-    return recorded

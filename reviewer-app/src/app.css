@@ -349,6 +349,16 @@ button { color: inherit; }
 .departure-attribution { text-transform: none; }
 .departure-intro { margin: 0 0 14px; }
 .departure-leaver { align-items: center; justify-content: space-between; margin-top: 9px; color: #53645b; font-size: 10px; }
+/* Ingest-made "no effect" (#406): the list takes the height that is left and scrolls, and names wrap, so nothing a reviewer vouches for is cut off. */
+.ingest-no-effect-panel { display: flex; flex-direction: column; }
+.ingest-no-effect-hint { margin: 0; padding: 9px 18px; color: #53645b; border-bottom: 1px solid var(--line); font: 9px/1.5 ui-sans-serif, sans-serif; }
+.ingest-no-effect-list { min-height: 0; flex: 1 1 0; overflow-y: scroll; }
+.ingest-no-effect-run { margin: 0; padding: 11px 18px 7px; color: #40534a; background: #f6f8f5; border-bottom: 1px solid #e4e8e4; font: 700 9px/1.5 ui-sans-serif, sans-serif; overflow-wrap: anywhere; }
+.ingest-no-effect-row { width: 100%; display: block; padding: 11px 18px; background: #fff; border: 0; border-bottom: 1px solid #e4e8e4; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ingest-no-effect-row.active { background: #edf5f0; box-shadow: inset 3px 0 #57936f; }
+.ingest-no-effect-row strong { display: block; font: 600 13px Georgia, serif; }
+.ingest-no-effect-row span { color: #53645b; font: 9px/1.5 ui-sans-serif, sans-serif; }
+.ingest-no-effect-row .ingest-no-effect-unread { display: block; color: #8a4b12; font: 800 8px/1.5 ui-sans-serif, sans-serif; }
 .counter-sign-notice { margin: 12px 0; padding: 11px 12px; color: #76562e; background: #fbf0da; border: 1px solid #ead2a6; border-radius: 6px; font-size: 9px; line-height: 1.55; }
 
 /* Administrator public-key trust, revocation impact, and counter-sign policy. */
