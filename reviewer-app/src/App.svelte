@@ -8,6 +8,7 @@
   import SigningKeys from "./SigningKeys.svelte";
   import PendingSignatures from "./PendingSignatures.svelte";
   import Departures from "./Departures.svelte";
+  import IngestNoEffect from "./IngestNoEffect.svelte";
   import WorkingRecords from "./WorkingRecords.svelte";
   import ClinicalDecision from "./ClinicalDecision.svelte";
   import LabEffectReview from "./LabEffectReview.svelte";
@@ -51,7 +52,7 @@
   type Screen = "checking" | "bootstrap" | "login" | "workspace" | "unavailable";
 
   /** Authenticated workspace sections selectable from the sidebar. */
-  type View = "queue" | "pending" | "departures" | "classes" | "users" | "signing" | "trust";
+  type View = "queue" | "pending" | "departures" | "ingest-no-effect" | "classes" | "users" | "signing" | "trust";
 
   /** Initial sequence number used to reject stale overlapping queue responses. */
   const INITIAL_QUEUE_REQUEST = 0;
@@ -259,6 +260,11 @@
     activeView = "departures";
   }
 
+  /** Select the "no effect" answers an ingest created that no reviewer has seen (#406). */
+  function showIngestNoEffect(): void {
+    activeView = "ingest-no-effect";
+  }
+
   /** Select the class lab-effect rulings screen (#294). */
   function showClassRulings(): void {
     activeView = "classes";
@@ -364,6 +370,7 @@
           type="button"
           onclick={showDepartures}
         ><span class="nav-icon" aria-hidden="true">↯</span>Departed grades</button>
+        <button class="nav-item" class:active={activeView === "ingest-no-effect"} type="button" onclick={showIngestNoEffect}><span class="nav-icon" aria-hidden="true">∅</span>Ingest "no effect"</button>
         <button class="nav-item" class:active={activeView === "classes"} type="button" onclick={showClassRulings}><span class="nav-icon" aria-hidden="true">⚗</span>Class rulings</button>
         <p class="nav-label nav-label--spaced">Administration</p>
         {#if currentUser.role === "administrator"}<button class="nav-item" class:active={activeView === "users"} type="button" onclick={showUsers}><span class="nav-icon" aria-hidden="true">♙</span>Reviewers</button><button class="nav-item" class:active={activeView === "trust"} type="button" onclick={showKeyTrust}><span class="nav-icon" aria-hidden="true">◈</span>Key trust</button>{/if}
@@ -373,7 +380,7 @@
     </aside>
 
     <main class="workspace-shell">
-      <header class="topbar"><div><p class="eyebrow eyebrow--ink">{activeView === "queue" || activeView === "pending" || activeView === "departures" || activeView === "classes" ? "Clinical curation" : "Administration"}</p><h1>{activeView === "users" ? "Reviewer accounts" : activeView === "signing" ? "Signing keys" : activeView === "trust" ? "Key trust" : activeView === "pending" ? "Pending signatures" : activeView === "departures" ? "Departed grades" : activeView === "classes" ? "Class rulings" : "Review queue"}</h1></div><div class="topbar-actions"><span class="preview-pill"><span></span>{accountMode() === "browser-preview" ? "Browser queue preview" : "Live review service"}</span><div class="reviewer-chip"><span class="avatar">{reviewerInitials(currentUser.fullName)}</span><span><strong>{currentUser.fullName}</strong><small>{currentUser.qualifications || currentUser.role}</small></span></div><button class="icon-button" type="button" aria-label="Sign out" onclick={signOut}>↗</button></div></header>
+      <header class="topbar"><div><p class="eyebrow eyebrow--ink">{activeView === "queue" || activeView === "pending" || activeView === "departures" || activeView === "ingest-no-effect" || activeView === "classes" ? "Clinical curation" : "Administration"}</p><h1>{activeView === "users" ? "Reviewer accounts" : activeView === "signing" ? "Signing keys" : activeView === "trust" ? "Key trust" : activeView === "pending" ? "Pending signatures" : activeView === "departures" ? "Departed grades" : activeView === "ingest-no-effect" ? 'Ingest "no effect"' : activeView === "classes" ? "Class rulings" : "Review queue"}</h1></div><div class="topbar-actions"><span class="preview-pill"><span></span>{accountMode() === "browser-preview" ? "Browser queue preview" : "Live review service"}</span><div class="reviewer-chip"><span class="avatar">{reviewerInitials(currentUser.fullName)}</span><span><strong>{currentUser.fullName}</strong><small>{currentUser.qualifications || currentUser.role}</small></span></div><button class="icon-button" type="button" aria-label="Sign out" onclick={signOut}>↗</button></div></header>
 
       {#if activeView === "users"}
         <UserManagement {currentUser} onCurrentUserUpdated={updateCurrentUser} onCurrentSessionRevoked={clearWorkspaceSession} />
@@ -385,6 +392,8 @@
         <PendingSignatures />
       {:else if activeView === "departures"}
         <Departures />
+      {:else if activeView === "ingest-no-effect"}
+        <IngestNoEffect reviewerName={currentUser.fullName} />
       {:else if activeView === "classes"}
         <ClassLabEffects reviewerName={currentUser.fullName} />
       {:else}

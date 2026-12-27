@@ -27,6 +27,9 @@ MUST_READ_SELECTORS = [
     ".signed-field-list dt code",  # the field names of the content being signed
     ".decision-preview .no-effect-unread",  # "no label was read" beside a drug given "no effect" (issue 321)
     ".decision-revision .class-joiner-notice",  # members a class "does not hold" does not cover (issue 321)
+    # The ingest-made "no effect" list (issue 406): what is listed, from which ingest, and
+    # that no label was read.
+    ".ingest-no-effect-hint", ".ingest-no-effect-run", ".ingest-no-effect-row span",
     ".decision-preview .lab-preview-line",  # bold preview lines, e.g. "the record changed since this preview" (321)
 ]
 
@@ -56,9 +59,21 @@ def _media_block(css, query):
 @pytest.mark.parametrize("selector", MUST_READ_SELECTORS)
 def test_text_a_reviewer_must_read_is_at_least_the_minimum_size(selector):
     """Text a reviewer checks a record against must not be set in 7px or 6px type."""
-    font = re.search(r"font:\s*(\d+)px", _declarations(CSS.read_text(), selector))
+    font = re.search(r"font:\s*(?:\d+ )?(\d+)px", _declarations(CSS.read_text(), selector))
     assert font, f"the {selector!r} rule no longer sets its size with a `font:` shorthand"
     assert int(font.group(1)) >= MIN_MUST_READ_PX
+
+
+def test_nothing_on_the_ingest_no_effect_list_is_cut_off():
+    """Issue 406: a reviewer vouches for having read every entry. So the list scrolls
+    inside its panel (the panel hides what overflows it), and a long name wraps."""
+    css = CSS.read_text()
+    assert "flex-direction: column" in _declarations(css, ".ingest-no-effect-panel")
+    listed = _declarations(css, ".ingest-no-effect-list")
+    assert "overflow-y: scroll" in listed and "min-height: 0" in listed
+    for selector in (".ingest-no-effect-run", ".ingest-no-effect-row"):
+        assert "overflow-wrap: anywhere" in _declarations(css, selector)
+    assert not re.search(r"\.ingest-no-effect[^{]*\{[^}]*(ellipsis|nowrap|hidden)", css)
 
 
 def test_the_quote_warning_stays_amber_inside_an_open_reading_card():

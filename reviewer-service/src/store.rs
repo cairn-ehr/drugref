@@ -105,7 +105,11 @@ pub async fn ensure_schema(pool: &PgPool) -> Result<(), AppError> {
          AND to_regclass('drugref.assertion_signature') IS NOT NULL \
          AND to_regclass('drugref.reviewer_key_enrolment') IS NOT NULL \
          AND to_regprocedure('drugref.acknowledge_departure(text, bigint, uuid, text, text, text, text)') IS NOT NULL \
-         AND to_regclass('drugref.departure_ack_signature') IS NOT NULL",
+         AND to_regclass('drugref.departure_ack_signature') IS NOT NULL \
+         AND EXISTS (SELECT 1 FROM information_schema.columns \
+                     WHERE table_schema = 'drugref' \
+                       AND table_name = 'ingest_no_effect_seen' \
+                       AND column_name = 'reviewer_uuid')",
     )
     .fetch_one(pool)
     .await?;

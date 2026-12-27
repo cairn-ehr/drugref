@@ -1,13 +1,14 @@
 # src/drugref/cli_no_effect.py
 """`drugref audit no-effect` (db/105, #396): the post-ingest list of every "no effect"
-an ingest created, and the record that a reviewer has seen it.
+an ingest created that no reviewer has seen.
 
-NO QUERY LIVES HERE: `ingest_no_effect` reads and writes; this module words the
-result. Exit codes follow `drugref audit departures`: 0 nothing to see, 3 something
-(`EXIT_INCOMPLETE`), 1 a refused acknowledgement, 2 a usage error.
+IT ONLY LISTS (#406, owner ruling 2026-12-27). A reviewer confirms the list in the
+reviewer app, under their login; this command used to record whatever name was typed.
+
+NO QUERY LIVES HERE: `ingest_no_effect` reads; this module words the result. Exit codes
+follow `drugref audit departures`: 0 nothing to see, 3 something (`EXIT_INCOMPLETE`).
 """
 import itertools
-import sys
 
 from drugref import ingest_no_effect, migration_guard
 from drugref.cli_departures import EXIT_INCOMPLETE
@@ -15,6 +16,10 @@ from drugref.cli_departures import EXIT_INCOMPLETE
 _GUARD = dict(
     relations=(ingest_no_effect.UNSEEN_VIEW,), migration="105",
     consequence="drugref cannot tell whether an ingest made a drug read \"no effect\"")
+
+# Where a reviewer confirms the list: the reviewer app's own name for its screen
+# (reviewer-app/src/App.svelte; tests/test_cli_audit_no_effect.py compares the two).
+APP_SCREEN = "Ingest \"no effect\""
 
 
 def format_unseen(found: list[ingest_no_effect.Finding]) -> list[str]:
@@ -38,36 +43,13 @@ def format_unseen(found: list[ingest_no_effect.Finding]) -> list[str]:
         "four roles are ruled out and nothing states an effect. No ruling's preview "
         "showed it; the ingest made it so. `drugref publish` refuses until a reviewer "
         "has seen this list.",
-        "Once a reviewer has read it:",
-        f"  drugref audit no-effect --seen-by \"<reviewer>\" --digest "
-        f"{ingest_no_effect.digest(found)}",
-        "Seeing changes no answer. A reviewer who disagrees with one records a ruling "
-        "on that drug."]
+        f"A reviewer confirms the list in the reviewer app, signed in: {APP_SCREEN}. "
+        "Confirming changes no answer. A reviewer who disagrees with one records a "
+        "ruling on that drug."]
 
 
-def handle_audit_no_effect(conn, args) -> int:
-    """List the unseen findings (exit 3 if any), or with `--seen-by` and `--digest`
-    record that the reviewer has seen exactly the list that digest names."""
-    seen_by, digest = args.seen_by, args.digest
-    if (seen_by is None) != (digest is None):
-        print("drugref: --seen-by and --digest go together: the digest names the "
-              "list the reviewer saw", file=sys.stderr)
-        return 2
-    if seen_by is not None:
-        if not seen_by.strip():
-            print("drugref: --seen-by must name the reviewer", file=sys.stderr)
-            return 2
-        try:
-            with migration_guard.guarded(conn, **_GUARD):
-                seen = ingest_no_effect.acknowledge(
-                    conn, seen_by=seen_by, expected_digest=digest)
-        except ingest_no_effect.ListChanged as exc:
-            print(f"drugref: nothing recorded: {exc}. Run `drugref audit no-effect` "
-                  "and read the list again", file=sys.stderr)
-            return 1
-        print(f"recorded: {seen_by} has seen {len(seen)} \"no effect\" answer(s) "
-              "an ingest created")
-        return 0
+def handle_audit_no_effect(conn, _args) -> int:
+    """List the unseen findings; exit 3 if there are any."""
     with migration_guard.guarded(conn, **_GUARD):
         found = ingest_no_effect.unseen(conn)
     print("\n".join(format_unseen(found)))

@@ -13,29 +13,30 @@
 
 ## ⇒ NEXT
 
-**Pull request 420 (issue 417) is merged** (`questions.retire_closed`; PROJECT-NOTES § "Debt round 6"). **The first
-command that writes `withdrawn` or `answered` (issue 275) goes through `questions.set_state`.** **A test that commits to
-a SEEDED table restores it itself.** **Run `drugref audit no-effect` after each ingest**: publish refuses until then.
-**Curators may work the `interacts_with` questions** on a database with `db/109`+. **⇒ NEXT (agent): nothing queued.**
-**⇒ OWNER:** (1) Confirm the "builder's calls" in § "Four owner rulings of 2026-12-24"; still to confirm: issues
-394–396, 321. (2) **Issue 406** (the "no effect" list is CLI-only, "seen" unsigned). (3) Close issues 96, 97, 98 and 99:
-`db/035` fixed all four (checked 2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/109`,
-judging issue 400. (5) Issue 204, later, if wanted: a class "yes" confirmed for every member (its design, §5, option C).
-(6) **Make issue 124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. (7)
-**Issue 421**, with issue 275 (no effect before its first writer): a put-away question is still missed when its gap
-closes and reopens between two ingest starts; a call at every ruling write, or a database trigger. **In a PR description
-a close is meant only alone on its own line; elsewhere write "issue N". A new single-live table uses
-`forbid_multiple_live_assertions`, under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and
-prints `db.refusal`; a new ruling write in the service commits through `decision_targets::commit_ruling` (a lab-effect
-one runs `no_effect::settle` first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A
-screen that branches on why a request failed: `invokeChecked`, and a code, never text. A field an older service may not
-send: an `Option`, and the screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of
-`curated_lab_effect` goes in `tests/test_lab_effect_reader_contract.py`; a new authenticated route in one of the three
-lists in `router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure
-helper, a test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
+**Issue 406 is built, its pull request is open** (`db/110`; PROJECT-NOTES § "The ingest "no effect" list is confirmed in
+the app"). **The first command that writes `withdrawn` or `answered` (issue 275) goes through `questions.set_state`.**
+**A test that commits to a SEEDED table restores it itself.** **After each ingest a signed-in reviewer confirms the
+app's Ingest "no effect" list**: publish refuses until then, and no command can do it. **Curators may work the
+`interacts_with` questions** on a database with `db/109`+. **⇒ NEXT (agent): nothing queued.** **⇒ OWNER:** (1) Confirm
+the "builder's calls" in § "Four owner rulings of 2026-12-24"; still to confirm: issues 394–396, 321. (2) Review issue
+406's pull request, walk its screen, confirm its builder's calls. (3) Close issues 96, 97, 98 and 99: `db/035` fixed all
+four (checked 2026-12-24). (4) Walk both screens on a scratch copy of `drugref_items389` at `db/110`, judging issue 400.
+(5) Issue 204, later, if wanted: a class "yes" confirmed for every member (its design, §5, option C). (6) **Make issue
+124's check required** (branch protection: `pr-body / closing-keywords`), or it blocks no merge. (7) **Issue 421**, with
+issue 275 (no effect before its first writer): a put-away question is still missed when its gap closes and reopens
+between two ingest starts; a call at every ruling write, or a database trigger. **In a PR description a close is meant
+only alone on its own line; elsewhere write "issue N". A new single-live table uses `forbid_multiple_live_assertions`,
+under READ COMMITTED; a new CLI write of one joins `tests/test_cli_lost_races.py` and prints `db.refusal`; a new ruling
+write in the service commits through `decision_targets::commit_ruling` (a lab-effect one runs `no_effect::settle`
+first). Service `lib.rs` is near 500 lines: new service code goes in a child module. A screen that branches on why a
+request failed: `invokeChecked`, and a code, never text. A field an older service may not send: an `Option`, and the
+screen says "unavailable".** **Standing (§ Debt round 3):** a new reader of `curated_lab_effect` goes in
+`tests/test_lab_effect_reader_contract.py`; a new authenticated route in one of the three lists in
+`router_validation_tests.rs`; **a live test seeding an admin follows `live_accounts.rs`**; a reviewer-app pure helper, a
+test in `src/lib/*.test.ts`. Suite total: **only** PROJECT-NOTES § "How to run / test".
 
 **Step 4 ✅** (PROJECT-NOTES § "Lab effects: reviewer review and signing", § "class rulings"). A ruling takes effect when
-SAVED, not signed. **Live Rust tests need `db/104`+** (service README). **Not done:** biotin rulings; live GUI walk. **⇒
+SAVED, not signed. **Live Rust tests need `db/110`+** (service README). **Not done:** biotin rulings; live GUI walk. **⇒
 OWNER, step 4's calls to confirm:** co-medication choices are "none" plus those the pair's labels/rulings name (no free
 search); the preview does not predict which readings a ruling closes; `reviewed_by` stores the display name (after a
 rename, re-saving writes a new revision); a pair with no readings left refuses a new key, an existing ruling stays
@@ -107,8 +108,7 @@ clinically reviewed, and the read says so.
 
 ## Open follow-ups
 
-Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #406,
-#421;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
+Full ledger: [PROJECT-NOTES § "The standing open-issue ledger"](PROJECT-NOTES.md). **Open: #285, #385, #400, #421;** **open from #258: #260, #263, #265**. **#214, #244, #245, #246.** **Open from allergy groups: #223, #224.**
 **Open from class profiles: #203. From class mentions: #220, #221.** **#239**, **#164**, **#169**, **#155**, **#102**;
 **#67** (salt↔base) blocks a grain; **#158**, #148, #152, #128/#129, #94. Before production: re-run every parser on
 current releases **with `DRUGREF_ARCHIVE` set**, resolve #17, the three rule-6 deeds (#6, #25, GSRS).

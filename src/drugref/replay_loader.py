@@ -257,10 +257,13 @@ class _Loader:
                     "(a ruling written while the run was open can cause this): "
                     "restored from the export")
             self.conn.execute(
-                f"INSERT INTO drugref.{_SEEN} (finding_id, seen_by, seen_at) "
-                f"SELECT finding_id, %s, %s FROM drugref.{_FINDINGS} "
+                f"INSERT INTO drugref.{_SEEN} (finding_id, seen_by, seen_at, "
+                "reviewer_uuid) "
+                f"SELECT finding_id, %s, %s, %s::uuid FROM drugref.{_FINDINGS} "
                 "WHERE (ingest_run_id, moiety_uuid, analyte_code, direction) "
-                "= (%s, %s::uuid, %s, %s)", (seen["seen_by"], seen["seen_at"], *key))
+                "= (%s, %s::uuid, %s, %s)",
+                # No account: seen before db/110, by a typed name (#406).
+                (seen["seen_by"], seen["seen_at"], seen.get("reviewer_uuid"), *key))
             self.report.curated_rows += 1
         left = len(ingest_no_effect.unseen(self.conn))
         if left:

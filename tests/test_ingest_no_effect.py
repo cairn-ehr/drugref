@@ -13,6 +13,9 @@ Routes 2 and 3 were found by reading the code (`db/103`), so each test first ass
 the route is real (the drug reads `ruled_no_effect` with no ruling written), then that
 it is listed and that publishing is refused.
 """
+import re
+import uuid
+
 import psycopg
 import pytest
 
@@ -143,6 +146,18 @@ def _unseen(conn):
     return ingest_no_effect.unseen(conn)
 
 
+def mark_seen(conn, seen_by="Dr X", reviewer_uuid=None):
+    """Record every unseen finding as seen, as the review service does (the only writer,
+    #406; its rules are tested in reviewer-service `ingest_no_effect_tests.rs`). Returns
+    the findings it recorded."""
+    found = _unseen(conn)
+    for finding in found:
+        conn.execute("INSERT INTO drugref.ingest_no_effect_seen "
+                     "(finding_id, seen_by, reviewer_uuid) VALUES (%s, %s, %s)",
+                     (finding.finding_id, seen_by, reviewer_uuid))
+    return found
+
+
 def _an_ingest_unmasks(conn, r, a):
     """Route 3 as a helper: returns the run that made `a` read "no effect"."""
     h = w.klass(conn, r, "ClassH")
@@ -228,10 +243,8 @@ def test_a_finding_that_stopped_reading_no_effect_holds_nothing_back(world):
 def test_seeing_the_list_lets_the_release_out(world):
     conn, r, a, kp = world
     _an_ingest_unmasks(conn, r, a)
-    found = ingest_no_effect.unseen(conn)
-    seen = ingest_no_effect.acknowledge(
-        conn, seen_by="Dr X", expected_digest=ingest_no_effect.digest(found))
-    assert seen == found and ingest_no_effect.unseen(conn) == []
+    found = mark_seen(conn)
+    assert len(found) == 1 and ingest_no_effect.unseen(conn) == []
     assert conn.execute(
         "SELECT finding_id, seen_by FROM drugref.ingest_no_effect_seen"
     ).fetchall() == [(found[0].finding_id, "Dr X")]
@@ -239,42 +252,28 @@ def test_seeing_the_list_lets_the_release_out(world):
     _publish(conn, kp)
 
 
-def test_nobody_can_vouch_for_a_list_that_changed(world):
-    """The digest names the list the reviewer saw; a second ingest changes the list."""
+def test_nothing_in_python_records_seen():
+    """The review service is the only writer, for the reviewer who is logged in (#406).
+    A Python writer would take a name that somebody typed. The replay is the exception:
+    it restores records an origin already held."""
+    writers = [path.name for path in (db.migration_dir().parent / "src").rglob("*.py")
+               if re.search(r"INSERT INTO \S*(ingest_no_effect_seen|\{_SEEN\})",
+                            path.read_text())]
+    assert writers == ["replay_loader.py"]
+
+
+def test_a_record_from_before_logins_has_no_account(world):
+    """db/110 adds the account; a typed name from before it stays tellable: NULL. An
+    account that does not exist is refused."""
     conn, r, a, _kp = world
     _an_ingest_unmasks(conn, r, a)
-    shown = ingest_no_effect.digest(ingest_no_effect.unseen(conn))
-    b = w.moiety(conn, r, "drugB")
-    run = w.run(conn)
-    _own_no_effect(conn, b)
-    _finish(conn, run)
-    with pytest.raises(ingest_no_effect.ListChanged):
-        ingest_no_effect.acknowledge(conn, seen_by="Dr X", expected_digest=shown)
-    assert conn.execute(
-        "SELECT count(*) FROM drugref.ingest_no_effect_seen").fetchone() == (0,)
-    assert len(ingest_no_effect.unseen(conn)) == 2
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        with conn.transaction():
+            mark_seen(conn, reviewer_uuid=uuid.uuid4())
+    mark_seen(conn)
+    assert conn.execute("SELECT seen_by, reviewer_uuid FROM "
+                        "drugref.ingest_no_effect_seen").fetchall() == [("Dr X", None)]
 
-
-def test_a_blank_reviewer_is_refused(world):
-    conn, r, a, _kp = world
-    _an_ingest_unmasks(conn, r, a)
-    shown = ingest_no_effect.digest(ingest_no_effect.unseen(conn))
-    with pytest.raises(ValueError):
-        ingest_no_effect.acknowledge(conn, seen_by="  ", expected_digest=shown)
-
-
-def test_the_digest_names_the_set_not_its_order(world):
-    conn, r, a, _kp = world
-    _an_ingest_unmasks(conn, r, a)
-    b = w.moiety(conn, r, "drugB")
-    run = w.run(conn)
-    _own_no_effect(conn, b)
-    _finish(conn, run)
-    found = ingest_no_effect.unseen(conn)
-    assert len(found) == 2
-    assert ingest_no_effect.digest(found) == ingest_no_effect.digest(found[::-1])
-    assert ingest_no_effect.digest(found) != ingest_no_effect.digest(found[:1])
-    assert ingest_no_effect.digest([]) != ingest_no_effect.digest(found[:1])
 
 
 def _before_runs(conn):
@@ -303,8 +302,7 @@ def test_a_pair_seen_as_one_runs_finding_is_listed_again_by_an_overlapping_run(w
     conn, r, a, _kp = world
     run_a = w.run(conn)
     _an_ingest_unmasks(conn, r, a)               # run B opens, unmasks, finishes
-    ingest_no_effect.acknowledge(
-        conn, seen_by="Dr X", expected_digest=ingest_no_effect.digest(_unseen(conn)))
+    mark_seen(conn)
     assert _unseen(conn) == []
     _finish(conn, run_a)
     assert [(f.moiety_uuid, f.ingest_run_id) for f in _unseen(conn)] == [(a, run_a)]
@@ -356,9 +354,7 @@ def test_the_records_refuse_a_rewrite(world, table, column, verb):
     conn, r, a, _kp = world
     _an_ingest_unmasks(conn, r, a)
     w.run(conn)                                  # left open: a "before" row exists
-    found = ingest_no_effect.unseen(conn)
-    ingest_no_effect.acknowledge(
-        conn, seen_by="Dr X", expected_digest=ingest_no_effect.digest(found))
+    mark_seen(conn)
     assert conn.execute(f"SELECT count(*) FROM drugref.{table}").fetchone()[0] >= 1
     rewrite = (f"DELETE FROM drugref.{table}" if verb == "DELETE"
                else f"UPDATE drugref.{table} SET {column} = {column}")

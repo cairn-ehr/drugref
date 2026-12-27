@@ -354,8 +354,8 @@ def _handle_publish(conn, args) -> int:
         return 1
     except ingest_no_effect.UnseenNoEffect as exc:
         # db/105 (#396). Nothing was written: `releases.publish` refuses first.
-        print(f"drugref: not published: {exc}. Run `drugref audit no-effect`",
-              file=sys.stderr)
+        print(f"drugref: not published: {exc}. `drugref audit no-effect` lists them; a "
+              "reviewer confirms the list in the reviewer app", file=sys.stderr)
         return 1
     except unproven_members.UnprovenMembers as exc:
         # #402. Nothing was written, as above.

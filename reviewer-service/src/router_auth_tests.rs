@@ -32,12 +32,12 @@ use axum::{
 };
 use reviewer_domain::{
     AckSignatureQuery, AcknowledgeDepartureRequest, AdministerSigningKeyRequest,
-    AdministrativeSigningKeyStatus, CoMedication, CreateAccountRequest, CreateAnnotationRequest,
-    CreateClassLabEffectRulingRequest, CreateEvidenceReferenceRequest,
-    CreateLabEffectRulingRequest, CreateReviewDecisionRequest, EnrolSigningKeyRequest,
-    EvidenceReferenceScheme, LabEffectDirection, LabEffectRole, LabEffectVerdict,
-    ReplaceSigningKeyRequest, ReviewDecision, ReviewKind, ReviewSignatureQuery, ReviewerRole,
-    RotateReviewerPasswordRequest, RuleGrain, SubmitAckSignaturesRequest,
+    AdministrativeSigningKeyStatus, CoMedication, ConfirmIngestNoEffectRequest,
+    CreateAccountRequest, CreateAnnotationRequest, CreateClassLabEffectRulingRequest,
+    CreateEvidenceReferenceRequest, CreateLabEffectRulingRequest, CreateReviewDecisionRequest,
+    EnrolSigningKeyRequest, EvidenceReferenceScheme, LabEffectDirection, LabEffectRole,
+    LabEffectVerdict, ReplaceSigningKeyRequest, ReviewDecision, ReviewKind, ReviewSignatureQuery,
+    ReviewerRole, RotateReviewerPasswordRequest, RuleGrain, SubmitAckSignaturesRequest,
     SubmitReviewSignatureRequest, UpdateReviewerProfileRequest,
 };
 use serde::Serialize;
@@ -179,6 +179,14 @@ pub(super) fn authenticated_requests() -> Vec<Case> {
                 ruling_id: 0,
                 moiety_uuid: nil,
                 rationale: "r".into(),
+            }),
+        ),
+        (Method::GET, "/v1/ingest-no-effect".into(), None),
+        (
+            Method::POST,
+            "/v1/ingest-no-effect/confirmations".into(),
+            body(ConfirmIngestNoEffectRequest {
+                expected_digest: "d".into(),
             }),
         ),
         (

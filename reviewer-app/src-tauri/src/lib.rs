@@ -8,6 +8,7 @@ mod accounts;
 mod ack_signing;
 mod command_error;
 mod departures;
+mod ingest_no_effect;
 mod lab_effects;
 mod signing;
 
@@ -38,6 +39,8 @@ pub fn run() {
             accounts::create_evidence_reference,
             departures::load_graded_pair_departures,
             departures::acknowledge_graded_pair_departure,
+            ingest_no_effect::load_ingest_no_effect,
+            ingest_no_effect::confirm_ingest_no_effect,
             lab_effects::load_lab_effect_record,
             lab_effects::create_lab_effect_ruling,
             lab_effects::search_lab_effect_classes,

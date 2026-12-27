@@ -10134,8 +10134,9 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
   `drugref publish` prints the count and the command, exit 1.
 - **The operator's surface.** `drugref audit no-effect` lists the unseen findings by run, with the drug, analyte and
   direction, and ends with a 12-digit digest of the list; exit 3 when there are any, like `drugref audit departures`.
-  `drugref audit no-effect --seen-by NAME --digest D` records the reviewer's name against exactly the list that digest
-  names and is refused (exit 1, nothing written) if the list changed. Every `drugref ingest ...` ends with one line when
+  `drugref audit no-effect --seen-by NAME --digest D` recorded a typed name against the list that digest names, until
+  issue 406 moved that step into the reviewer app (2026-12-27; § "The ingest "no effect" list is confirmed in the
+  app"): the command now only lists, and prints no digest. Every `drugref ingest ...` ends with one line when
   something is unseen (`cli_no_effect.noted_after_ingest`, called from `cli.main`).
 - **What is not a finding.** A "no effect" a ruling write made between two ingests is in the next run's "before" record:
   its reviewer saw the preview. A ruling written while a run is open is listed (a second look, never a miss). A run with
@@ -10153,8 +10154,9 @@ stacked on issue 395's branch (`feat/395-preview-unmasked`).
   loudly on purpose: a skipped record would be silent.
 - **Left for the owner, lodged.** Issue 405: `ingest_no_effect_seen` was not in the release archive, so a replay
   could not restore who saw which finding (**done 2026-12-23**: both tables are exported and
-  `replay_loader.restore_seen` restores the record; § "Three owner rulings of 2026-12-23"). Issue 406: the list is on
-  the command line only, the reviewer's name is typed by whoever runs the command, and the record is not signed.
+  `replay_loader.restore_seen` restores the record; § "Three owner rulings of 2026-12-23"). Issue 406: the list was on
+  the command line only, the reviewer's name was typed by whoever ran the command, and the record is not signed
+  (**done 2026-12-27**: a screen in the app, under the reviewer's login; still not signed, by the owner's choice).
 - **Builder's calls, for the owner to confirm.** (1) What is held is the release, not the database: the drug reads "no
   effect" in the ingested database until a reviewer acts. (2) "Seen" is recorded for the whole list at once, against a
   digest, by name; it changes no answer. (3) A finding stops holding publishing when its drug stops reading "no effect",
@@ -10468,6 +10470,41 @@ command writes `withdrawn` or `answered` yet.
 
 Code map: `src/drugref/questions.py` (`retire_closed`, `PUT_AWAY`, `set_state`), `src/drugref/provenance.py`
 (`open_run`), `tests/test_question_put_away.py`.
+
+
+## The ingest "no effect" list is confirmed in the app (#406, 2026-12-27) — `db/110`, suite 4681 → 4682
+
+Issue 396 made publishing wait until a reviewer has seen every "no effect" an ingest created. Until now the operator
+recorded that on the command line, by typing the reviewer's name. Owner ruling on issue 406 (2026-12-27): **"App screen
+with login"**.
+
+- **The screen** is **Ingest "no effect"** in the sidebar (`IngestNoEffect.svelte`). Left: the whole list under one
+  heading per ingest run, oldest first, scrolling, never cut off. Right: what the list means, the confirm form, and the
+  chosen drug's lab-effect record (`LabEffectReview`), so a reviewer who disagrees rules there. A drug no label was ever
+  read for has no such record: the screen points to **Class rulings**.
+- **Who saw it comes from the login.** `POST /v1/ingest-no-effect/confirmations` carries only the digest of the list;
+  the service takes the name and the account from the session. `db/110` adds `ingest_no_effect_seen.reviewer_uuid`.
+- **NULL there means "a typed name"**: a record from before `db/110`, or a replay of one. It still counts as seen.
+- **The digest has one spelling, in the service** (SHA-256 over the sorted finding ids). The Python one is gone.
+- **Refused with 409 `stale_form`** when the list changed, is empty, or another reviewer was first. The insert waits for
+  a rival's transaction and counts its own rows, so two reviewers never both read "recorded".
+- **The command line only lists.** `--seen-by` and `--digest` are removed; `drugref publish` and the note after each
+  ingest name the screen (`cli_no_effect.APP_SCREEN`; a test compares it with `App.svelte`).
+- **The archive carries the account**, and `replay_loader.restore_seen` restores it.
+- **The service refuses to start on a database without `db/110`** (`store.ensure_schema`).
+- **Builder's calls, for the owner to confirm.** (1) The reviewer types the number of drugs before the button works, as
+  on the class ruling form. (2) Any signed-in reviewer may confirm, not only an administrator. (3) The record is bound
+  to the login and not signed, as offered with this option.
+- **TRAP for a live test about waiting:** `pg_stat_activity` is cached for the length of a transaction, so a poll of it
+  inside one never sees the other session start to wait. Poll `pg_locks`.
+- **Checked:** the live tests for the list, the confirmation, a stale digest and two racing reviewers; the built app's
+  preview data driven through the screen in jsdom (list, open an entry, type the count, confirm, empty list). **Not
+  checked:** the screen on a real display, and a real ingest followed by a confirmation.
+
+Code map: `db/110_no_effect_seen_by_login.sql`; `reviewer-domain/src/ingest_no_effect.rs`;
+`reviewer-service/src/ingest_no_effect.rs` and `ingest_no_effect_tests.rs`; `reviewer-app/src-tauri/src/ingest_no_effect.rs`;
+`reviewer-app/src/IngestNoEffect.svelte`, `src/lib/ingestNoEffect.ts`; `src/drugref/ingest_no_effect.py`,
+`cli_no_effect.py`, `cli_audit.py`, `cli_signing_release.py`, `replay_loader.py`.
 
 
 ## The standing open-issue ledger
@@ -10871,7 +10908,8 @@ listed, and publishing waits"; `db/103` not changed); from it
 **[#405](https://github.com/cairn-ehr/drugref/issues/405)** the record that a reviewer saw an ingest's findings is
 not in the release archive, **done 2026-12-23** (owner ruling: option 1; same section), and
 **[#406](https://github.com/cairn-ehr/drugref/issues/406)** the
-list is on the command line only and "seen" is not signed, **open, ⇒ OWNER**; from the final review of pull request
+list is on the command line only and "seen" is not signed, **done 2026-12-27** (owner ruling: "App screen with login";
+`db/110`; § "The ingest "no effect" list is confirmed in the app"); from the final review of pull request
 416, **[#417](https://github.com/cairn-ehr/drugref/issues/417)** a withdrawn question whose gap closes and reopens
 between two ingests stays hidden unless it became more urgent, **done 2026-12-25** (`questions.retire_closed`; no
 migration; § "Debt round 6"), and **[#418](https://github.com/cairn-ehr/drugref/issues/418)** two test
@@ -10978,7 +11016,7 @@ uv sync
 # reference; `git commit --no-verify` is the escape for a deliberate close.
 git config core.hooksPath .githooks
 
-# 4681 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
+# 4682 tests (THE ONE HOME FOR THIS NUMBER -- it said 958 while the suite was at 969,
 # then 1260 while it was at 1297, then 1395 while it was at 1409, and then 1451 while it
 # was at 1564: FOUR occurrences, every one because the round that added the tests updated
 # its OWN section and not this line. THE FOURTH RAN FOR FIVE ROUNDS (1465, 1511, 1516,
@@ -11257,7 +11295,7 @@ uv run ruff check .
 # Reviewer GUI, including live queue and append-only working records.
 cd reviewer-app
 npm install
-# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (235 tests).
+# What CI's `reviewer-app-frontend` job runs (issue 318): the type check, then vitest (243 tests).
 npm run check
 npm test
 npm run build
@@ -11266,7 +11304,7 @@ npm audit
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 # reviewer-domain and reviewer-service: what CI's `rust` job runs in each (issue 317), no database needed:
 #   cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
-# The reviewer-service live tests need a database at db/104 (drugref_test stops at db/078):
+# The reviewer-service live tests need a database at db/110 (drugref_test stops at db/078):
 # createdb -T drugref_test a scratch copy, migrate it with db.apply_migrations, run
 #   DRUGREF_REVIEW_TEST_DATABASE_URL=... cargo test -- --ignored --test-threads=1
 # in reviewer-service/, then dropdb the copy. Full recipe: reviewer-service/README.md.

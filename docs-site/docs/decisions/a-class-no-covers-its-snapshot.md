@@ -1,8 +1,8 @@
 # A class "does not hold" covers only the members it was previewed for
 
 **Status:** Active
-**Last reviewed:** 2026-12-23 (issue 402: publishing waits until an older signature is renewed; issue 405: the archive carries who saw an ingest's "no effect")
-**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `ingest_no_effect_finding`, `ingest_no_effect_seen`, `ingest_no_effect_unseen`, `db/103`, `db/104`, `db/105`, `drugref audit no-effect`, `drugref publish`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
+**Last reviewed:** 2026-12-27 (issue 406: a signed-in reviewer confirms an ingest's "no effect" list in the app; the command line only prints it)
+**Applies to:** `curated_lab_effect`, `curated_lab_effect_reach`, `curated_lab_effect_payload`, `lab_effect_coverage`, `lab_effect_class_no_cover`, `lab_effect_role_ruled_out`, `lab_effect_role_ruled_out_by_ruling`, `ingest_no_effect_finding`, `ingest_no_effect_seen`, `ingest_no_effect_unseen`, `db/103`, `db/104`, `db/105`, `db/110`, `drugref audit no-effect`, `drugref publish`, the reviewer service's ruling writes and their preview routes, the reviewer app's ruling forms
 **Full derivation:** the [class "does not hold" design spec](https://github.com/cairn-ehr/drugref/blob/main/docs/superpowers/specs/2026-12-19-drugref-class-no-effect-design.md)
 
 ## Context
@@ -80,8 +80,10 @@ after its other roles were ruled out while it was away; a label is rebuilt witho
 four roles are ruled out; a class "holds" stops reaching a drug that left the class. So when an ingest run opens, the
 database records which (drug, analyte, direction) read "no effect", and when the run finishes, every one that reads "no
 effect" and is not in that record becomes a finding of that run. `drugref audit no-effect` lists the findings no
-reviewer has seen, by run, and ends with a short digest of the list; `drugref audit no-effect --seen-by NAME --digest D`
-records that the named reviewer has seen exactly that list, and is refused if the list has changed. `drugref publish`
+reviewer has seen, by run. The reviewer app's **Ingest "no effect"** screen shows the same list, and there the signed-in
+reviewer records that they have read it (owner ruling, 2026-12-27, issue 406; `db/110`). The record names the account of
+the login, never a typed name. It covers exactly the list that was shown, and is refused if the list has changed. The
+command line cannot record it, because it cannot know who is typing. `drugref publish`
 refuses while any finding is unseen and its drug still reads "no effect". Every `drugref ingest` command ends with one
 line when something is unseen. Seeing changes no answer: a reviewer who disagrees records a ruling on the drug. The
 cover rule of decision 1 is unchanged (a drug that rejoins is covered again); ending the cover for good when a drug
@@ -125,8 +127,12 @@ leaves was not chosen, because it needs the in-database membership history that 
   "no effect" again later, the same finding is listed again until it is seen.
 - Each ingest run now reads the coverage of the whole database twice, when it opens and when it finishes: about one
   second each on a full registry (19,438 drugs, 3,292 pairs reading "no effect").
-- The list is on the command line only, the reviewer's name is typed by whoever runs the command, and the "seen" record
-  is not signed (issue 406).
+- Publishing after an ingest that created a "no effect" needs the reviewer service and the app: no command can record
+  that the list was read. Any signed-in reviewer can do it; it is not reserved for administrators.
+- The "seen" record is bound to a login and is not signed. Someone who can write to the database directly can still
+  insert one. A signature was offered to the owner under issue 406 and not chosen.
+- A record made before `db/110` holds a typed name and no account. It still counts as seen, and stays recognisable by
+  the missing account.
 - The release archive carries the findings and the "seen" records (owner ruling, 2026-12-23, issue 405), so a rebuilt
   release shows who had looked, and when. The rebuild's own ingests write the findings, and each record is put on the
   finding of the same run, drug, analyte and direction. A finding the rebuild did not make itself is reported as a

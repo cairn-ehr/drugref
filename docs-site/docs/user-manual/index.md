@@ -160,12 +160,16 @@ reading on the analyte).
   after recording.
 - **An ingest can make a drug read "no effect" too, and no preview shows that.** New source data can put a drug back in
   a class whose "does not hold" covers it, drop the label reading that kept a ruled-out drug from reading "no effect",
-  or take a drug out of the class whose "holds" was all that stated an effect for it. After each ingest the operator
-  runs `drugref audit no-effect`, which lists every such drug with the analyte, the direction and the ingest that caused
-  it. Read the list. If you disagree with an entry, record a ruling on that drug. Once you have read it, the operator
-  records your name with `drugref audit no-effect --seen-by "<your name>" --digest <the digest the list ends with>`;
-  that is refused if the list changed in the meantime. No release is published while an entry is unseen. The list is not
-  in the app yet.
+  or take a drug out of the class whose "holds" was all that stated an effect for it. After each ingest open
+  **Ingest "no effect"** in the sidebar. It lists every such drug nobody has seen yet, under the ingest that caused it,
+  with the analyte and the direction. The list scrolls: read it to the end. Choose an entry to open the drug's record
+  beside the list, and record a ruling there if you disagree. A drug marked **NO LABEL WAS READ FOR THIS DRUG** has no
+  record of its own to open: rule on it from **Class rulings**, through a class that contains it. Once you have read the
+  list, type the number of drugs it holds and choose **I have read this list**. That records that you, as signed in,
+  have seen exactly the entries shown; it changes no answer and is not signed. If the list changed in the meantime
+  (another ingest, or another reviewer was first), nothing is recorded: the app loads the new list and says so. No
+  release is published while an entry is unseen. The operator can print the same list with `drugref audit no-effect`, but
+  only a signed-in reviewer can record that it was read.
 - **A class ruling never closes a member's own label readings.** Each member's queue item
   stays open: the class ruling saves the consumer a lookup, not the curator a
   drug-by-drug review.
